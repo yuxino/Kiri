@@ -47,9 +47,14 @@ export function sourceAtOutput(segments,time) {
 }
 export function outputTime(segments,sourceTime,indexHint=-1) {
   const timeline=timelineSegments(segments);
-  const entry=timeline.find(s=>s.index===indexHint&&sourceTime>=s.segment.start&&sourceTime<=s.segment.end)??timeline.find(s=>sourceTime>=s.segment.start&&sourceTime<s.segment.end);
+  const hinted=timeline.find(s=>s.index===indexHint);
+  // Actual clip matches win over a stale hint; unmatched overshoot stays on the hinted clip.
+  const entry=(hinted&&sourceTime>=hinted.segment.start&&sourceTime<=hinted.segment.end?hinted:undefined)
+    ??timeline.find(s=>sourceTime>=s.segment.start&&sourceTime<s.segment.end)
+    ??timeline.find(s=>sourceTime===s.segment.end)
+    ??(hinted&&sourceTime>hinted.segment.end?hinted:undefined);
   if(entry)return entry.start+Math.max(0,Math.min(sourceTime,entry.segment.end)-entry.segment.start)/segmentSpeed(entry.segment);
-  const next=timeline.find(s=>s.segment.start>sourceTime);return next?.start??timelineDuration(segments);
+  const next=[...timeline].sort((a,b)=>a.segment.start-b.segment.start).find(s=>s.segment.start>sourceTime);return next?.start??timelineDuration(segments);
 }
 // Used for source-based effect editing; ordered playback tracks its clip index explicitly.
 export function nextPlayableTime(segments,time) {

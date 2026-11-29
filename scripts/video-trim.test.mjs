@@ -59,6 +59,32 @@ test('source adjacency uses index hints and trim bounds use source order after r
  assert.equal(trimSegment(clips,1,'end',7,10)[1].end,4);
  assert.equal(trimSegment(clips,0,'end',20,10)[0].end,10);
 });
+test('reordered output clock clamps a hinted clip after slight source-end overshoot',()=>{
+ const clips=[{start:5,end:10},{start:0,end:4}];
+ assert.equal(outputTime(clips,4.0001,1),9);
+});
+test('reordered output clock maps an exact source end without a hint',()=>{
+ const clips=[{start:5,end:10},{start:0,end:4}];
+ assert.equal(outputTime(clips,4),9);
+});
+test('output clock boundaries retain clip ownership and speed',()=>{
+ const clips=[{start:5,end:10,speed:2},{start:0,end:4,speed:.5}];
+ assert.equal(outputTime(clips,4.0001,1),10.5);
+ assert.equal(outputTime(clips,4),10.5);
+ assert.equal(outputTime(clips,6,1),.5);
+ assert.equal(outputTime(clips,10,0),2.5);
+ assert.equal(outputTime(clips,10.0001,0),2.5);
+ assert.equal(outputTime(clips,4.0001),0);
+ assert.equal(outputTime(clips,2,99),6.5);
+});
+test('output clock finds source gaps in source order and clamps only hinted overshoot',()=>{
+ const clips=[{start:8,end:10},{start:5,end:7},{start:0,end:4}];
+ assert.equal(outputTime(clips,4.5),2);
+ assert.equal(outputTime(clips,7.5),0);
+ assert.equal(outputTime(clips,10),2);
+ assert.equal(outputTime(clips,10.0001),8);
+ assert.equal(outputTime(clips,10.0001,0),2);
+});
 test('split and reorder preserve speed and undo can restore original document without mutation',()=>{
  const original=[{start:0,end:8,speed:2},{start:9,end:12,speed:.5}];
  const split=splitSegment(original,4),reordered=moveSegment(split,2,0);
