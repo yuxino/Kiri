@@ -353,7 +353,7 @@ fn validate_qr_favorite_save(
 }
 
 #[tauri::command]
-pub fn list_qr_favorites(
+pub async fn list_qr_favorites(
     window: WebviewWindow,
     app: AppHandle,
     query: String,
@@ -361,16 +361,21 @@ pub fn list_qr_favorites(
     if window.label() != "library" {
         return Err("QR favorites are only available from the library.".into());
     }
-    let state = app.state::<AppState>();
-    let mut context = state.library.lock().unwrap();
-    Ok(context
-        .library()
-        .map_err(|e| e.to_string())?
-        .search(&query, false)
-        .iter()
-        .filter(|a| a.qr_text.is_some() && a.is_favorite)
-        .map(asset_dto)
-        .collect())
+    // Metadata on a custom/external library can block; keep it off the UI thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut context = state.library.lock().unwrap();
+        Ok(context
+            .library()
+            .map_err(|e| e.to_string())?
+            .search(&query, false)
+            .iter()
+            .filter(|a| a.qr_text.is_some() && a.is_favorite)
+            .map(asset_dto)
+            .collect())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

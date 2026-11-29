@@ -229,7 +229,8 @@ export function QrFavorites() {
   const loadingResults = loading || snapshot?.query !== query;
   const batch = useRecordSelection({ query, ids: records.map(record => record.id), loading: loadingResults || error,
     onDeleted: ids => {
-      setSnapshot(current => current ? { ...current, records: current.records.filter(record => !ids.includes(record.id)) } : null);
+      const deletedIds = new Set(ids);
+      setSnapshot(current => current ? { ...current, records: current.records.filter(record => !deletedIds.has(record.id)) } : null);
       setRevision(value => value + 1);
     } });
   const asset = records.find(a => a.id === selected);

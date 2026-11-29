@@ -223,13 +223,14 @@ fn bare_print_screen() -> Shortcut {
 fn sync_editing_print_screen(state: &ShortcutBindings, registrar: &impl Registrar) {
     let key = bare_print_screen();
     if state.is_editing() {
-        if !state.editing_print_screen.load(Ordering::Acquire) && !registrar.is_registered(key) {
-            if registrar.register(key).is_ok() {
-                state.editing_print_screen.store(true, Ordering::Release);
-                state
-                    .editing_print_screen_pressed
-                    .store(false, Ordering::Release);
-            }
+        if !state.editing_print_screen.load(Ordering::Acquire)
+            && !registrar.is_registered(key)
+            && registrar.register(key).is_ok()
+        {
+            state.editing_print_screen.store(true, Ordering::Release);
+            state
+                .editing_print_screen_pressed
+                .store(false, Ordering::Release);
         }
     } else {
         release_editing_print_screen(state, registrar);

@@ -558,21 +558,26 @@ fn save_overlay_result(
 }
 
 #[tauri::command]
-pub fn list_ocr_records(
+pub async fn list_ocr_records(
     window: WebviewWindow,
     app: AppHandle,
     query: String,
 ) -> Result<Vec<AssetDto>, String> {
     require_library_window(&window)?;
-    let state = app.state::<AppState>();
-    let mut context = state.library.lock().unwrap();
-    let library = context.library().map_err(|e| e.to_string())?;
-    Ok(library
-        .search(&query, false)
-        .iter()
-        .filter(|a| a.ocr_text.is_some())
-        .map(asset_dto)
-        .collect())
+    // Metadata on a custom/external library can block; keep it off the UI thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut context = state.library.lock().unwrap();
+        let library = context.library().map_err(|e| e.to_string())?;
+        Ok(library
+            .search(&query, false)
+            .iter()
+            .filter(|a| a.ocr_text.is_some())
+            .map(asset_dto)
+            .collect())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

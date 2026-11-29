@@ -202,7 +202,8 @@ export function TextHistory({ onNavigationLockChange, onNotice }: {
   const visibleRecords = recordsQuery === query ? records : [];
   const batch = useRecordSelection({ query, ids: visibleRecords.map(record => record.id), loading: loading || recordsQuery !== query,
     disabled: editing || saving || deleting || recognizing, onDeleted: ids => {
-      setRecords(current => current.filter(record => !ids.includes(record.id)));
+      const deletedIds = new Set(ids);
+      setRecords(current => current.filter(record => !deletedIds.has(record.id)));
       reloadRecords();
     } });
   useEffect(() => {

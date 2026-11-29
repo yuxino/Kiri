@@ -59,6 +59,38 @@ for (const [name, path, list] of [["TextHistory", "ocr/TextHistory", "listOcrRec
     component.render().props.onKeyDown(event("Escape"));
     assert.equal(boxes(component.render()).length, 0); component.unmount();
   });
+  test(`${name}: refresh preserves selection in visible order and excludes newly arrived records`, async () => {
+    let items = records;
+    const pending = deferred();
+    const calls = [];
+    const harness = createLibraryHarness({
+      [list]: async () => items,
+      batchMoveToTrash: ids => { calls.push(ids); return pending.promise; },
+    }, source);
+    const component = harness.mount(name);
+    component.render(); await pause(5);
+    button(component.render(), "Select records").props.onClick();
+    button(component.render(), "Select All").props.onClick();
+    assert.ok(boxes(component.render()).every(box => box.props.checked));
+
+    items = [records[2], records[0], { ...records[1], id: "new-record", ocrText: "new-record", qrText: "new-record" }];
+    harness.emit("libraryChanged"); component.render(); await pause(5);
+    let tree = component.render();
+    assert.deepEqual(boxes(tree).map(box => box.props.checked), [true, true, false]);
+    button(tree, "Move to Trash (2)").props.onClick();
+    assert.deepEqual(calls, [["three", "one"]]);
+
+    // The completed command must remove exactly its snapshot, even while the
+    // authoritative list refresh is still pending.
+    items = [items[2]];
+    pending.resolve(); await settleRequests();
+    tree = component.render();
+    assert.ok(button(tree, "Select records"));
+    assert.ok(nodes(tree).includes("new-record"));
+    assert.ok(!nodes(tree).includes("three"));
+    assert.ok(!nodes(tree).includes("one"));
+    component.unmount();
+  });
   test(`${name}: shortcuts work with document focus and keep native text/IME behavior`, async () => {
     const harness = createLibraryHarness({ [list]: async () => records }, source);
     const component = harness.mount(name); component.render(); await pause(5);

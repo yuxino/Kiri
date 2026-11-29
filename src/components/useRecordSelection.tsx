@@ -14,13 +14,16 @@ export function useRecordSelection({ query, ids, loading, disabled = false, onDe
   const [error, setError] = useState(false);
   const [done, setDone] = useState(false);
   const active = state.query === query && state.active;
+  const visibleIds = new Set(ids);
   const selected = active ? ids.filter(id => state.ids.has(id)) : [];
   const locked = busy || disabled || loading;
   const idsKey = JSON.stringify(ids);
   useEffect(() => {
-    setState(previous => previous.query !== query
-      ? { query, active: false, ids: new Set() }
-      : { ...previous, ids: new Set([...previous.ids].filter(id => ids.includes(id))) });
+    setState(previous => {
+      if (previous.query !== query) return { query, active: false, ids: new Set() };
+      const retainedIds = new Set([...previous.ids].filter(id => visibleIds.has(id)));
+      return retainedIds.size === previous.ids.size ? previous : { ...previous, ids: retainedIds };
+    });
   }, [query, idsKey]);
   useEffect(() => { setError(false); setDone(false); }, [query]);
   const cancel = () => {
@@ -28,7 +31,7 @@ export function useRecordSelection({ query, ids, loading, disabled = false, onDe
     setState({ query, active: false, ids: new Set() }); setError(false);
   };
   const toggle = (id: string) => {
-    if (locked || busyRef.current || !active || !ids.includes(id)) return;
+    if (locked || busyRef.current || !active || !visibleIds.has(id)) return;
     setError(false);
     setState(previous => {
       const next = new Set(previous.ids);
@@ -89,7 +92,7 @@ export function useRecordSelection({ query, ids, loading, disabled = false, onDe
       }}>{t(active ? "Cancel" : "Select records")}</button>
     {error && <p role="alert" className="text-history__error">{t("Couldn't move these records to Trash. Try again.")}</p>}
   </div>;
-  const checkbox = (id: string) => <input type="checkbox" checked={selected.includes(id)} disabled={locked}
+  const checkbox = (id: string) => <input type="checkbox" checked={active && visibleIds.has(id) && state.ids.has(id)} disabled={locked}
     aria-label={t("Select record")} onChange={() => toggle(id)} />;
   return { active, busy, locked, controls, checkbox, onKeyDown };
 }
