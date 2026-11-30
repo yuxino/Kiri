@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
+import * as resourceUrl from "../src/lib/kiri-resource-url.js";
 import { createLibraryHarness, deferred, nodes, settleRequests } from "./helpers/library-render-harness.mjs";
 import * as crop from "../src/annotation/crop.js";
 import * as editorDocument from "../src/annotation/editor-document.js";
@@ -48,7 +50,7 @@ function editor(options = {}) {
     scanQr: (...args) => { calls.push(args); return options.scanQr?.(...args) ?? Promise.resolve(scan(args[0], size.width, size.height)); },
     cancelQr: async id => { calls.push(["cancel", id]); },
     getAsset: async () => { mutations.push("getAsset"); return null; },
-    updateAsset: async () => { mutations.push("updateAsset"); return { revisionSha256: "saved-revision", actionSucceeded: true }; },
+    updateAsset: async (...args) => { mutations.push("updateAsset"); return options.updateAsset?.(...args) ?? { revisionSha256: "saved-revision", actionSucceeded: true }; },
     takeEditorQrRequest: async () => { const requested = pendingIntent; pendingIntent = false; return requested; },
   };
   const harness = createLibraryHarness({}, editorSource, {
@@ -57,6 +59,7 @@ function editor(options = {}) {
     devicePixelRatio: options.devicePixelRatio,
     modules: {
       "../lib/ipc": { api, isEditorRevisionMismatch: error => String(error) === "The screenshot changed after the editor opened.",
+        isEditorAssetTrashed: error => String(error) === "The screenshot is in Trash. Restore it before saving.",
         onEditorRecognizeQr: async callback => { listener = callback; if (options.listenerReady) await options.listenerReady; return () => { if (listener === callback) listener = null; }; } },
       "../annotation/model": { COLOR_HEX: { white: "#fff" }, COLOR_LABELS: { white: "White" }, COLOR_PRESETS: ["white"],
         nextCalloutNumber: marks => Math.min(999, marks.reduce((next,mark) => mark.kind === "callout" ? Math.max(next,mark.number+1) : next,1)) },
@@ -143,6 +146,66 @@ test("holding Enter after committing inline text keeps the saved-image editor op
   h.key("Enter", { target: h.element("canvas"), repeat: false });
   await settleRequests();
   assert.deepEqual(h.mutations, ["export", "updateAsset", "closeSaved"], "a later deliberate Enter still saves and closes");
+  h.component.unmount();
+});
+
+test("editor IPC preserves a Trash rejection after staging annotations", async () => {
+  const message = "The screenshot is in Trash. Restore it before saving.";
+  const calls = [];
+  const module = { exports: {} };
+  const source = readFileSync(new URL("../src/lib/ipc.ts", import.meta.url), "utf8");
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  new Function("require", "module", "exports", code)(name => ({
+    "@tauri-apps/api/core": { invoke: async (command, ...args) => {
+      calls.push([command, ...args]);
+      if (command === "prepare_asset_annotation") return "staged-token";
+      throw message;
+    } },
+    "@tauri-apps/api/event": {},
+    "./kiri-resource-url.js": resourceUrl,
+  })[name], module, module.exports);
+  const { api, isEditorAssetTrashed } = module.exports;
+  const png = new Uint8Array([1]);
+  await assert.rejects(api.updateAsset("saved-image", png, {}, {
+    action: "save", cropPixels: null, saveToken: null, revisionSha256: "opened-revision",
+  }), error => isEditorAssetTrashed(error));
+  assert.equal(isEditorAssetTrashed("other save failure"), false);
+  assert.equal(calls[0][0], "prepare_asset_annotation");
+  assert.equal(calls[1][0], "update_asset");
+  assert.equal(calls[1][1], png);
+  assert.equal(calls[1][2].headers["x-kiri-annotation-token"], "staged-token");
+});
+
+test("a trashed screenshot save retains dirty edits and the opened revision for a restored retry", async () => {
+  const message = "The screenshot is in Trash. Restore it before saving.";
+  const edited = { ...text, text: "keep these edits" };
+  const revisions = [];
+  let trashed = true;
+  const h = await loadedEditor({
+    exportResult: document => ({ png: new Uint8Array([1]), document: { ...document, marks: [edited] } }),
+    updateAsset: async (_id, _png, _document, options) => {
+      revisions.push(options.revisionSha256);
+      if (trashed) throw message;
+      return { revisionSha256: "saved-revision", actionSucceeded: true };
+    },
+  });
+  find(h.component.render(), "annotation-canvas").props.onDocumentChange([edited]);
+  h.component.render();
+  h.key("Enter", { target: h.element("canvas") });
+  await settleRequests();
+  let tree = h.component.render();
+  assert.ok(nodes(tree).includes(message));
+  assert.equal(find(tree, "image-close-guard").props.dirty, true);
+  assert.equal(find(tree, "annotation-canvas").props.interactionLock.locked, false);
+  assert.deepEqual(h.mutations, ["export", "updateAsset"], "a rejected save keeps the editor open");
+
+  trashed = false;
+  h.key("Enter", { target: h.element("canvas") });
+  await settleRequests();
+  tree = h.component.render();
+  assert.deepEqual(revisions, ["opened-revision", "opened-revision"]);
+  assert.equal(find(tree, "image-close-guard").props.dirty, false);
+  assert.deepEqual(h.mutations, ["export", "updateAsset", "export", "updateAsset", "closeSaved"]);
   h.component.unmount();
 });
 

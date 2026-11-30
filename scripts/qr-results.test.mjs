@@ -242,6 +242,58 @@ test("explicit unsupported links retain warnings while WeChat schemes and RTL us
   detail.unmount();
 });
 
+test("QR favorites reject all Unicode bidi controls while retaining copyable content", async () => {
+  for (const point of [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+    const control = String.fromCodePoint(point);
+    for (const text of [`https://example.org/${control}path`, `https://example.org/?q=${control}query`, `https://example.org/#${control}fragment`]) {
+      const favorite = createLibraryHarness({listQrFavorites:async()=>[{...testAsset, qrText:text}]}, source).mount("QrFavorites");
+      favorite.render(); await new Promise(resolve=>setTimeout(resolve,5)); await settleRequests();
+      const saved = nodes(favorite.render()).find(node=>node?.props?.code).props.code;
+      assert.equal(saved.url, null, `must reject U+${point.toString(16)}`);
+      assert.equal(saved.suspicious, true);
+      assert.equal(saved.text, text);
+      const detail = createLibraryHarness({}, source).mount("QrDetails", {code:saved, action:async()=>{}});
+      assert.equal(button(detail.render(), "Open Link"), undefined);
+      assert.ok(button(detail.render(), "Copy Text"));
+      assert.ok(has(detail.render(), "Review this content carefully. This link may be unsafe."));
+      detail.unmount(); favorite.unmount();
+    }
+  }
+});
+
+test("QR details warn about every bidi control without treating ordinary RTL text as unsafe", () => {
+  for (const point of [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+    const text = `text${String.fromCodePoint(point)}reordered`;
+    const detail = createLibraryHarness({}, source).mount("QrDetails", {code:{...code(0,text),host:null,url:null,suspicious:true},action:async()=>{}});
+    assert.ok(has(detail.render(), "Review this content carefully."), `must warn about U+${point.toString(16)}`);
+    assert.equal(has(detail.render(), "Only explicit HTTP or HTTPS links without credentials can be opened."), false);
+    assert.ok(button(detail.render(), "Copy Text"));
+    detail.unmount();
+  }
+  for (const text of ["مرحبا", "שלום", "https://example.org/مرحبا?q=שלום"]) {
+    const detail = createLibraryHarness({}, source).mount("QrDetails", {code:{...code(0,text),suspicious:false},action:async()=>{}});
+    assert.equal(nodes(detail.render()).some(node=>node?.props?.className==="qr-warning"), false);
+    detail.unmount();
+  }
+});
+
+test("QR favorites preserve ordinary RTL content and warnings for local web links", async () => {
+  for (const [text, suspicious] of [
+    ["مرحبا", false], ["שלום", false], ["https://example.org/مرحبا?q=שלום", false], ["https://example.org/می\u200cروم", false], ["https://example.org/عربي\u200d中文", false],
+    ["http://localhost./", true], ["https://app.localhost/", true], ["http://A.B.LOCALHOST.:8080/path", true],
+    ["http://%6cocalhost./", true], ["https://app。localhost./", true],
+    ["https://localhost.example.org/", false], ["https://app.localhost.example.org/", false], ["https://notlocalhost/", false], ["https://example.org/path?localhost", false],
+  ]) {
+    const favorite = createLibraryHarness({listQrFavorites:async()=>[{...testAsset, qrText:text}]}, source).mount("QrFavorites");
+    favorite.render(); await new Promise(resolve=>setTimeout(resolve,5)); await settleRequests();
+    const saved = nodes(favorite.render()).find(node=>node?.props?.code).props.code;
+    assert.equal(saved.text, text);
+    assert.equal(saved.url !== null, /^https?:/.test(text));
+    assert.equal(saved.suspicious, suspicious);
+    favorite.unmount();
+  }
+});
+
 test("saving a repeated payload retains its favorite state when selecting another copy", async () => {
   const calls = [];
   const harness = createLibraryHarness({ qrAction: async (...args) => { calls.push(args); } }, source);
