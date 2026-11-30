@@ -370,7 +370,11 @@ jobs:
       matrix:
         scale: ['1', '1.25', '1.5', '2']
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # GNOME's dependency set can take more than twenty minutes on a cold
+    # Ubuntu runner when the public archive retries individual packages.
+    # Keep the full package/provenance and desktop assertions intact while
+    # allowing the installation step to finish instead of being cancelled.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
