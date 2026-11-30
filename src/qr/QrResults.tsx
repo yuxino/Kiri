@@ -18,7 +18,7 @@ export function QrDetails({ code, action, saved = false, removable = false, auto
   const [favorite, setFavorite] = useState(saved);
   const contentType = qrContentType(code);
   const linkWarning = code.suspicious && contentType !== "WeChat" && (!!code.url || qrLooksLikeLink(code.text ?? ""));
-  const directionWarning = code.text?.includes("\u202e") === true;
+  const directionWarning = containsBidiControl(code.text ?? "");
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { setFavorite(saved); }, [saved]);
@@ -250,9 +250,14 @@ export function QrFavorites() {
   </div>;
 }
 
+function containsBidiControl(text: string): boolean {
+  return /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text);
+}
+
 function favoriteCode(text: string): QrCodeDto {
   // The backend repeats URL validation before every explicit open action.
   let url: URL | null = null;
-  try { if (/^https?:\/\//i.test(text) && !/[\s\\\u0000-\u001f\u007f\u202e]/.test(text)) { const parsed = new URL(text); if (!parsed.username && !parsed.password) url = parsed; } } catch { /* Plain content. */ }
-  return { index: 0, corners: [], text, url: url?.href ?? null, host: url?.hostname ?? null, suspicious: text.includes("\u202e") || (url ? /xn--|localhost|^\[|^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) : qrLooksLikeLink(text)) };
+  try { if (/^https?:\/\//i.test(text) && !containsBidiControl(text) && !/[\s\\\u0000-\u001f\u007f]/.test(text)) { const parsed = new URL(text); if (!parsed.username && !parsed.password) url = parsed; } } catch { /* Plain content. */ }
+  const host = url?.hostname.replace(/\.+$/, "") ?? "";
+  return { index: 0, corners: [], text, url: url?.href ?? null, host: url?.hostname ?? null, suspicious: containsBidiControl(text) || (url ? /xn--|^\[|^\d+\.\d+\.\d+\.\d+$/.test(host) || host === "localhost" || host.endsWith(".localhost") : qrLooksLikeLink(text)) };
 }

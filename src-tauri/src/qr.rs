@@ -20,11 +20,21 @@ pub struct QrCode {
     pub suspicious: bool,
 }
 
+fn contains_bidi_control(text: &str) -> bool {
+    // Unicode Bidi_Control format characters are not covered by char::is_control().
+    text.chars().any(|c| {
+        matches!(
+            c,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+    })
+}
+
 pub fn link(text: &str) -> Option<url::Url> {
     if text != text.trim()
         || text.chars().any(|c| c.is_control() || c.is_whitespace())
         || text.contains('\\')
-        || text.contains('\u{202e}')
+        || contains_bidi_control(text)
     {
         return None;
     }
@@ -53,11 +63,13 @@ pub fn describe(index: usize, corners: [[f64; 2]; 4], text: Option<String>) -> Q
         .map(str::to_owned);
     let suspicious = text.as_ref().is_some_and(|text| {
         host.as_ref().is_some_and(|h| {
+            let h = h.trim_end_matches('.');
             h.contains("xn--")
                 || h == "localhost"
+                || h.ends_with(".localhost")
                 || h.starts_with('[')
                 || h.parse::<std::net::IpAddr>().is_ok()
-        }) || text.contains('\u{202e}')
+        }) || contains_bidi_control(text)
             || (parsed.is_none() && looks_like_link(text))
     });
     QrCode {
@@ -475,6 +487,86 @@ mod tests {
         assert!(describe(0, [[0.0; 2]; 4], Some("http://127.0.0.1".into())).suspicious);
         assert!(describe(0, [[0.0; 2]; 4], Some("https://[::1]".into())).suspicious);
         assert!(!describe(0, [[0.0; 2]; 4], Some("http://example.org".into())).suspicious);
+    }
+
+    #[test]
+    fn bidi_controls_cannot_be_opened_in_web_urls() {
+        for control in [
+            '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
+            '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+        ] {
+            for text in [
+                format!("https://example.org/{control}path"),
+                format!("https://example.org/?q={control}query"),
+                format!("https://example.org/#{control}fragment"),
+            ] {
+                assert!(
+                    link(&text).is_none(),
+                    "must reject U+{:04X}",
+                    control as u32
+                );
+                let code = describe(0, [[0.0; 2]; 4], Some(text.clone()));
+                assert!(code.url.is_none());
+                assert!(code.suspicious);
+                assert_eq!(code.text.as_deref(), Some(text.as_str()));
+            }
+        }
+    }
+
+    #[test]
+    fn bidi_controls_in_plain_content_retain_a_direction_warning() {
+        for control in [
+            '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
+            '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+        ] {
+            let text = format!("text{control}reordered");
+            let code = describe(0, [[0.0; 2]; 4], Some(text.clone()));
+            assert!(code.url.is_none());
+            assert!(code.suspicious, "must flag U+{:04X}", control as u32);
+            assert_eq!(code.text.as_deref(), Some(text.as_str()));
+        }
+        for text in [
+            "مرحبا",
+            "שלום",
+            "https://example.org/مرحبا?q=שלום",
+            "https://example.org/می\u{200c}روم",
+            "https://example.org/عربي\u{200d}中文",
+        ] {
+            let code = describe(0, [[0.0; 2]; 4], Some(text.into()));
+            assert!(!code.suspicious, "ordinary RTL text: {text}");
+            assert_eq!(code.url.is_some(), text.starts_with("https://"));
+        }
+    }
+
+    #[test]
+    fn localhost_names_warn_without_disabling_explicit_web_links() {
+        for text in [
+            "http://localhost/",
+            "https://localhost./",
+            "http://app.localhost/",
+            "https://a.b.localhost./",
+            "http://LOCALHOST.:8080/path",
+            "https://APP.LOCALHOST:8443/?q=test",
+            "http://%6cocalhost./",
+            "https://app。localhost./",
+        ] {
+            let parsed = link(text).expect("local hosts remain explicit web links");
+            let code = describe(0, [[0.0; 2]; 4], Some(text.into()));
+            assert!(code.suspicious, "must warn about {text}");
+            assert_eq!(code.url.as_deref(), Some(parsed.as_str()));
+            assert_eq!(code.host.as_deref(), parsed.host_str());
+        }
+        for text in [
+            "https://localhost.example/",
+            "https://app.localhost.example/",
+            "https://notlocalhost/",
+            "https://example.org./",
+            "https://example.org/path?localhost",
+        ] {
+            let code = describe(0, [[0.0; 2]; 4], Some(text.into()));
+            assert!(code.url.is_some());
+            assert!(!code.suspicious, "not a localhost name: {text}");
+        }
     }
 
     #[test]
