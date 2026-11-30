@@ -5,7 +5,7 @@ import { OcrDialog } from "../ocr/TextHistory";
 import { QrOverlay } from "../qr/QrOverlay";
 import type { AssetDto, QrScanDto } from "../lib/ipc";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isEditorRevisionMismatch, onEditorRecognizeQr } from "../lib/ipc";
+import { api, isEditorAssetTrashed, isEditorRevisionMismatch, onEditorRecognizeQr } from "../lib/ipc";
 import { t } from "../i18n";
 import { isTextComposition } from "../annotation/text-composition.js";
 import type { Rect } from "../annotation/geom";
@@ -452,6 +452,8 @@ export function EditorWindow(props: { id: string }) {
       if (isEditorRevisionMismatch(error)) {
         revisionRef.current = null;
         setActionError("The screenshot changed. Close and reopen the editor.");
+      } else if (isEditorAssetTrashed(error)) {
+        setActionError("The screenshot is in Trash. Restore it before saving.");
       } else {
         setActionError(failureMessage);
       }
