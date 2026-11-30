@@ -188,7 +188,11 @@ async def main():
     # Seed one public image for saved-image editor tests.
     buffer=io.BytesIO();Image.new('RGB',(1000,600),'#707b8d').save(buffer,format='PNG');MEDIA['image-edit-fixture']=(buffer.getvalue(),'image/png')
     async def editor():
-     await page.evaluate("frame('editor',{id:'image-edit-fixture'})")
+     # Follow the normal open path, which dismisses completion feedback before
+     # presenting the editor. Creating its iframe directly leaves the preceding
+     # screenshot's eight-second completion card over the Cancel control.
+     await page.evaluate("invoke('library','open_editor',{id:'image-edit-fixture'})")
+     assert await page.locator('#toast').count()==0,'opening the editor retained completion feedback'
      f=page.frame_locator('#editor');await f.locator('canvas').wait_for();await page.wait_for_timeout(120);return f
     await page.evaluate('state.editorCloseEvents=true;state.editorDestroyCalls=0')
     f=await editor();await f.get_by_role('button',name='Cancel (Esc)',exact=True).click()

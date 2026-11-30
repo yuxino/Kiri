@@ -31,7 +31,57 @@ for command in xvfb-run dbus-run-session openbox xdotool xclip xprop xwininfo; d
 done
 
 qa_profile="$(mktemp -d "${TMPDIR:-/tmp}/kiri-linux-qa.XXXXXXXX")"
-trap 'rm -rf "$qa_profile"' EXIT
+cleanup_profile() {
+  # This variable is assigned only by this script's mktemp call above.
+  local created_profile="$qa_profile"
+  qa_profile=''
+  [[ -n "$created_profile" ]] || return 0
+
+  local document_mount="$created_profile/runtime/doc"
+  local mount_type unmount_command
+  if ! command -v findmnt >/dev/null; then
+    printf 'QA profile retained (findmnt unavailable): %s\n' "$created_profile" >&2
+    return 0
+  fi
+  if mount_type="$(findmnt --noheadings --raw --output FSTYPE --mountpoint "$document_mount" 2>/dev/null)"; then
+    case "$mount_type" in
+      fuse|fuse.*)
+        if command -v fusermount3 >/dev/null; then
+          unmount_command=fusermount3
+        elif command -v fusermount >/dev/null; then
+          unmount_command=fusermount
+        else
+          printf 'QA profile retained (FUSE unmount tool unavailable): %s\n' "$created_profile" >&2
+          return 0
+        fi
+        if ! "$unmount_command" -u -- "$document_mount"; then
+          printf 'QA profile retained (document portal unmount failed): %s\n' "$created_profile" >&2
+          return 0
+        fi
+        if findmnt --mountpoint "$document_mount" >/dev/null 2>&1; then
+          printf 'QA profile retained (document portal is still mounted): %s\n' "$created_profile" >&2
+          return 0
+        fi
+        ;;
+      *)
+        printf 'QA profile retained (unexpected mount type %s): %s\n' "$mount_type" "$created_profile" >&2
+        return 0
+        ;;
+    esac
+  fi
+  if ! rm -rf --one-file-system -- "$created_profile"; then
+    printf 'QA profile cleanup incomplete; retained at: %s\n' "$created_profile" >&2
+  fi
+  return 0
+}
+
+cleanup_on_exit() {
+  local qa_exit_status=$?
+  trap - EXIT
+  cleanup_profile
+  exit "$qa_exit_status"
+}
+trap cleanup_on_exit EXIT
 mkdir -p "$qa_profile"/{home,config,data,cache,state,runtime,tmp}
 chmod 700 "$qa_profile/runtime"
 
