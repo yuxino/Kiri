@@ -753,6 +753,10 @@ fn platform_export(
     ))
 }
 
+#[cfg(any(windows, test))]
+#[path = "video_effect_time_windows.rs"]
+mod windows_effect_time;
+
 #[cfg(windows)]
 #[path = "video_export_windows.rs"]
 mod windows_export;

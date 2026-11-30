@@ -3,6 +3,7 @@ use super::super::{
     composition_order, PreparedVideoAnnotation, VideoAnnotationKind, VideoEffect, VideoEffectKind, VideoMaskStyle,
     ExportProgressRange,
 };
+use super::EffectTime;
 use anyhow::{bail, Context, Result};
 use image::{imageops, RgbaImage};
 use std::path::Path;
@@ -83,14 +84,7 @@ pub(super) fn render(
                     }
                 }
                 for effect in effects {
-                    let ramp = effect.transition.min((effect.end - effect.start) / 2.0);
-                    for boundary in [
-                        effect.start,
-                        effect.start + ramp,
-                        effect.end - ramp,
-                        effect.end,
-                    ] {
-                        let time = super::ticks(boundary);
+                    for time in effect_time(effect).boundaries() {
                         if time > start && time < end {
                             boundaries.push(time);
                         }
@@ -265,31 +259,19 @@ fn paint(frame: &mut RgbaImage, time: i64, annotations: &[PreparedVideoAnnotatio
     Ok(())
 }
 
+fn effect_time(effect: &VideoEffect) -> EffectTime {
+    EffectTime::new(effect.start, effect.end, effect.transition)
+}
+
 fn effect_is_animating(effects: &[VideoEffect], timestamp: i64) -> bool {
-    let time = timestamp as f64 / 10_000_000.0;
     effects.iter().any(|effect| {
-        if !matches!(effect.kind, VideoEffectKind::Zoom | VideoEffectKind::Fade)
-            || effect.transition <= 0.0
-        {
-            return false;
-        }
-        let ramp = effect.transition.min((effect.end - effect.start) / 2.0);
-        timestamp >= super::ticks(effect.start)
-            && timestamp < super::ticks(effect.end)
-            && (time < effect.start + ramp || time >= effect.end - ramp)
+        matches!(effect.kind, VideoEffectKind::Zoom | VideoEffectKind::Fade)
+            && effect_time(effect).is_animating(timestamp)
     })
 }
 
-fn zoom_viewport(effect: &VideoEffect, time: f64) -> (f64, f64, f64, f64) {
-    let ramp = effect.transition.min((effect.end - effect.start) / 2.0);
-    let progress = if ramp > 0.0 {
-        ((time - effect.start) / ramp)
-            .clamp(0.0, 1.0)
-            .min(((effect.end - time) / ramp).clamp(0.0, 1.0))
-    } else {
-        1.0
-    };
-    let eased = progress * progress * (3.0 - 2.0 * progress);
+fn zoom_viewport(effect: &VideoEffect, timestamp: i64) -> (f64, f64, f64, f64) {
+    let eased = effect_time(effect).eased_progress(timestamp);
     (
         effect.x * eased,
         effect.y * eased,
@@ -299,11 +281,9 @@ fn zoom_viewport(effect: &VideoEffect, time: f64) -> (f64, f64, f64, f64) {
 }
 
 fn paint_effects(frame: &mut RgbaImage, timestamp: i64, effects: &[VideoEffect]) -> Result<()> {
-    let time = timestamp as f64 / 10_000_000.0;
     for effect in effects.iter().filter(|effect| {
         effect.kind == VideoEffectKind::Mask
-            && timestamp >= super::ticks(effect.start)
-            && timestamp < super::ticks(effect.end)
+            && effect_time(effect).contains(timestamp)
     }) {
         let left = (effect.x * frame.width() as f64).floor() as u32;
         let top = (effect.y * frame.height() as f64).floor() as u32;
@@ -356,7 +336,7 @@ fn paint_effects(frame: &mut RgbaImage, timestamp: i64, effects: &[VideoEffect])
         imageops::replace(frame, &filtered, i64::from(left), i64::from(top));
     }
     for effect in effects.iter().filter(|effect| {
-        effect.kind == VideoEffectKind::Spotlight && time >= effect.start && time < effect.end
+        effect.kind == VideoEffectKind::Spotlight && effect_time(effect).contains(timestamp)
     }) {
         let left = (effect.x * frame.width() as f64).floor() as u32;
         let top = (effect.y * frame.height() as f64).floor() as u32;
@@ -372,10 +352,9 @@ fn paint_effects(frame: &mut RgbaImage, timestamp: i64, effects: &[VideoEffect])
     }
     if let Some(effect) = effects.iter().find(|effect| {
         effect.kind == VideoEffectKind::Zoom
-            && timestamp >= super::ticks(effect.start)
-            && timestamp < super::ticks(effect.end)
+            && effect_time(effect).contains(timestamp)
     }) {
-        let (left, top, width, height) = zoom_viewport(effect, time);
+        let (left, top, width, height) = zoom_viewport(effect, timestamp);
         if width < 1.0 || height < 1.0 {
             // Fractional sampling avoids one-pixel jumps while the camera eases.
             let zoomed = RgbaImage::from_fn(frame.width(), frame.height(), |x, y| {
@@ -390,7 +369,7 @@ fn paint_effects(frame: &mut RgbaImage, timestamp: i64, effects: &[VideoEffect])
         }
     }
     for effect in effects.iter().filter(|effect| {
-        effect.kind == VideoEffectKind::Frame && time >= effect.start && time < effect.end
+        effect.kind == VideoEffectKind::Frame && effect_time(effect).contains(timestamp)
     }) {
         let padding = effect.strength * 0.25;
         let scale =
@@ -420,17 +399,9 @@ fn paint_effects(frame: &mut RgbaImage, timestamp: i64, effects: &[VideoEffect])
         });
     }
     for effect in effects.iter().filter(|effect| {
-        effect.kind == VideoEffectKind::Fade && time >= effect.start && time < effect.end
+        effect.kind == VideoEffectKind::Fade && effect_time(effect).contains(timestamp)
     }) {
-        let ramp = effect.transition.min((effect.end - effect.start) / 2.0);
-        let progress = if ramp > 0.0 {
-            ((time - effect.start) / ramp)
-                .clamp(0.0, 1.0)
-                .min(((effect.end - time) / ramp).clamp(0.0, 1.0))
-        } else {
-            1.0
-        };
-        let ease = progress * progress * (3.0 - 2.0 * progress);
+        let ease = effect_time(effect).eased_progress(timestamp);
         let color = [
             (effect.color >> 16) as u8,
             (effect.color >> 8) as u8,
@@ -537,6 +508,52 @@ mod tests {
     }
 
     #[test]
+    fn presentation_layers_paint_at_rounded_start_and_stop_at_rounded_end() {
+        let original = RgbaImage::from_pixel(16, 16, image::Rgba([120, 180, 240, 255]));
+        for start in [10.0 / 30.0, 0.1 + 0.2] {
+            for kind in [VideoEffectKind::Spotlight, VideoEffectKind::Frame, VideoEffectKind::Fade] {
+                let effect = VideoEffect {
+                    kind, start, end: start + 1.0, x: 0.25, y: 0.25,
+                    width: 0.5, height: 0.5, strength: 1.0, color: 0xff0000,
+                    transition: if kind == VideoEffectKind::Fade { 0.2 } else { 0.0 },
+                    ..Default::default()
+                };
+                let order = composition_order(&[effect], &[]);
+                for timestamp in [super::super::ticks(effect.start) - 1, super::super::ticks(effect.end)] {
+                    let mut frame = original.clone();
+                    paint_layers(&mut frame, timestamp, &[], &[effect], &order).unwrap();
+                    assert_eq!(frame, original, "{kind:?} outside its quantized range");
+                }
+                let mut frame = original.clone();
+                paint_layers(&mut frame, super::super::ticks(effect.start), &[], &[effect], &order).unwrap();
+                let expected = if kind == VideoEffectKind::Spotlight {
+                    [0, 0, 0, 255]
+                } else {
+                    [255, 0, 0, 255]
+                };
+                assert_eq!(frame.get_pixel(0, 0).0, expected, "{kind:?} at rounded start {start}");
+            }
+        }
+    }
+
+    #[test]
+    fn rounded_exit_ramp_schedules_and_paints_fading_held_frames() {
+        for kind in [VideoEffectKind::Zoom, VideoEffectKind::Fade] {
+            let effect = VideoEffect { kind, start: 0.0, end: 2.0,
+                transition: 2.0 / 3.0, ..Default::default() };
+            let [_, enter_end, exit_start, end] = effect_time(&effect).boundaries();
+            assert!(!effect_is_animating(&[effect], enter_end));
+            assert!(effect_is_animating(&[effect], exit_start));
+            assert!(!effect_is_animating(&[effect], end));
+            if kind == VideoEffectKind::Fade {
+                let mut frame = RgbaImage::from_pixel(8, 8, image::Rgba([255, 255, 255, 255]));
+                paint_effects(&mut frame, (exit_start + end) / 2, &[effect]).unwrap();
+                assert!((127..=128).contains(&frame.get_pixel(0, 0)[0]));
+            }
+        }
+    }
+
+    #[test]
     fn zoom_enters_holds_and_returns_to_full_frame_symmetrically() {
         let effect = VideoEffect {
             kind: VideoEffectKind::Zoom,
@@ -549,10 +566,10 @@ mod tests {
             transition: 1.0,
             ..Default::default()
         };
-        assert_eq!(zoom_viewport(&effect, 1.0), (0.0, 0.0, 1.0, 1.0));
-        assert_eq!(zoom_viewport(&effect, 1.5), (0.125, 0.125, 0.75, 0.75));
-        assert_eq!(zoom_viewport(&effect, 2.5), (0.25, 0.25, 0.5, 0.5));
-        assert_eq!(zoom_viewport(&effect, 3.5), zoom_viewport(&effect, 1.5));
-        assert_eq!(zoom_viewport(&effect, 4.0), (0.0, 0.0, 1.0, 1.0));
+        assert_eq!(zoom_viewport(&effect, 10_000_000), (0.0, 0.0, 1.0, 1.0));
+        assert_eq!(zoom_viewport(&effect, 15_000_000), (0.125, 0.125, 0.75, 0.75));
+        assert_eq!(zoom_viewport(&effect, 25_000_000), (0.25, 0.25, 0.5, 0.5));
+        assert_eq!(zoom_viewport(&effect, 35_000_000), zoom_viewport(&effect, 15_000_000));
+        assert_eq!(zoom_viewport(&effect, 40_000_000), (0.0, 0.0, 1.0, 1.0));
     }
 }

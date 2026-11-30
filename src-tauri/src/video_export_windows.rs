@@ -4,6 +4,7 @@ use super::{
     VideoEffect, VideoEffectKind, VideoExportPreset, VideoMaskStyle, VideoSegment,
     ExportProgressRange,
 };
+use super::windows_effect_time::{ticks, EffectTime};
 use anyhow::{bail, Context, Result};
 use std::{collections::HashMap, path::Path};
 use windows::{
@@ -104,10 +105,6 @@ fn wait_transcode(operation: IAsyncActionWithProgress<f64>, progress: &ExportPro
     operation.GetResults()?;
     progress.report(1.0);
     Ok(())
-}
-
-fn ticks(seconds: f64) -> i64 {
-    (seconds * 10_000_000.0).round() as i64
 }
 
 pub(super) fn platform_export(
