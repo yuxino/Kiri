@@ -230,6 +230,13 @@ jobs:
         env:
           KIRI_LINUX_MEDIA_QA_DIR: ${{ runner.temp }}/kiri-linux-media-review
           KIRI_LINUX_VIDEO_QA_DIR: ${{ runner.temp }}/kiri-linux-media-review/video-export
+      - name: Verify raw X11 pointer capture at normal, fractional and HiDPI Xft scales
+        run: |
+          for dpi in 96 144 192; do
+            env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET XDG_SESSION_TYPE=x11 KIRI_X11_TEST_DPI="$dpi" \
+              xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24 -noreset -nolisten tcp' \
+              cargo test --locked --manifest-path src-tauri/Cargo.toml --lib x11_native_capture_uses_physical_pointer -- --ignored --nocapture --test-threads=1
+          done
       - name: Test native shortcut harness
         run: node --test scripts/qa/shortcut-native-unit.test.mjs
       - name: Test native shortcut mappings and registration rollback
@@ -305,6 +312,14 @@ jobs:
         if: needs.plan.outputs.linux_x11 == 'true'
         timeout-minutes: 5
         run: bash scripts/qa/linux-native.sh /usr/bin/kiri
+      - name: Verify installed X11 HiDPI overlay and physical screenshot pixels
+        if: needs.plan.outputs.linux_x11 == 'true'
+        timeout-minutes: 4
+        run: |
+          for dpi in 96 144 192; do
+            KIRI_X11_QA_DPI="$dpi" KIRI_LINUX_QA_DIR="$PWD/linux-native-review/hidpi-$dpi" \
+              bash scripts/qa/linux-native.sh /usr/bin/kiri hidpi
+          done
       - name: Verify installed X11 system audio and pause/resume with a private FIFO sink
         if: needs.plan.outputs.linux_x11 == 'true'
         timeout-minutes: 4

@@ -10,6 +10,9 @@ pub mod linux;
 #[cfg(any(target_os = "linux", test))]
 mod hyprland;
 
+#[cfg(any(target_os = "linux", test))]
+mod x11_geometry;
+
 #[cfg(target_os = "macos")]
 pub use macos as current;
 

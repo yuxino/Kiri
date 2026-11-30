@@ -13,6 +13,19 @@ output="${KIRI_LINUX_QA_DIR:-$repository_root/linux-native-review}"
 mkdir -p "$output"
 output="$(realpath "$output")"
 test -x "$executable"
+qa_driver=linux-native.py
+qa_scale=1
+if [[ "${2:-full}" == hidpi ]]; then
+  qa_driver=linux-x11-hidpi.py
+  case "${KIRI_X11_QA_DPI:-}" in
+    96|144) qa_scale=1 ;;
+    192) qa_scale=2 ;;
+    *) echo 'HiDPI QA requires KIRI_X11_QA_DPI=96,144,192.' >&2; exit 1 ;;
+  esac
+elif [[ "${2:-full}" != full ]]; then
+  echo 'Unknown Linux QA scenario.' >&2
+  exit 1
+fi
 for command in xvfb-run dbus-run-session openbox xdotool xclip xprop xwininfo; do
   command -v "$command" >/dev/null
 done
@@ -40,11 +53,11 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u DBUS_SESSION_BUS_ADDRESS 
   TMPDIR="$qa_profile/tmp" \
   XDG_SESSION_TYPE=x11 \
   XDG_CURRENT_DESKTOP=Openbox \
-  GDK_BACKEND=x11 GDK_SCALE=1 GDK_DPI_SCALE=1 \
+  GDK_BACKEND=x11 GDK_SCALE="$qa_scale" GDK_DPI_SCALE=1 \
   LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 GSETTINGS_BACKEND=memory \
   RUST_LOG=info RUST_BACKTRACE=1 \
   LANG=C.UTF-8 LC_ALL=C.UTF-8 \
   KIRI_QA_PROFILE="$qa_profile" \
-  xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24 -nolisten tcp' \
-  dbus-run-session -- /usr/bin/python3 "$repository_root/scripts/qa/linux-native.py" \
+  xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24 -noreset -nolisten tcp' \
+  dbus-run-session -- /usr/bin/python3 "$repository_root/scripts/qa/$qa_driver" \
   --executable "$executable" --output "$output"

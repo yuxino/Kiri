@@ -20,11 +20,15 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Result};
 use ashpd::desktop::screenshot::Screenshot;
 use ashpd::desktop::ResponseError;
+use x11rb::connection::Connection;
 
 use crate::core::geometry::Rect;
 use crate::record::AudioChunkSender;
 
 use super::hyprland::{parse_hyprland_focused_monitor, HyprlandMonitor};
+use super::x11_geometry::{
+    logical_offset, logical_origin, monitor_at_point, monitor_for_output, PhysicalMonitorBounds,
+};
 use super::{CapturedDisplay, DisplayIdentity, PlatformRecorder, VideoFrameSender};
 use image::ImageEncoder;
 
@@ -110,17 +114,35 @@ pub(crate) fn is_wayland() -> bool {
 }
 
 fn capture_x11_display() -> Result<CapturedDisplay> {
-    use x11rb::connection::Connection;
     use x11rb::protocol::xproto::ConnectionExt;
     let (connection, screen) = x11rb::connect(None)?;
-    let pointer = connection
-        .query_pointer(connection.setup().roots[screen].root)?
-        .reply()?;
-    let monitor = xcap::Monitor::from_point(i32::from(pointer.root_x), i32::from(pointer.root_y))?;
+    let root = connection.setup().roots[screen].root;
+    let pointer = connection.query_pointer(root)?.reply()?;
+    let randr_monitors = randr_monitor_bounds(&connection, root)?;
+    let pointer_x = i32::from(pointer.root_x);
+    let pointer_y = i32::from(pointer.root_y);
+    let bounds = monitor_at_point(&randr_monitors, pointer_x, pointer_y)
+        .cloned()
+        .ok_or_else(|| anyhow!("The pointer is not inside an active X11 display."))?;
+    let output_id = *bounds
+        .outputs
+        .first()
+        .ok_or_else(|| anyhow!("The selected X11 display has no active output."))?;
+    let monitor = xcap_monitor_for_output(output_id)?;
     let image = monitor.capture_image()?;
     let (width, height) = image.dimensions();
+    if width != bounds.width || height != bounds.height {
+        bail!("The selected X11 display changed while its screenshot was captured.");
+    }
+    let current_bounds = monitor_for_output(&randr_monitor_bounds(&connection, root)?, output_id)
+        .map_err(|message| anyhow!("{message}"))?
+        .cloned()
+        .ok_or_else(|| anyhow!("The selected X11 display disappeared during capture."))?;
+    if current_bounds != bounds {
+        bail!("The selected X11 display changed while its screenshot was captured.");
+    }
     let scale = f64::from(monitor.scale_factor().unwrap_or(1.0)).max(1.0);
-    let (x, y) = (monitor.x()?, monitor.y()?);
+    let (x, y) = (bounds.x, bounds.y);
     let mut png = Vec::new();
     image::codecs::png::PngEncoder::new_with_quality(
         &mut png,
@@ -134,8 +156,8 @@ fn capture_x11_display() -> Result<CapturedDisplay> {
         image::ExtendedColorType::Rgba8,
     )?;
     let frame = Rect::new(
-        f64::from(x) / scale,
-        f64::from(y) / scale,
+        logical_origin(x, scale),
+        logical_origin(y, scale),
         f64::from(width) / scale,
         f64::from(height) / scale,
     );
@@ -146,9 +168,11 @@ fn capture_x11_display() -> Result<CapturedDisplay> {
             window.pid().ok() != Some(std::process::id()) && !window.is_minimized().unwrap_or(true)
         })
         .filter_map(|window| {
+            let window_x = window.x().ok()?;
+            let window_y = window.y().ok()?;
             let rect = Rect::new(
-                f64::from(window.x().ok()? - x) / scale,
-                f64::from(window.y().ok()? - y) / scale,
+                logical_offset(window_x, x, scale),
+                logical_offset(window_y, y, scale),
                 f64::from(window.width().ok()?) / scale,
                 f64::from(window.height().ok()?) / scale,
             );
@@ -172,6 +196,36 @@ fn capture_x11_display() -> Result<CapturedDisplay> {
             scale_factor: scale,
         }),
     })
+}
+
+fn randr_monitor_bounds<C: x11rb::connection::Connection>(
+    connection: &C,
+    root: u32,
+) -> Result<Vec<PhysicalMonitorBounds>> {
+    use x11rb::protocol::randr::ConnectionExt as RandrConnectionExt;
+
+    let reply = connection.randr_get_monitors(root, true)?.reply()?;
+    Ok(reply
+        .monitors
+        .into_iter()
+        .map(|monitor| PhysicalMonitorBounds {
+            x: i32::from(monitor.x),
+            y: i32::from(monitor.y),
+            width: u32::from(monitor.width),
+            height: u32::from(monitor.height),
+            outputs: monitor.outputs,
+        })
+        .collect())
+}
+
+fn xcap_monitor_for_output(output_id: u32) -> Result<xcap::Monitor> {
+    let mut selected = None;
+    for monitor in xcap::Monitor::all()? {
+        if monitor.id()? == output_id && selected.replace(monitor).is_some() {
+            bail!("The selected X11 output maps to multiple capture displays.");
+        }
+    }
+    selected.ok_or_else(|| anyhow!("The selected X11 output is not available to xcap."))
 }
 
 fn capture_active_display_inner() -> Result<CapturedDisplay> {
@@ -411,6 +465,50 @@ pub(crate) struct LinuxMonitorHint {
     pub scale: f64,
 }
 
+pub(crate) fn apply_x11_overlay_geometry(
+    display: &mut CapturedDisplay,
+    monitors: &[LinuxMonitorHint],
+) -> Result<()> {
+    let identity = display
+        .display_identity
+        .as_ref()
+        .ok_or_else(|| anyhow!("The captured X11 display identity is unavailable."))?;
+    // Xft.dpi controls fonts and xcap's logical getters. GTK's device scale
+    // controls the actual fullscreen canvas; these need not be the same.
+    let mut matching = monitors.iter().filter(|monitor| {
+        monitor.pixel_x == f64::from(identity.physical_x)
+            && monitor.pixel_y == f64::from(identity.physical_y)
+            && monitor.pixel_width == f64::from(identity.physical_width)
+            && monitor.pixel_height == f64::from(identity.physical_height)
+            && monitor.scale.is_finite()
+            && monitor.scale >= 1.0
+    });
+    let monitor = matching
+        .next()
+        .ok_or_else(|| anyhow!("The captured X11 display no longer matches the desktop geometry."))?;
+    if matching.next().is_some() {
+        bail!("The captured X11 display geometry is ambiguous.");
+    }
+    let ratio = display.backing_scale / monitor.scale;
+    for rect in &mut display.window_rects {
+        *rect = Rect::new(
+            rect.x * ratio,
+            rect.y * ratio,
+            rect.width * ratio,
+            rect.height * ratio,
+        );
+    }
+    display.backing_scale = monitor.scale;
+    display.screen_frame = Rect::new(
+        monitor.pixel_x / monitor.scale,
+        monitor.pixel_y / monitor.scale,
+        monitor.pixel_width / monitor.scale,
+        monitor.pixel_height / monitor.scale,
+    );
+    // Keep the raw RandR identity and Xft scale for scroll topology checks.
+    Ok(())
+}
+
 pub(crate) fn apply_overlay_geometry(display: &mut CapturedDisplay, monitors: &[LinuxMonitorHint]) {
     let (backing_scale, screen_frame) =
         overlay_geometry_for_capture(display.pixel_width, display.pixel_height, monitors);
@@ -430,6 +528,10 @@ pub(crate) fn apply_overlay_geometry(display: &mut CapturedDisplay, monitors: &[
         backing_scale
     );
 }
+
+#[cfg(test)]
+#[path = "x11_native_tests.rs"]
+mod x11_native_tests;
 
 fn overlay_geometry_for_capture(
     pixel_width: i64,
@@ -944,24 +1046,26 @@ pub(crate) fn start_scroll_source(
     // Resolve afresh, including ID, layout and scale. An enumeration position
     // alone can silently switch to another monitor after a disconnect.
     let resolve_monitor = move || -> Result<xcap::Monitor> {
-        let mut found = None;
-        for monitor in xcap::Monitor::all()? {
-            let current = DisplayIdentity {
-                device_name: monitor.name()?,
-                physical_x: monitor.x()?,
-                physical_y: monitor.y()?,
-                physical_width: monitor.width()?,
-                physical_height: monitor.height()?,
-                scale_factor: f64::from(monitor.scale_factor()?).max(1.0),
-            };
-            if monitor.id()? == display_id && current == identity {
-                if found.is_some() {
-                    bail!("The selected display is ambiguous.");
-                }
-                found = Some(monitor);
-            }
+        let (connection, screen) = x11rb::connect(None)?;
+        let root = connection.setup().roots[screen].root;
+        let randr_monitors = randr_monitor_bounds(&connection, root)?;
+        let bounds = monitor_for_output(&randr_monitors, display_id)
+            .map_err(|message| anyhow!("{message}"))?
+            .cloned()
+            .ok_or_else(|| anyhow!("The selected display changed. Start a new scrolling capture."))?;
+        let monitor = xcap_monitor_for_output(display_id)?;
+        let current = DisplayIdentity {
+            device_name: monitor.name()?,
+            physical_x: bounds.x,
+            physical_y: bounds.y,
+            physical_width: bounds.width,
+            physical_height: bounds.height,
+            scale_factor: f64::from(monitor.scale_factor()?).max(1.0),
+        };
+        if current != identity {
+            bail!("The selected display changed. Start a new scrolling capture.");
         }
-        found.ok_or_else(|| anyhow!("The selected display changed. Start a new scrolling capture."))
+        Ok(monitor)
     };
     resolve_monitor()?;
     let stop = Arc::new(AtomicBool::new(false));

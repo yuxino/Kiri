@@ -193,7 +193,7 @@ keyring = { version = "3.6.3", default-features = false, features = ["windows-na
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 futures-util = "0.3"
 gtk = "0.18"
-x11rb = "0.13"
+x11rb = { version = "0.13", features = ["randr"] }
 cpal = "0.18"
 xcap = { version = "0.9", default-features = false, features = ["image"] }
 arboard = { version = "3", default-features = true, features = ["wayland-data-control"] }
