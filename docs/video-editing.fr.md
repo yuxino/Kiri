@@ -12,7 +12,7 @@ Un projet modifie une seule vidéo source. Vous pouvez la diviser en clips et le
 
 Les enregistrements Kiri apparaissent dans la bibliothèque. Pour d’autres fichiers, choisissez « Importer des médias » ou glissez des fichiers PNG, JPEG, WebP, MP4 ou MOV dans la bibliothèque. Les images utilisent l’éditeur d’images ; les vidéos utilisent l’éditeur vidéo.
 
-Les imports conservent les noms d’origine et apparaissent en tête de la bibliothèque une fois les filtres effacés. Les images sont converties en PNG avec leur orientation appliquée ; les vidéos sont copiées. Les fichiers d’origine restent inchangés. Chaque import accepte jusqu’à 32 fichiers. Les images doivent respecter la limite mémoire du décodeur, peser au maximum 32 Mo et ne dépasser 8192 pixels sur aucun côté. Les vidéos sont limitées à 8 Go.
+Les imports conservent les noms d’origine et apparaissent en tête de la bibliothèque une fois les filtres effacés. Les images sont converties en PNG avec leur orientation appliquée ; les vidéos sont copiées. Les fichiers d’origine restent inchangés. Chaque import accepte jusqu’à 32 fichiers. Les images doivent respecter la limite mémoire du décodeur, peser au maximum 32 Mo et mesurer au plus 8192 pixels de large et 32768 pixels de haut, avant comme après correction de l’orientation. Les vidéos sont limitées à 8 Go.
 
 ## Couper et ajuster les clips
 

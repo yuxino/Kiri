@@ -13,7 +13,7 @@ A project edits one source video. You can cut that video into clips and reorder 
 
 Kiri recordings appear in the library. For other files, choose **Import media** or drag PNG, JPEG, WebP, MP4, or MOV files into the library. Imported images open in the image editor; imported videos use the video editor.
 
-Imports keep the original names and appear at the top of the library after filters are cleared. Images are converted to PNG with their orientation applied; videos are copied. The original files remain unchanged. Each import accepts up to 32 files. Images must fit the decoder memory limit, be no larger than 32 MB, and have no edge above 8192 pixels; videos are limited to 8 GB.
+Imports keep the original names and appear at the top of the library after filters are cleared. Images are converted to PNG with their orientation applied; videos are copied. The original files remain unchanged. Each import accepts up to 32 files. Images must fit the decoder memory limit, be no larger than 32 MB, and be at most 8192 pixels wide and 32768 pixels tall both before and after orientation is applied; videos are limited to 8 GB.
 
 ## Cut and adjust clips
 

@@ -73,7 +73,12 @@ pub struct OcrProviderProfileMetadata {
 impl OcrProviderProfileMetadata {
     pub fn endpoint(&self) -> Result<Url, OcrProviderError> {
         let mut url = validate_base_url(&self.base_url)?;
-        let path = format!("{}/chat/completions", url.path().trim_end_matches('/'));
+        let base_path = url.path().trim_end_matches('/');
+        let path = if base_path.ends_with("/chat/completions") {
+            base_path.to_string()
+        } else {
+            format!("{base_path}/chat/completions")
+        };
         url.set_path(&path);
         Ok(url)
     }
@@ -539,6 +544,43 @@ mod tests {
                 format!("{base_url}/chat/completions")
             );
             assert!(is_local_network_url(&Url::parse(base_url).unwrap()));
+        }
+    }
+
+    #[test]
+    fn builds_chat_endpoints_without_appending_a_duplicate_suffix() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = OcrProviderStore::open(directory.path()).unwrap();
+        for (base_url, endpoint) in [
+            ("https://example.com", "https://example.com/chat/completions"),
+            (
+                "https://example.com/v1/",
+                "https://example.com/v1/chat/completions",
+            ),
+            (
+                "https://example.com/chat/completions",
+                "https://example.com/chat/completions",
+            ),
+            (
+                "https://example.com/v1/chat/completions/",
+                "https://example.com/v1/chat/completions",
+            ),
+            (
+                "http://127.0.0.1:11434/v1/chat/completions",
+                "http://127.0.0.1:11434/v1/chat/completions",
+            ),
+            (
+                "https://example.com/v1/not-chat/completions",
+                "https://example.com/v1/not-chat/completions/chat/completions",
+            ),
+        ] {
+            let mut request = draft();
+            request.provider = OcrProviderPreset::CustomOpenAi;
+            request.base_url = base_url.into();
+            let (_, profile) = store
+                .plan_save(request, CredentialMetadataChange::Preserve)
+                .unwrap();
+            assert_eq!(profile.endpoint().unwrap().as_str(), endpoint);
         }
     }
 

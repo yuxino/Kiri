@@ -219,11 +219,14 @@ export function polylineDistance(p: Point, points: Point[]): number {
 }
 
 export function pointBounds(points: Point[]): Rect {
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return rect(x, y, Math.max(...xs) - x, Math.max(...ys) - y);
+  let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const point of points) {
+    x = Math.min(x, point.x);
+    y = Math.min(y, point.y);
+    right = Math.max(right, point.x);
+    bottom = Math.max(bottom, point.y);
+  }
+  return rect(x, y, right - x, bottom - y);
 }
 
 export function inset(r: Rect, dx: number, dy: number): Rect {

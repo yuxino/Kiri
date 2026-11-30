@@ -10,7 +10,7 @@ import type {
 } from "./model";
 import { COLOR_HEX, MOSAIC_VIEW_BLOCK_SIZE, arrowHeadPoints, calloutConnectorEnd, selectionBounds, labelGeometry } from "./model";
 import type { Point, Rect } from "./geom";
-import { inset, intersection, maxX, maxY, minX, minY, standardized } from "./geom";
+import { inset, intersection, maxX, maxY, minX, minY, pointBounds, standardized } from "./geom";
 import { layoutTextLines, textLineRuns } from "./text-layout.js";
 import {blurCanvas} from "./canvas-blur";
 import { mosaicDocumentBlurRadius, orderedMosaics } from "./mosaic-render";
@@ -348,14 +348,7 @@ function wrapText(
 
 function mosaicStrokeBounds(points: Point[], diameter: number, region: Rect): Rect | null {
   const radius = diameter / 2;
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const bounds = {
-    x: Math.min(...xs) - radius,
-    y: Math.min(...ys) - radius,
-    width: Math.max(...xs) - Math.min(...xs) + diameter,
-    height: Math.max(...ys) - Math.min(...ys) + diameter,
-  };
+  const bounds = inset(pointBounds(points), radius, radius);
   const clipped = intersection(bounds, region);
   return clipped.width >= 1 && clipped.height >= 1 ? clipped : null;
 }
