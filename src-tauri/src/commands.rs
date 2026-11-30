@@ -2347,8 +2347,10 @@ fn linux_capture_commit(
         })
         .collect::<Vec<_>>();
     // Hyprland's own layout is authoritative when GTK/GDK_SCALE disagrees.
-    if let Some(hypr) = crate::capture::linux::hyprland_focused_monitor_hint() {
-        monitors.insert(0, hypr);
+    if crate::capture::linux::is_wayland() {
+        if let Some(hypr) = crate::capture::linux::hyprland_focused_monitor_hint() {
+            monitors.insert(0, hypr);
+        }
     }
     for (index, monitor) in monitors.iter().enumerate() {
         log::info!(
@@ -2362,6 +2364,9 @@ fn linux_capture_commit(
     }
     if crate::capture::linux::is_wayland() {
         crate::capture::linux::apply_overlay_geometry(&mut display, &monitors);
+    } else if let Err(error) = crate::capture::linux::apply_x11_overlay_geometry(&mut display, &monitors) {
+        restore_capture_origin(app, &prep.hidden_windows, prep.was_kiri_frontmost, prep.pid);
+        return Err(error.to_string());
     }
     finish_frozen_capture(
         app,
