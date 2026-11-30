@@ -1,6 +1,12 @@
 # Contributing to kiri
 
-Thanks for helping make kiri better.
+Thanks for helping make kiri better. Pull requests are welcome for bug fixes,
+features, documentation, and translations, including your first contribution.
+
+AI-assisted contributions are welcome. You may use AI tools to help with code,
+tests, documentation, or translations. Please review and understand everything
+you submit, verify it with checks appropriate to the change, and include a
+summary of the change and your verification results in the PR.
 
 CI runs required checks on ordinary commits; request platform acceptance packages
 or full verification explicitly. See the [CI profiles and provenance boundaries](docs/qa/ci-tiers.md).

@@ -38,6 +38,10 @@
 
 [安裝與使用說明](../usage.zh-TW.md) · [影片剪輯](../video-editing.zh-TW.md) · [Linux](../linux.md) · [回報問題](https://github.com/yuxino/kiri/issues)
 
+## 參與貢獻
+
+歡迎提交 PR，也歡迎使用 AI 輔助貢獻。請理解並驗證提交的改動，詳見[貢獻指南](../../CONTRIBUTING.md)。
+
 ## 感謝
 
 感謝每一位寫程式、回報問題、試用與分享的朋友。

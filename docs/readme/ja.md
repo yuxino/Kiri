@@ -38,6 +38,10 @@
 
 [インストールと使い方](../usage.ja.md) · [動画編集](../video-editing.ja.md) · [Linux](../linux.md) · [問題を報告](https://github.com/yuxino/kiri/issues)
 
+## コントリビューション
+
+PR や AI を活用した貢献を歓迎します。提出する変更を理解し、動作を確認してください。詳しくは[貢献ガイド](../../CONTRIBUTING.md)をご覧ください。
+
 ## 謝辞
 
 コードの提供、不具合の報告、試用や共有をしてくださる皆さんに感謝します。

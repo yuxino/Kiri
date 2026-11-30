@@ -38,6 +38,10 @@
 
 [설치 및 사용 안내](../usage.ko.md) · [동영상 편집](../video-editing.ko.md) · [Linux](../linux.md) · [문제 신고](https://github.com/yuxino/kiri/issues)
 
+## 기여하기
+
+PR과 AI 도구를 활용한 기여를 환영합니다. 제출하는 변경 사항을 이해하고 검증해 주세요. 자세한 내용은 [기여 안내](../../CONTRIBUTING.md)를 참고하세요.
+
 ## 감사합니다
 
 코드를 작성하고, 문제를 신고하고, Kiri를 사용하거나 공유해 주신 모든 분께 감사합니다.

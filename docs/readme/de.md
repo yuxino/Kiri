@@ -38,6 +38,10 @@
 
 [Installation und Hilfe](../usage.de.md) · [Videobearbeitung](../video-editing.de.md) · [Linux](../linux.md) · [Fehler melden](https://github.com/yuxino/kiri/issues)
 
+## Mitwirken
+
+PRs und KI-unterstützte Beiträge sind willkommen. Bitte verstehe und überprüfe deine Änderungen vor dem Einreichen; siehe den [Leitfaden für Beiträge](../../CONTRIBUTING.md).
+
 ## Danke
 
 Vielen Dank an alle, die Code schreiben, Probleme melden, Kiri ausprobieren oder teilen.
