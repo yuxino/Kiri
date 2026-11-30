@@ -167,8 +167,7 @@ pub fn read_image_from_clipboard() -> Result<Vec<u8>> {
         let image = clipboard.get_image().map_err(|_| anyhow::anyhow!("The clipboard has no image."))?;
         let width = u32::try_from(image.width).map_err(|_| anyhow::anyhow!("Clipboard image is too large."))?;
         let height = u32::try_from(image.height).map_err(|_| anyhow::anyhow!("Clipboard image is too large."))?;
-        if width == 0 || height == 0 || width > 8192 || height > 8192 ||
-            (width as u64) * (height as u64) * 4 > 128 * 1024 * 1024 {
+        if !clipboard_image_dimensions_supported(width, height) {
             return Err(anyhow::anyhow!("Clipboard image is too large."));
         }
         let pixels = image::RgbaImage::from_raw(width, height, image.bytes.into_owned())
@@ -177,6 +176,14 @@ pub fn read_image_from_clipboard() -> Result<Vec<u8>> {
         image::DynamicImage::ImageRgba8(pixels).write_to(&mut png, image::ImageFormat::Png)?;
         Ok(png.into_inner())
     }
+}
+
+fn clipboard_image_dimensions_supported(width: u32, height: u32) -> bool {
+    width > 0
+        && height > 0
+        && width <= crate::core::scroll_document::MAX_SCROLL_WIDTH
+        && height <= crate::core::scroll_document::MAX_SCROLL_HEIGHT
+        && u64::from(width) * u64::from(height) * 4 <= 128 * 1024 * 1024
 }
 
 /// Writes plain text to the system clipboard.
@@ -314,6 +321,23 @@ pub fn set_window_click_through(app: &tauri::AppHandle, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::{physical_transient_frame, TransientWindowRole};
+
+    #[test]
+    fn clipboard_images_allow_long_captures_within_the_rgba_budget() {
+        use super::clipboard_image_dimensions_supported as supported;
+        use crate::core::scroll_document::MAX_SCROLL_HEIGHT;
+
+        assert!(supported(1440, 12_000));
+        assert!(supported(1024, MAX_SCROLL_HEIGHT));
+        assert!(supported(8192, 4096));
+        assert!(!supported(8192, 4097));
+        assert!(!supported(1025, MAX_SCROLL_HEIGHT));
+        assert!(!supported(1, MAX_SCROLL_HEIGHT + 1));
+        assert!(!supported(8193, 1));
+        assert!(!supported(0, 1));
+        assert!(!supported(1, 0));
+        assert!(!supported(u32::MAX, u32::MAX));
+    }
 
     #[test]
     fn transient_windows_join_full_screen_spaces() {

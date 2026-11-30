@@ -225,8 +225,10 @@ pub fn read_image_from_clipboard() -> Result<Vec<u8>> {
             .ok_or_else(|| anyhow!("The clipboard has no image."))?;
         let width = image.width();
         let height = image.height();
-        if width <= 0 || height <= 0 || width > 8192 || height > 8192 ||
-            i64::from(width) * i64::from(height) * 4 > 128 * 1024 * 1024 {
+        if width <= 0
+            || height <= 0
+            || !super::clipboard_image_dimensions_supported(width as u32, height as u32)
+        {
             return Err(anyhow!("Clipboard image is too large."));
         }
         image.save_to_bufferv("png", &[]).map_err(Into::into)

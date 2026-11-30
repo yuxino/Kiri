@@ -12,7 +12,7 @@ Ein Projekt bearbeitet ein Quellvideo. Sie können es in Clips teilen und umordn
 
 Kiri-Aufnahmen erscheinen in der Bibliothek. Für andere Dateien wählen Sie „Medien importieren“ oder ziehen PNG-, JPEG-, WebP-, MP4- oder MOV-Dateien in die Bibliothek. Bilder öffnen den Bildeditor, Videos den Videoeditor.
 
-Importe behalten den ursprünglichen Namen und erscheinen nach dem Löschen der Filter oben in der Bibliothek. Bilder werden mit ihrer Ausrichtung in PNG umgewandelt; Videos werden kopiert. Originaldateien bleiben unverändert. Pro Import sind bis zu 32 Dateien möglich. Bilder müssen in die Speichergrenze des Decoders passen, höchstens 32 MB groß sein und keine Seite über 8192 Pixel haben. Videos sind auf 8 GB begrenzt.
+Importe behalten den ursprünglichen Namen und erscheinen nach dem Löschen der Filter oben in der Bibliothek. Bilder werden mit ihrer Ausrichtung in PNG umgewandelt; Videos werden kopiert. Originaldateien bleiben unverändert. Pro Import sind bis zu 32 Dateien möglich. Bilder müssen in die Speichergrenze des Decoders passen, höchstens 32 MB groß sein und vor wie nach Anwendung der Ausrichtung höchstens 8192 Pixel breit und 32768 Pixel hoch sein. Videos sind auf 8 GB begrenzt.
 
 ## Clips schneiden und anpassen
 

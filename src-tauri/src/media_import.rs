@@ -1,5 +1,6 @@
 //! Import user-selected local media into an isolated normalized snapshot.
 use crate::core::asset::CaptureKind;
+use crate::core::scroll_document::{MAX_SCROLL_HEIGHT, MAX_SCROLL_WIDTH};
 use anyhow::{bail, Context, Result};
 use image::{ImageDecoder, ImageEncoder};
 use std::io::Read;
@@ -79,8 +80,8 @@ pub fn prepare(path: &Path) -> Result<PreparedMedia> {
     }
     let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
+    limits.max_image_width = Some(MAX_SCROLL_WIDTH);
+    limits.max_image_height = Some(MAX_SCROLL_HEIGHT);
     limits.max_alloc = Some(128 * 1024 * 1024);
     reader.limits(limits);
     let mut decoder = reader.into_decoder()?;
@@ -89,6 +90,9 @@ pub fn prepare(path: &Path) -> Result<PreparedMedia> {
     let color_managed = profile.is_some();
     let mut image = image::DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
+    if image.width() > MAX_SCROLL_WIDTH || image.height() > MAX_SCROLL_HEIGHT {
+        bail!("Image dimensions exceed the import limit");
+    }
     if let Some(profile) = profile {
         image = convert_to_srgb(image, &profile)?;
     }
@@ -418,6 +422,81 @@ mod tests {
         assert_eq!(imported.kind, CaptureKind::Image);
         assert!(prepare_clipboard_png(b"not an image").is_err());
         assert!(prepare_clipboard_png(&[]).is_err());
+    }
+
+    #[test]
+    fn long_images_are_imported_and_pasted_up_to_the_scrolling_capture_height() {
+        let dir = tempfile::tempdir().unwrap();
+        for height in [12_000, MAX_SCROLL_HEIGHT] {
+            let path = dir.path().join(format!("scroll-{height}.png"));
+            image::RgbaImage::from_pixel(32, height, image::Rgba([20, 40, 60, 255]))
+                .save(&path)
+                .unwrap();
+            let source = std::fs::read(&path).unwrap();
+            for imported in [
+                prepare(&path).unwrap(),
+                prepare_clipboard_png(&source).unwrap(),
+            ] {
+                assert_eq!((imported.width, imported.height), (32, i64::from(height)));
+                let normalized = image::open(&imported.file).unwrap().to_rgba8();
+                assert_eq!(normalized.dimensions(), (32, height));
+                assert_eq!(normalized.get_pixel(31, height - 1).0, [20, 40, 60, 255]);
+            }
+            assert_eq!(std::fs::read(path).unwrap(), source);
+        }
+    }
+
+    #[test]
+    fn image_import_keeps_width_and_height_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        for (width, height) in [(8193, 1), (1, MAX_SCROLL_HEIGHT + 1)] {
+            let path = dir.path().join(format!("oversized-{width}-{height}.png"));
+            image::RgbaImage::new(width, height).save(&path).unwrap();
+            let source = std::fs::read(&path).unwrap();
+            assert!(prepare(&path).is_err());
+            assert!(prepare_clipboard_png(&source).is_err());
+        }
+    }
+
+    #[test]
+    fn oriented_long_images_keep_the_normalized_width_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        for orientation in 1u8..=8 {
+            let path = dir.path().join(format!("orientation-{orientation}.png"));
+            let mut encoder = image::codecs::png::PngEncoder::new(
+                std::fs::File::create(&path).unwrap(),
+            );
+            // Little-endian TIFF with one SHORT orientation tag.
+            encoder
+                .set_exif_metadata(vec![
+                    b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0,
+                    0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0,
+                    0, 0, 0, 0,
+                ])
+                .unwrap();
+            image::DynamicImage::ImageRgba8(image::RgbaImage::new(32, 12_000))
+                .write_with_encoder(encoder)
+                .unwrap();
+            let source = std::fs::read(&path).unwrap();
+            let mut decoder = image::ImageReader::open(&path)
+                .unwrap()
+                .into_decoder()
+                .unwrap();
+            assert_eq!(decoder.orientation().unwrap().to_exif(), orientation);
+
+            for imported in [prepare(&path), prepare_clipboard_png(&source)] {
+                if orientation <= 4 {
+                    let imported = imported.unwrap();
+                    assert_eq!((imported.width, imported.height), (32, 12_000));
+                } else {
+                    assert_eq!(
+                        imported.err().unwrap().to_string(),
+                        "Image dimensions exceed the import limit"
+                    );
+                }
+            }
+            assert_eq!(std::fs::read(path).unwrap(), source);
+        }
     }
 
     #[cfg(windows)]
