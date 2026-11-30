@@ -24,6 +24,7 @@ use ashpd::desktop::ResponseError;
 use crate::core::geometry::Rect;
 use crate::record::AudioChunkSender;
 
+use super::hyprland::{parse_hyprland_focused_monitor, HyprlandMonitor};
 use super::{CapturedDisplay, DisplayIdentity, PlatformRecorder, VideoFrameSender};
 use image::ImageEncoder;
 
@@ -278,16 +279,6 @@ fn hyprland_focused_output() -> Option<String> {
     hyprland_focused_monitor().map(|monitor| monitor.name)
 }
 
-#[derive(Debug, Clone)]
-struct HyprlandMonitor {
-    name: String,
-    width: f64,
-    height: f64,
-    scale: f64,
-    x: f64,
-    y: f64,
-}
-
 fn hyprland_focused_monitor() -> Option<HyprlandMonitor> {
     if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
         return None;
@@ -299,31 +290,7 @@ fn hyprland_focused_monitor() -> Option<HyprlandMonitor> {
     if !output.status.success() {
         return None;
     }
-    let monitors: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
-    let monitor = monitors
-        .as_array()?
-        .iter()
-        .find(|monitor| monitor.get("focused").and_then(|value| value.as_bool()) == Some(true))?;
-    Some(HyprlandMonitor {
-        name: monitor.get("name")?.as_str()?.to_owned(),
-        width: monitor
-            .get("width")?
-            .as_f64()
-            .or_else(|| monitor.get("width")?.as_i64().map(|v| v as f64))?,
-        height: monitor
-            .get("height")?
-            .as_f64()
-            .or_else(|| monitor.get("height")?.as_i64().map(|v| v as f64))?,
-        scale: monitor.get("scale")?.as_f64().unwrap_or(1.0).max(1.0),
-        x: monitor
-            .get("x")
-            .and_then(|value| value.as_f64().or_else(|| value.as_i64().map(|v| v as f64)))
-            .unwrap_or(0.0),
-        y: monitor
-            .get("y")
-            .and_then(|value| value.as_f64().or_else(|| value.as_i64().map(|v| v as f64)))
-            .unwrap_or(0.0),
-    })
+    parse_hyprland_focused_monitor(&output.stdout)
 }
 
 /// Focused Hyprland output as a monitor hint (physical pixels + compositor scale).
