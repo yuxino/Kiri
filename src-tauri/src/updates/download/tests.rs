@@ -407,28 +407,46 @@ fn malformed_ranges_are_rejected() {
 
 #[tokio::test]
 async fn slow_progress_can_outlast_the_read_timeout_but_a_stall_keeps_its_prefix() {
-    for (delay, succeeds) in [(80, true), (400, false)] {
+    let read_budget = Duration::from_secs(2);
+    // Leave room for scheduler contention in the native test suite. Three
+    // progressing intervals still exceed one read budget, unlike a total timeout.
+    for (delay, succeeds) in [(750, true), (4000, false)] {
         let (key, signature) = fixture();
         let server = streaming_server(vec![FULL], Some(Duration::from_millis(delay)));
         let cache = tempfile::tempdir().unwrap();
         let client = client_builder()
             .https_only(false)
             .no_proxy()
-            .read_timeout(Duration::from_millis(200))
+            .read_timeout(read_budget)
             .build()
             .unwrap();
+        let start = Instant::now();
+        let mut progress_bytes = 0;
         let result = download(
             &client,
             cache.path(),
             &artifact(&server.url, &signature),
             &key,
-            |_| {},
+            |event| {
+                if let DownloadEvent::Progress { chunk_length } = event {
+                    progress_bytes += chunk_length;
+                }
+            },
         )
         .await;
+        let elapsed = start.elapsed();
         if succeeds {
             assert_eq!(result.unwrap(), b"test");
+            assert_eq!(progress_bytes, 4);
+            assert!(
+                elapsed > read_budget,
+                "the stream must outlast one read budget"
+            );
         } else {
-            assert_eq!(result.unwrap_err().downloaded, 1);
+            let failure = result.unwrap_err();
+            assert_eq!(failure.downloaded, 1);
+            assert_eq!(failure.total, Some(4));
+            assert_eq!(progress_bytes, 1);
             assert_eq!(fs::read(cache.path().join("package.part")).unwrap(), b"t");
         }
         server.task.join().unwrap();
