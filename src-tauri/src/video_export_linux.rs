@@ -305,6 +305,15 @@ struct VideoOutput<'a> {
     total: u64,
 }
 
+fn video_frame_interval(time: u64, next: Option<u64>, start: u64, end: u64) -> Result<(u64, u64)> {
+    // EOS supplies the cut boundary, not another decoded timestamp. A trailing
+    // frame at or beyond that boundary is clipped away, not a source error.
+    if next.is_some_and(|next_time| next_time <= time) {
+        bail!("The source has non-increasing video timestamps");
+    }
+    Ok((time.max(start), next.unwrap_or(end).min(end)))
+}
+
 fn render_video(
     source: &Path,
     segments: &[VideoSegment],
@@ -356,12 +365,8 @@ fn render_video(
                 continue;
             };
             if let Some((sample, time)) = pending.take() {
-                let next_time = next.as_ref().map_or(end, |(_, time)| *time);
-                if next_time <= time {
-                    bail!("The source has non-increasing video timestamps");
-                }
-                let from = time.max(start);
-                let to = next_time.min(end);
+                let (from, to) =
+                    video_frame_interval(time, next.as_ref().map(|(_, time)| *time), start, end)?;
                 if to > from {
                     if from > start + covered + 1_000_000 {
                         bail!("The source contains a gap before its first video frame");
@@ -720,6 +725,59 @@ mod tests {
     use std::sync::{Arc, Mutex, OnceLock};
 
     static NATIVE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn video_frame_eos_clips_trailing_frames_at_or_past_the_cut_end() {
+        assert_eq!(video_frame_interval(9, None, 3, 10).unwrap(), (9, 10));
+        for time in [10, 11] {
+            let (from, to) = video_frame_interval(time, None, 3, 10).unwrap();
+            assert!(to <= from, "an out-of-range final frame must be skipped");
+        }
+        assert_eq!(video_frame_interval(2, Some(5), 3, 10).unwrap(), (3, 5));
+        assert_eq!(video_frame_interval(9, Some(11), 3, 10).unwrap(), (9, 10));
+    }
+
+    #[test]
+    fn video_frame_rejects_real_non_increasing_decoded_timestamps() {
+        for (time, next) in [(5, 5), (5, 4), (11, 11), (11, 10)] {
+            assert_eq!(
+                video_frame_interval(time, Some(next), 3, 10)
+                    .unwrap_err()
+                    .to_string(),
+                "The source has non-increasing video timestamps"
+            );
+        }
+    }
+
+    #[test]
+    fn video_frame_eos_uses_native_sample_segment_boundaries() {
+        gst::init().unwrap();
+        let sample = |position, stop| {
+            let mut segment = gst::FormattedSegment::<gst::ClockTime>::new();
+            segment.set_start(clock(3));
+            segment.set_time(clock(3));
+            segment.set_stop(clock(stop));
+            let mut buffer = gst::Buffer::new();
+            buffer.make_mut().set_pts(clock(position));
+            gst::Sample::builder()
+                .buffer(&buffer)
+                .segment(&segment)
+                .build()
+        };
+        // GstSegment accepts its exact stop. A wider decoded segment can also
+        // contain a frame beyond the requested cut; both must reach clipping.
+        for (position, stop) in [(10, 10), (11, 12)] {
+            let time = sample_time(&sample(position, stop)).unwrap();
+            assert_eq!(time, position);
+            let (from, to) = video_frame_interval(time, None, 3, 10).unwrap();
+            assert!(to <= from);
+        }
+        // Keep rejecting timestamps truly outside the decoder's segment.
+        assert_eq!(
+            sample_time(&sample(11, 10)).unwrap_err().to_string(),
+            "A decoded media timestamp is outside its segment"
+        );
+    }
 
     struct Evidence(tempfile::TempDir, &'static str);
     impl Evidence {
