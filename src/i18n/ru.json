@@ -110,6 +110,7 @@
   "Save As…": "Сохранить как…",
   "Save": "Сохранить",
   "Couldn't save the edited image. Try again.": "Не удалось сохранить изменённое изображение. Повторите попытку.",
+  "The screenshot is in Trash. Restore it before saving.": "Снимок находится в корзине. Восстановите его перед сохранением.",
   "Couldn't save the screenshot. Try again.": "Не удалось сохранить снимок. Повторите попытку.",
   "Editable data couldn't be loaded. The current image is still available.": "Не удалось загрузить данные для редактирования. Текущее изображение по-прежнему доступно.",
   "The screenshot changed. Close and reopen the editor.": "Снимок изменился. Закройте и снова откройте редактор.",

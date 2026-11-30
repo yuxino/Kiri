@@ -300,6 +300,10 @@ export function isEditorRevisionMismatch(error: unknown): boolean {
   return String(error) === EDITOR_REVISION_MISMATCH_ERROR;
 }
 
+export function isEditorAssetTrashed(error: unknown): boolean {
+  return String(error) === "The screenshot is in Trash. Restore it before saving.";
+}
+
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------

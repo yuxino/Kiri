@@ -70,6 +70,8 @@ pub enum AssetLibraryError {
     StaleAnnotationProject,
     #[error("annotation editor snapshot changed before it could be saved")]
     AnnotationRevisionMismatch,
+    #[error("The screenshot is in Trash. Restore it before saving.")]
+    AnnotationAssetTrashed,
 }
 
 pub type Result<T> = std::result::Result<T, AssetLibraryError>;
@@ -1009,6 +1011,9 @@ impl AssetLibrary {
         output_size: Option<(i64, i64)>,
     ) -> Result<CaptureAsset> {
         let snapshot = self.read_editor_snapshot_files(id)?;
+        if snapshot.asset.trashed_at.is_some() {
+            return Err(AssetLibraryError::AnnotationAssetTrashed);
+        }
         if !is_sha256_hex(expected_revision_sha256)
             || snapshot.revision_sha256 != expected_revision_sha256
         {
@@ -3681,6 +3686,105 @@ mod tests {
             std::fs::read(library.asset_url(&asset)).unwrap(),
             b"repaired-rendered"
         );
+    }
+
+    #[test]
+    fn editor_saves_reject_trashed_assets_without_changing_files_or_metadata() {
+        for state in [
+            EditorAnnotationState::None,
+            EditorAnnotationState::Valid,
+            EditorAnnotationState::Invalid,
+        ] {
+            for batch in [false, true] {
+                for (cropped, with_marks) in [(false, false), (false, true), (true, false), (true, true)] {
+                    let (_dir, root) = temp_root();
+                    let mut library = AssetLibrary::open(root.clone()).unwrap();
+                    let asset = library
+                        .import_data(
+                            b"original-flat", CaptureKind::Image, "png", 100, 80, None, None, None,
+                        )
+                        .unwrap();
+                    if state != EditorAnnotationState::None {
+                        library
+                            .save_annotation_project(
+                                &asset.id, b"annotated-flat", &annotation_document("original"),
+                            )
+                            .unwrap();
+                    }
+                    if state == EditorAnnotationState::Invalid {
+                        library.replace_data(b"external-flat", &asset.id).unwrap();
+                    }
+                    let opened = library.load_editor_snapshot(&asset.id).unwrap();
+                    assert_eq!(opened.state, state);
+                    if batch {
+                        library.batch_move_to_trash(&[asset.id]).unwrap();
+                    } else {
+                        library.move_to_trash(&asset.id).unwrap();
+                    }
+                    // Trash changes lifecycle metadata, not the opened content revision.
+                    assert_eq!(library.load_editor_snapshot(&asset.id).unwrap(), opened);
+                    let trashed = library.asset_by_id(&asset.id).unwrap().clone();
+                    let (document_url, source_url) = library.annotation_project_urls(&asset);
+                    let paths = [
+                        library.asset_url(&asset), document_url, source_url, library.index_url.clone(),
+                    ];
+                    let before = paths.each_ref().map(|path| read_optional_file(path).unwrap());
+                    let output_size = if cropped { (40, 30) } else { (100, 80) };
+                    let mut document = annotation_document("edited");
+                    document["canvas"] = serde_json::json!({"width": output_size.0, "height": output_size.1});
+                    document["sourcePixels"] = document["canvas"].clone();
+                    let save = |library: &mut AssetLibrary| {
+                        if cropped {
+                            library.save_editor_cropped_snapshot(
+                                &asset.id,
+                                &opened.revision_sha256,
+                                b"edited-flat",
+                                b"cropped-source",
+                                output_size,
+                                with_marks.then_some(&document),
+                            )
+                        } else {
+                            library.save_editor_snapshot(
+                                &asset.id,
+                                &opened.revision_sha256,
+                                b"edited-flat",
+                                with_marks.then_some(&document),
+                            )
+                        }
+                    };
+                    assert!(matches!(save(&mut library), Err(AssetLibraryError::AnnotationAssetTrashed)));
+                    assert_eq!(paths.each_ref().map(|path| read_optional_file(path).unwrap()), before);
+                    assert_eq!(library.asset_by_id(&asset.id), Some(&trashed));
+                    let reopened = AssetLibrary::open_existing(root).unwrap();
+                    assert_eq!(reopened.asset_by_id(&asset.id), Some(&trashed));
+                    assert_eq!(reopened.load_editor_snapshot(&asset.id).unwrap(), opened);
+
+                    // The same open editor can retry once the user restores the asset.
+                    library.restore(&asset.id).unwrap();
+                    let updated = save(&mut library).unwrap();
+                    assert!(updated.trashed_at.is_none());
+                    assert_eq!((updated.pixel_width, updated.pixel_height), output_size);
+                    assert_eq!(std::fs::read(&paths[0]).unwrap(), b"edited-flat");
+                    let saved = library.load_editor_snapshot(&asset.id).unwrap();
+                    assert_eq!(saved.state, if with_marks {
+                        EditorAnnotationState::Valid
+                    } else {
+                        EditorAnnotationState::None
+                    });
+                    assert_eq!(saved.document, with_marks.then_some(document));
+                    if with_marks {
+                        assert_eq!(saved.source, if cropped {
+                            b"cropped-source".as_slice()
+                        } else {
+                            opened.source.as_slice()
+                        });
+                    } else {
+                        assert!(!paths[1].exists());
+                        assert!(!paths[2].exists());
+                    }
+                }
+            }
+        }
     }
 
     #[test]
