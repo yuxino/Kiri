@@ -38,6 +38,10 @@
 
 [使用与常见问题](../usage.zh-CN.md) · [视频剪辑](../video-editing.zh-CN.md) · [Linux](../linux.md) · [反馈问题](https://github.com/yuxino/kiri/issues)
 
+## 参与贡献
+
+欢迎提交 PR，也欢迎使用 AI 辅助贡献。请理解并验证提交的改动，详见[贡献指南](../../CONTRIBUTING.md)。
+
 ## 感谢
 
 感谢每一位写代码、提问题、试用和分享的朋友 (๑•̀ㅂ•́)و✧
