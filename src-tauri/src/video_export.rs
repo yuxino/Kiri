@@ -793,6 +793,11 @@ fn platform_export(
 mod tests {
     use super::*;
 
+    // The cancellation regression inspects this process's temporary PCM
+    // directories. Keep independent speed-audio exports out of that interval.
+    #[cfg(target_os = "macos")]
+    static SPEED_AUDIO_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn prepared_export_source_is_complete_closed_and_removed_on_drop() {
         let original: Vec<_> = (0..(1024 * 1024 + 17)).map(|index| (index % 251) as u8).collect();
@@ -1064,6 +1069,7 @@ mod tests {
     #[test]
     fn native_mixed_speed_reordering_keeps_audio_and_source_timed_effects() {
         use crate::macos_media::MacosSegmentEncoder;
+        let _speed_audio = SPEED_AUDIO_TEST_LOCK.lock().unwrap();
         let directory = tempfile::tempdir().unwrap();
         let source = directory.path().join("speed-source.mp4");
         let mut encoder = MacosSegmentEncoder::new(&source, 64, 48, 30, 500_000, true).unwrap();
@@ -1212,6 +1218,59 @@ mod tests {
         }
         assert_native_speed_audio_cancellation(&source, directory.path(), false);
         assert_native_speed_audio_cancellation(&source, directory.path(), true);
+        assert_eq!(before, std::fs::read(&source).unwrap());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_surround_speed_audio_keeps_channels_pitch_and_export_duration() {
+        use crate::macos_media::MacosSegmentEncoder;
+        use std::ffi::{c_char, CStr, CString};
+        let _speed_audio = SPEED_AUDIO_TEST_LOCK.lock().unwrap();
+        unsafe extern "C" {
+            fn kiri_test_video_surround_audio(source: *const c_char, destination: *const c_char) -> bool;
+            fn kiri_test_surround_speed_audio(source: *const c_char, directory: *const c_char,
+                speed: f64, duration: *mut f64, frequencies: *mut f64, channels: *mut u32,
+                error: *mut c_char, capacity: usize) -> bool;
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let video = directory.path().join("video.mp4");
+        let mut encoder = MacosSegmentEncoder::new(&video, 64, 48, 30, 500_000, false).unwrap();
+        let frame = [40, 100, 200, 255].repeat(64 * 48);
+        for index in 0..60 { assert!(encoder.append_video(&frame, index).unwrap()); }
+        encoder.finish().unwrap();
+        let source = directory.path().join("surround.mov");
+        let video_c = CString::new(video.to_str().unwrap()).unwrap();
+        let source_c = CString::new(source.to_str().unwrap()).unwrap();
+        let directory_c = CString::new(directory.path().to_str().unwrap()).unwrap();
+        assert!(unsafe { kiri_test_video_surround_audio(video_c.as_ptr(), source_c.as_ptr()) });
+        let before = std::fs::read(&source).unwrap();
+        for speed in [0.5, 2.0] {
+            let (mut duration, mut frequencies, mut channels) = (0.0, [0.0; 6], 0);
+            let mut error = [0 as c_char; 1024];
+            assert!(unsafe { kiri_test_surround_speed_audio(source_c.as_ptr(), directory_c.as_ptr(),
+                speed, &mut duration, frequencies.as_mut_ptr(), &mut channels, error.as_mut_ptr(), error.len()) },
+                "{}", unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy());
+            assert_eq!(channels, 6, "speed processing must preserve every source channel");
+            assert!((duration - 2.0 / speed).abs() < 0.001, "{speed}x PCM duration {duration}");
+            for (channel, (actual, expected)) in frequencies.into_iter().zip([220.0, 330.0, 440.0, 55.0, 550.0, 660.0]).enumerate() {
+                assert!((actual - expected).abs() < 10.0, "{speed}x channel {channel}: {actual} vs {expected}");
+            }
+        }
+        // Exercise the complete public export chain as well as the offline PCM
+        // stage. 1x keeps using direct insertion instead of speed processing.
+        for speed in [1.0, 0.5, 2.0] {
+            let (output, width, height, duration) = export_video(&source,
+                &[VideoSegment { start: 0.0, end: 2.0, speed }], &[], VideoExportPreset::Original).unwrap();
+            assert_eq!((width, height), (64, 48));
+            let expected = 2.0 / speed;
+            assert!((duration - expected).abs() < 0.06, "{speed}x video duration {duration}");
+            let (audio_start, audio_duration, frequency) = audio_stats(&output, expected * 0.2, expected * 0.8);
+            assert!(audio_start.abs() < 0.05);
+            assert!((audio_duration - expected).abs() < 0.08, "{speed}x exported audio duration {audio_duration}");
+            assert!(frequency > 10.0, "{speed}x exported surround audio must not be silent");
+            std::fs::remove_file(output).unwrap();
+        }
         assert_eq!(before, std::fs::read(&source).unwrap());
     }
 

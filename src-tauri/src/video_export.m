@@ -61,10 +61,32 @@ static AVURLAsset *KiriRenderSpeedAudio(AVAsset *asset, AVAssetTrack *track,
     if (channels == 0 || channels > 32) {
         KiriAudioError(nil, @"Unsupported audio channel count.", error, capacity); return nil;
     }
-    AVAudioFormat *format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:sampleRate channels:channels];
-    NSDictionary *settings = @{AVFormatIDKey: @(kAudioFormatLinearPCM), AVSampleRateKey: @(sampleRate),
-        AVNumberOfChannelsKey: @(channels), AVLinearPCMBitDepthKey: @32,
-        AVLinearPCMIsFloatKey: @YES, AVLinearPCMIsNonInterleaved: @NO};
+    AVAudioFormat *format;
+    if (channels > 2) {
+        const AudioChannelLayout *sourceLayout = description ? CMAudioFormatDescriptionGetChannelLayout(description, NULL) : NULL;
+        AVAudioChannelLayout *layout = sourceLayout ? [[AVAudioChannelLayout alloc] initWithLayout:sourceLayout] : nil;
+        if (!layout || layout.channelCount != channels)
+            layout = [[AVAudioChannelLayout alloc] initWithLayoutTag:kAudioChannelLayoutTag_DiscreteInOrder | channels];
+        // The mono/stereo convenience initializer returns nil above two channels.
+        // Preserve a known speaker layout, or keep unspecified channels in order.
+        format = layout ? [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32
+            sampleRate:sampleRate interleaved:NO channelLayout:layout] : nil;
+    } else {
+        format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:sampleRate channels:channels];
+    }
+    if (!format) { KiriAudioError(nil, @"Could not prepare the audio channel format.", error, capacity); return nil; }
+    AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:blockSize];
+    float *const *channelData = buffer.floatChannelData;
+    if (!buffer || !channelData) {
+        KiriAudioError(nil, @"Could not allocate audio processing buffers.", error, capacity); return nil;
+    }
+    for (AVAudioChannelCount channel = 0; channel < channels; channel++) {
+        if (!channelData[channel]) {
+            KiriAudioError(nil, @"Could not allocate audio channel buffers.", error, capacity); return nil;
+        }
+    }
+    NSMutableDictionary *settings = [format.settings mutableCopy];
+    settings[AVLinearPCMIsNonInterleaved] = @NO;
     NSString *name = NSUUID.UUID.UUIDString;
     NSURL *inputURL = [directory URLByAppendingPathComponent:[name stringByAppendingString:@"-input.caf"]];
     NSURL *outputURL = [directory URLByAppendingPathComponent:[name stringByAppendingString:@"-output.caf"]];
@@ -79,7 +101,6 @@ static AVURLAsset *KiriRenderSpeedAudio(AVAsset *asset, AVAssetTrack *track,
     reader.timeRange = range;
     AVAudioFile *input = [[AVAudioFile alloc] initForWriting:inputURL settings:settings error:&failure];
     if (!input) { KiriAudioError(failure, @"Could not stage audio.", error, capacity); return nil; }
-    AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:blockSize];
     NSMutableData *interleaved = [NSMutableData dataWithLength:(size_t)blockSize * channels * sizeof(float)];
     AVAudioFramePosition wanted = llround(CMTimeGetSeconds(range.duration) * sampleRate), written = 0;
     AVAudioEngine *engine = nil;
@@ -113,7 +134,7 @@ static AVURLAsset *KiriRenderSpeedAudio(AVAsset *asset, AVAssetTrack *track,
                     }
                     const float *values = interleaved.bytes;
                     for (AVAudioChannelCount channel = 0; channel < channels; channel++) {
-                        float *destination = buffer.floatChannelData[channel];
+                        float *destination = channelData[channel];
                         for (AVAudioFrameCount frame = 0; frame < frames; frame++)
                             destination[frame] = silence ? 0 : values[(size_t)frame * channels + channel];
                     }
@@ -134,7 +155,7 @@ static AVURLAsset *KiriRenderSpeedAudio(AVAsset *asset, AVAssetTrack *track,
                 progressStart + (progressEnd - progressStart) * 0.5 * written / wanted, error, capacity)) return nil;
             buffer.frameLength = (AVAudioFrameCount)MIN(blockSize, wanted - written);
             for (AVAudioChannelCount channel = 0; channel < channels; channel++)
-                memset(buffer.floatChannelData[channel], 0, buffer.frameLength * sizeof(float));
+                memset(channelData[channel], 0, buffer.frameLength * sizeof(float));
             if (![input writeFromBuffer:buffer error:&failure]) {
                 KiriAudioError(failure, @"Could not finish staged audio.", error, capacity); return nil;
             }
@@ -156,6 +177,9 @@ static AVURLAsset *KiriRenderSpeedAudio(AVAsset *asset, AVAssetTrack *track,
             maximumFrameCount:blockSize error:&failure]) {
             KiriAudioError(failure, @"Could not prepare audio speed processing.", error, capacity); return nil;
         }
+        // The automatically connected main mixer otherwise keeps a stereo
+        // output and fills only those channels of a multichannel render buffer.
+        if (channels > 2) [engine connect:engine.mainMixerNode to:engine.outputNode format:format];
         [player scheduleFile:file atTime:nil completionHandler:nil];
         if (![engine startAndReturnError:&failure]) {
             KiriAudioError(failure, @"Could not start audio speed processing.", error, capacity); return nil;
@@ -646,4 +670,95 @@ bool kiri_test_export_cancel_audio(const char *source, const char *destination,
     const KiriVideoSegment segment = {0, 3, 0.25};
     return kiri_export_video(source, destination, &segment, 1, NULL, 0, NULL, 0, NULL, 0,
         0, progress, context, error, capacity);
+}
+
+// Isolated native fixture: retain six independently identifiable PCM channels in
+// a MOV, so the changed-rate path cannot pass by silently reducing it to stereo.
+bool kiri_test_video_surround_audio(const char *source, const char *destination) {
+    @autoreleasepool {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        NSURL *destinationURL = [NSURL fileURLWithPath:[NSString stringWithUTF8String:destination]];
+        NSURL *pcmURL = [destinationURL URLByAppendingPathExtension:@"caf"];
+        AVAudioChannelLayout *layout = [[AVAudioChannelLayout alloc] initWithLayoutTag:kAudioChannelLayoutTag_MPEG_5_1_A];
+        AVAudioFormat *format = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32
+            sampleRate:48000 interleaved:NO channelLayout:layout];
+        NSMutableDictionary *settings = [format.settings mutableCopy];
+        settings[AVLinearPCMIsNonInterleaved] = @NO;
+        AVAudioFile *file = [[AVAudioFile alloc] initForWriting:pcmURL settings:settings error:nil];
+        AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:48000];
+        if (!file || !buffer.floatChannelData) return false;
+        const double frequencies[] = {220, 330, 440, 55, 550, 660};
+        buffer.frameLength = 48000;
+        for (unsigned second = 0; second < 2; second++) {
+            for (unsigned channel = 0; channel < 6; channel++)
+                for (unsigned frame = 0; frame < buffer.frameLength; frame++)
+                    buffer.floatChannelData[channel][frame] = 0.2 * sin(2 * M_PI * frequencies[channel]
+                        * (frame + second * 48000) / 48000);
+            if (![file writeFromBuffer:buffer error:nil]) return false;
+        }
+        file = nil;
+        AVURLAsset *videoAsset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:source]] options:nil];
+        AVURLAsset *audioAsset = [AVURLAsset URLAssetWithURL:pcmURL options:nil];
+        AVMutableComposition *composition = [AVMutableComposition composition];
+        AVMutableCompositionTrack *video = [composition addMutableTrackWithMediaType:AVMediaTypeVideo preferredTrackID:kCMPersistentTrackID_Invalid];
+        AVMutableCompositionTrack *audio = [composition addMutableTrackWithMediaType:AVMediaTypeAudio preferredTrackID:kCMPersistentTrackID_Invalid];
+        CMTimeRange range = CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1));
+        if (![video insertTimeRange:range ofTrack:[videoAsset tracksWithMediaType:AVMediaTypeVideo].firstObject
+            atTime:kCMTimeZero error:nil] || ![audio insertTimeRange:range
+            ofTrack:[audioAsset tracksWithMediaType:AVMediaTypeAudio].firstObject atTime:kCMTimeZero error:nil]) return false;
+        AVAssetExportSession *session = [[AVAssetExportSession alloc] initWithAsset:composition presetName:AVAssetExportPresetPassthrough];
+        session.outputURL = destinationURL;
+        session.outputFileType = AVFileTypeQuickTimeMovie;
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        [session exportAsynchronouslyWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
+        dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+        [[NSFileManager defaultManager] removeItemAtURL:pcmURL error:nil];
+        return session.status == AVAssetExportSessionStatusCompleted;
+#pragma clang diagnostic pop
+    }
+}
+
+bool kiri_test_surround_speed_audio(const char *source, const char *directory, double speed,
+    double *duration, double *frequencies, unsigned *channelCount, char *error, size_t capacity) {
+    @autoreleasepool {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:source]] options:nil];
+        AVAssetTrack *audio = [asset tracksWithMediaType:AVMediaTypeAudio].firstObject;
+        AVURLAsset *processed = KiriRenderSpeedAudio(asset, audio, CMTimeRangeMake(kCMTimeZero, CMTimeMake(2, 1)),
+            speed, [NSURL fileURLWithPath:[NSString stringWithUTF8String:directory] isDirectory:YES],
+            0, 1, NULL, NULL, error, capacity);
+        if (!processed) return false;
+        NSError *failure = nil;
+        AVAudioFile *file = [[AVAudioFile alloc] initForReading:processed.URL error:&failure];
+        if (!file || file.processingFormat.channelCount != 6)
+            return KiriAudioError(failure, @"Processed surround audio lost its channel count.", error, capacity);
+        *channelCount = file.processingFormat.channelCount;
+        *duration = (double)file.length / file.processingFormat.sampleRate;
+        AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:file.processingFormat frameCapacity:4096];
+        if (!buffer.floatChannelData) return false;
+        size_t frames = 0, crossings[6] = {0};
+        float previous[6] = {0}, peaks[6] = {0};
+        while (file.framePosition < file.length) {
+            AVAudioFramePosition start = file.framePosition;
+            if (![file readIntoBuffer:buffer error:&failure])
+                return KiriAudioError(failure, @"Could not inspect processed surround audio.", error, capacity);
+            for (AVAudioFrameCount index = 0; index < buffer.frameLength; index++) {
+                double time = (double)(start + index) / file.processingFormat.sampleRate;
+                if (time < *duration * 0.2 || time >= *duration * 0.8) continue;
+                for (unsigned channel = 0; channel < 6; channel++) {
+                    float value = buffer.floatChannelData[channel][index];
+                    if (previous[channel] <= 0 && value > 0) crossings[channel]++;
+                    previous[channel] = value;
+                    peaks[channel] = MAX(peaks[channel], fabsf(value));
+                }
+                frames++;
+            }
+        }
+        for (unsigned channel = 0; channel < 6; channel++)
+            frequencies[channel] = frames && peaks[channel] > 0.005 ? crossings[channel] * file.processingFormat.sampleRate / frames : 0;
+        return true;
+#pragma clang diagnostic pop
+    }
 }
