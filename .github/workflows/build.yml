@@ -183,7 +183,7 @@ jobs:
           node-version: 22
       - name: Install Linux build and desktop-test dependencies
         run: |
-          sudo sed -i -e 's|mirror+file:/etc/apt/apt-mirrors.txt|http://archive.ubuntu.com/ubuntu/|g' -e 's|://azure\.archive\.ubuntu\.com/ubuntu|://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sed -i -E -e 's|mirror\+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' -e 's|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
@@ -219,6 +219,17 @@ jobs:
             pulseaudio pulseaudio-utils \
             python3-gi python3-pyatspi at-spi2-core \
             gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+      - name: Measure native GTK and WebKit capture coordinates
+        timeout-minutes: 2
+        run: |
+          for dpi in 96 144 192; do
+            scale=1
+            if [[ "$dpi" == 192 ]]; then scale=2; fi
+            env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET GDK_BACKEND=x11 GDK_SCALE="$scale" GDK_DPI_SCALE=1 \
+              LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 GSETTINGS_BACKEND=memory \
+              xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24 -noreset -nolisten tcp' \
+              dbus-run-session -- /usr/bin/python3 scripts/qa/linux-webview-geometry.py --dpi "$dpi"
+          done
       - run: pnpm install --frozen-lockfile
       - name: Check Linux IPC ownership and disposed callbacks
         run: |
@@ -389,7 +400,7 @@ jobs:
           mkdir -p "$KIRI_LINUX_WAYLAND_QA_DIR"
           dpkg-deb --info "${packages[0]}" > "$KIRI_LINUX_WAYLAND_QA_DIR/package-info.txt"
           sha256sum "${packages[0]}" > "$KIRI_LINUX_WAYLAND_QA_DIR/package-sha256.txt"
-          sudo sed -i -e 's|mirror+file:/etc/apt/apt-mirrors.txt|http://archive.ubuntu.com/ubuntu/|g' -e 's|://azure\.archive\.ubuntu\.com/ubuntu|://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sed -i -E -e 's|mirror\+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' -e 's|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             "${packages[0]}" \
@@ -463,7 +474,7 @@ jobs:
         run: |
           packages=("${{ runner.temp }}/kiri-linux-deb/"*.deb)
           test "${#packages[@]}" -eq 1
-          sudo sed -i -e 's|mirror+file:/etc/apt/apt-mirrors.txt|http://archive.ubuntu.com/ubuntu/|g' -e 's|://azure\.archive\.ubuntu\.com/ubuntu|://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+          sudo sed -i -E -e 's|mirror\+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' -e 's|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "${packages[0]}" \
             xvfb openbox xdotool xclip x11-utils dbus-x11 python3-tk python3-pil \
