@@ -233,7 +233,24 @@ struct ChatChoice {
 
 #[derive(Deserialize)]
 struct ChatResponseMessage {
-    content: String,
+    content: ChatResponseContent,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ChatResponseContent {
+    Text(String),
+    Parts(Vec<ChatResponsePart>),
+    Null,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type")]
+enum ChatResponsePart {
+    #[serde(rename = "text")]
+    Text { text: String },
+    #[serde(other)]
+    Other,
 }
 
 fn parse_response(bytes: &[u8]) -> Result<String, RemoteOcrError> {
@@ -243,7 +260,17 @@ fn parse_response(bytes: &[u8]) -> Result<String, RemoteOcrError> {
         .choices
         .into_iter()
         .next()
-        .map(|choice| choice.message.content)
+        .map(|choice| match choice.message.content {
+            ChatResponseContent::Text(text) => text,
+            ChatResponseContent::Parts(parts) => parts
+                .into_iter()
+                .filter_map(|part| match part {
+                    ChatResponsePart::Text { text } => Some(text),
+                    ChatResponsePart::Other => None,
+                })
+                .collect(),
+            ChatResponseContent::Null => String::new(),
+        })
         .ok_or(RemoteOcrError::InvalidResponse)?;
 
     if text.trim().is_empty() {
@@ -356,6 +383,53 @@ mod tests {
         }"#;
 
         assert_eq!(parse_response(bytes).unwrap(), "first line\nsecond line");
+    }
+
+    #[test]
+    fn parses_text_parts_in_order_without_mutating_text() {
+        let bytes = br#"{
+            "choices": [{"message": {"content": [
+                {"type": "text", "text": " first line\n"},
+                {"type": "image_url", "image_url": {"url": "private-image"}},
+                {"type": "text", "text": "second line "}
+            ]}}]
+        }"#;
+
+        assert_eq!(parse_response(bytes).unwrap(), " first line\nsecond line ");
+    }
+
+    #[test]
+    fn classifies_null_and_empty_content_as_empty_responses() {
+        for content in [
+            "null",
+            "\"\"",
+            r#"" \n\t""#,
+            "[]",
+            r#"[{"type":"text","text":" "}]"#,
+            r#"[{"type":"refusal","refusal":"private refusal"}]"#,
+        ] {
+            let bytes = format!(r#"{{"choices":[{{"message":{{"content":{content}}}}}]}}"#);
+            assert_eq!(
+                parse_response(bytes.as_bytes()),
+                Err(RemoteOcrError::EmptyResponse)
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_missing_or_malformed_content_without_retaining_body() {
+        for bytes in [
+            br#"{"choices":[{"message":{}}]}"#.as_slice(),
+            br#"{"choices":[{"message":{"content":123}}]}"#,
+            br#"{"choices":[{"message":{"content":{"text":"private text"}}}]}"#,
+            br#"{"choices":[{"message":{"content":[{"type":"text","text":123}]}}]}"#,
+            br#"{"choices":[{"message":{"content":[{"type":"text"}]}}]}"#,
+        ] {
+            let error = parse_response(bytes).unwrap_err();
+            assert_eq!(error, RemoteOcrError::InvalidResponse);
+            assert!(!format!("{error:?}").contains("private text"));
+            assert!(!error.to_string().contains("private text"));
+        }
     }
 
     #[test]
