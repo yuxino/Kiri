@@ -18,6 +18,17 @@ pub struct BatchExportResult {
     failed: Vec<String>,
 }
 
+fn validate_destination_folder(folder: &Path) -> Result<(), String> {
+    if !std::fs::metadata(folder)
+        .map_err(|error| error.to_string())?
+        .file_type()
+        .is_dir()
+    {
+        return Err("The selected destination is not a folder.".into());
+    }
+    Ok(())
+}
+
 fn copy_without_overwrite(source: &mut File, folder: &Path, filename: &str) -> io::Result<()> {
     let path = Path::new(filename);
     let stem = path.file_stem().and_then(|part| part.to_str()).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid filename"))?;
@@ -58,9 +69,7 @@ pub async fn export_selected_assets(
     }).await.map_err(|error| format!("Could not open the folder picker: {error}"))?;
     let Some(folder) = folder else { return Ok(None); };
     tauri::async_runtime::spawn_blocking(move || {
-        if !std::fs::symlink_metadata(&folder).map_err(|error| error.to_string())?.file_type().is_dir() {
-            return Err("The selected destination is not a folder.".into());
-        }
+        validate_destination_folder(&folder)?;
         let state = app.state::<AppState>();
         let (mut files, mut failed) = {
             let mut context = state.library.lock().unwrap();
@@ -100,5 +109,55 @@ mod tests {
         copy_without_overwrite(&mut File::open(source_path).unwrap(), folder.path(), "capture.png").unwrap();
         assert_eq!(std::fs::read(folder.path().join("capture.png")).unwrap(), b"old");
         assert_eq!(std::fs::read(folder.path().join("capture (2).png")).unwrap(), b"new");
+    }
+
+    #[test]
+    fn plain_directory_is_valid_export_destination() {
+        let folder = tempfile::tempdir().unwrap();
+        assert_eq!(validate_destination_folder(folder.path()), Ok(()));
+    }
+
+    #[test]
+    fn plain_file_and_missing_path_are_not_valid_export_destinations() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("capture.png");
+        std::fs::write(&file, b"image").unwrap();
+        assert_eq!(
+            validate_destination_folder(&file),
+            Err("The selected destination is not a folder.".into())
+        );
+        assert!(validate_destination_folder(&folder.path().join("missing")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn directory_symlink_is_valid_export_destination() {
+        use std::os::unix::fs::symlink;
+
+        let folder = tempfile::tempdir().unwrap();
+        let target = folder.path().join("target");
+        let link = folder.path().join("link");
+        std::fs::create_dir(&target).unwrap();
+        symlink(&target, &link).unwrap();
+        assert_eq!(validate_destination_folder(&link), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_and_broken_symlinks_are_not_valid_export_destinations() {
+        use std::os::unix::fs::symlink;
+
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("capture.png");
+        let file_link = folder.path().join("file-link");
+        let broken_link = folder.path().join("broken-link");
+        std::fs::write(&file, b"image").unwrap();
+        symlink(&file, &file_link).unwrap();
+        symlink(folder.path().join("missing"), &broken_link).unwrap();
+        assert_eq!(
+            validate_destination_folder(&file_link),
+            Err("The selected destination is not a folder.".into())
+        );
+        assert!(validate_destination_folder(&broken_link).is_err());
     }
 }
