@@ -89,6 +89,22 @@ pub fn show_capture_overlay(window: &tauri::WebviewWindow, frame: Rect) -> Resul
     let native = window
         .gtk_window()
         .context("Could not access the capture window.")?;
+    let screen = GtkWindowExt::screen(&native)
+        .context("Could not access the capture screen.")?;
+    // WebKitGTK scales the entire page by GTK's font DPI / 96 in addition
+    // to GTK's device scale. Capture coordinates already use GTK logical
+    // points, so cancel only that font scaling before mapping the overlay.
+    // The effective GTK resolution includes text scaling; raw Xft.dpi does
+    // not. An unset resolution uses WebKit's normal 96 DPI fallback.
+    let font_dpi = screen.resolution();
+    let zoom = if font_dpi.is_finite() && font_dpi > 0.0 {
+        96.0 / font_dpi
+    } else {
+        1.0
+    };
+    window.set_zoom(zoom)
+        .context("Could not align capture coordinates with the display.")?;
+    log::info!("Linux capture canvas: font_dpi={font_dpi:.2} zoom={zoom:.4}");
     let wayland = is_wayland_session();
     if wayland {
         // Wayland controls top-level placement. The supported capture path
@@ -100,8 +116,6 @@ pub fn show_capture_overlay(window: &tauri::WebviewWindow, frame: Rect) -> Resul
         // the bottom. Request managed fullscreen before the first map, on the
         // captured monitor rather than whichever monitor GTK chooses by default.
         // This leaves panel struts and the user's window-manager policy intact.
-        let screen = GtkWindowExt::screen(&native)
-            .context("Could not access the capture screen.")?;
         let display = screen.display();
         let monitors = (0..display.n_monitors())
             .filter_map(|index| {

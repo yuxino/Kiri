@@ -219,16 +219,18 @@ jobs:
             pulseaudio pulseaudio-utils \
             python3-gi python3-pyatspi at-spi2-core \
             gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
-      - name: Measure native GTK and WebKit capture coordinates
+      - name: Verify native GTK and WebKit capture coordinates
         timeout-minutes: 2
         run: |
-          for dpi in 96 144 192; do
-            scale=1
-            if [[ "$dpi" == 192 ]]; then scale=2; fi
-            env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET GDK_BACKEND=x11 GDK_SCALE="$scale" GDK_DPI_SCALE=1 \
-              LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 GSETTINGS_BACKEND=memory \
-              xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24 -noreset -nolisten tcp' \
-              dbus-run-session -- /usr/bin/python3 scripts/qa/linux-webview-geometry.py --dpi "$dpi"
+          for text_scale in 1 1.25; do
+            for dpi in 96 144 192; do
+              scale=1
+              if [[ "$dpi" == 192 ]]; then scale=2; fi
+              env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET GDK_BACKEND=x11 GDK_SCALE="$scale" GDK_DPI_SCALE="$text_scale" \
+                LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 GSETTINGS_BACKEND=memory \
+                xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24 -noreset -nolisten tcp' \
+                dbus-run-session -- /usr/bin/python3 scripts/qa/linux-webview-geometry.py --dpi "$dpi"
+            done
           done
       - run: pnpm install --frozen-lockfile
       - name: Check Linux IPC ownership and disposed callbacks
