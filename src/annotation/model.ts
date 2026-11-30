@@ -483,15 +483,12 @@ export function translateMark(mark: AnnotationMark, by: Point, bounds: Rect): An
 }
 
 function pointBoundsPadded(points: Point[], pad: number): Rect {
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const x = Math.min(...xs) - pad;
-  const y = Math.min(...ys) - pad;
+  const bounds = pointBounds(points);
   return {
-    x,
-    y,
-    width: Math.max(...xs) - x + pad,
-    height: Math.max(...ys) - y + pad,
+    x: bounds.x - pad,
+    y: bounds.y - pad,
+    width: bounds.width + pad * 2,
+    height: bounds.height + pad * 2,
   };
 }
 

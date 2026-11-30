@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import {watermarkPixelCases} from "./helpers/watermark-pixel-cases.mjs";
 import {watermarkBounds,watermarkContainsPoint,watermarkTilePlan,validateWatermarkDensity} from "../src/annotation/watermark-geometry.js";
+import {cropAnnotationDocument} from "../src/annotation/crop.js";
 
 import {
   ANNOTATION_PROJECT_LIMITS,
@@ -51,6 +52,40 @@ async function loadAnnotationRender() {
 async function loadWatermarkRender() {
   return import(await compileAnnotationModule(new URL("../src/annotation/watermark-render.ts", import.meta.url)));
 }
+
+test("maximum-size pen and mosaic marks support bounds, movement, cropping and rendering", async () => {
+  const {selectionBounds, translateMark, markIndexAt} = await loadAnnotationModel();
+  const {drawMark} = await loadAnnotationRender();
+  const points = Array.from({length: ANNOTATION_PROJECT_LIMITS.maxTotalPoints}, (_, index) =>
+    ({x: 100 + index % 101, y: 120 + index % 81}));
+  const pen = {kind: "pen", id: 1, points, color: "black", width: 4};
+  const mosaic = {kind: "mosaic", id: 2, points, brushDiameter: 20, intensity: "standard", style: "pixel"};
+  const region = {x: 0, y: 0, width: 640, height: 360};
+  // Model WebKit's argument ceiling even when this suite runs under V8.
+  const originals = {min: Math.min, max: Math.max};
+  for (const key of ["min", "max"]) {
+    Math[key] = (...args) => {
+      if (args.length > 65_536) throw new RangeError("WebKit argument limit");
+      return originals[key](...args);
+    };
+  }
+  try {
+    assert.deepEqual(selectionBounds(pen), {x: 98, y: 118, width: 104, height: 84});
+    assert.deepEqual(selectionBounds(mosaic), {x: 90, y: 110, width: 120, height: 100});
+    assert.equal(markIndexAt([pen], {x: 100, y: 120}), 0);
+    for (const mark of [pen, mosaic]) {
+      const moved = translateMark(mark, {x: 5, y: 7}, region);
+      assert.deepEqual(moved.points[0], {x: 105, y: 127});
+      const cropped = cropAnnotationDocument(documentWith([mark]), {x: 50, y: 60, width: 300, height: 250}).document;
+      assert.equal(cropped.marks[0].points.length, points.length);
+      assert.deepEqual(cropped.marks[0].points[0], {x: 50, y: 60});
+    }
+    // The renderer must safely compute bounds before culling an offscreen brush.
+    drawMark(mosaic, {regionSize: {x: 0, y: 0, width: 50, height: 50}}, {});
+  } finally {
+    Object.assign(Math, originals);
+  }
+});
 
 function documentWith(marks = []) {
   return {
