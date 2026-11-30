@@ -14,12 +14,18 @@ use anyhow::{bail, Context, Result};
 
 use crate::core::policy::RecordingPolicy;
 
+#[cfg(any(windows, target_os = "macos", test))]
+#[path = "record_audio.rs"]
+mod native_audio;
+#[cfg(any(windows, target_os = "macos", test))]
+use native_audio::NativeAudioResampler;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioSampleFormat {
     F32,
-    #[cfg(windows)]
+    #[cfg(any(windows, test))]
     I16,
-    #[cfg(windows)]
+    #[cfg(any(windows, test))]
     U16,
 }
 
@@ -27,7 +33,7 @@ impl AudioSampleFormat {
     fn bytes_per_sample(self) -> u64 {
         match self {
             Self::F32 => 4,
-            #[cfg(windows)]
+            #[cfg(any(windows, test))]
             Self::I16 | Self::U16 => 2,
         }
     }
@@ -610,6 +616,7 @@ impl WindowsNativeSegmentEncoder {
             let mut frame_index = 0i64;
             let mut latest_frame = None;
             let mut mixer = NativeAudioMixer::new(system_spec.is_some(), microphone_spec.is_some());
+            let mut resamplers = [NativeAudioResampler::default(), NativeAudioResampler::default()];
             loop {
                 if worker_shutdown.load(Ordering::Acquire) {
                     break;
@@ -624,7 +631,7 @@ impl WindowsNativeSegmentEncoder {
                     Ok(WindowsNativeInput::Audio(index, bytes)) => {
                         let spec = if index == 0 { system_spec } else { microphone_spec };
                         if let Some(spec) = spec {
-                            mixer.push(index, pcm_to_48khz_stereo_i16(&bytes, spec))
+                            mixer.push(index, resamplers[index].convert(&bytes, spec))
                                 .context("native audio mixer exceeded its bounded buffer")?;
                             for block in mixer.drain(false) {
                                 encoder.send_audio_buffer(&block, 0)
@@ -808,6 +815,7 @@ impl MacosNativeSegmentEncoder {
             let mut encoder = encoder;
             let mut frame_index = 0i64;
             let mut mixer = NativeAudioMixer::new(system_spec.is_some(), microphone_spec.is_some());
+            let mut resamplers = [NativeAudioResampler::default(), NativeAudioResampler::default()];
             while let Ok(input) = input_rx.recv() {
                 if worker_shutdown.load(Ordering::Acquire) {
                     encoder.cancel();
@@ -833,7 +841,7 @@ impl MacosNativeSegmentEncoder {
                         };
                         if let Some(spec) = spec {
                             mixer
-                                .push(index, pcm_to_48khz_stereo_i16(&bytes, spec))
+                                .push(index, resamplers[index].convert(&bytes, spec))
                                 .context("native audio mixer exceeded its bounded buffer")?;
                             for block in mixer.drain(false) {
                                 encoder
@@ -975,53 +983,13 @@ fn flip_bgra_rows(frame: &mut [u8], width: usize, height: usize) -> Result<()> {
     Ok(())
 }
 
-#[cfg(any(windows, target_os = "macos"))]
-fn pcm_to_48khz_stereo_i16(bytes: &[u8], spec: AudioSpec) -> Vec<i16> {
-    let bytes_per_sample = spec.format.bytes_per_sample() as usize;
-    let channels = spec.channels.max(1) as usize;
-    let input_frames = bytes.len() / (bytes_per_sample * channels);
-    if input_frames == 0 || spec.sample_rate == 0 {
-        return Vec::new();
-    }
-    let output_frames =
-        ((input_frames as u64 * 48_000) / u64::from(spec.sample_rate)).max(1) as usize;
-    let mut output = Vec::with_capacity(output_frames * 2);
-    for output_frame in 0..output_frames {
-        let input_frame = ((output_frame as u64 * u64::from(spec.sample_rate)) / 48_000)
-            .min(input_frames.saturating_sub(1) as u64) as usize;
-        let sample = |channel: usize| {
-            let channel = channel.min(channels - 1);
-            let offset = (input_frame * channels + channel) * bytes_per_sample;
-            match spec.format {
-                AudioSampleFormat::F32 => {
-                    let value = f32::from_ne_bytes(bytes[offset..offset + 4].try_into().unwrap());
-                    (value.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16
-                }
-                #[cfg(windows)]
-                AudioSampleFormat::I16 => {
-                    i16::from_ne_bytes(bytes[offset..offset + 2].try_into().unwrap())
-                }
-                #[cfg(windows)]
-                AudioSampleFormat::U16 => {
-                    let value = u16::from_ne_bytes(bytes[offset..offset + 2].try_into().unwrap());
-                    (i32::from(value) - 32_768) as i16
-                }
-            }
-        };
-        let left = sample(0);
-        let right = if channels == 1 { left } else { sample(1) };
-        output.extend([left, right]);
-    }
-    output
-}
-
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", test))]
 struct NativeAudioMixer {
     active: [bool; 2],
     samples: [VecDeque<i16>; 2],
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", test))]
 impl NativeAudioMixer {
     const BLOCK_SAMPLES: usize = 480 * 2;
     const MAX_BUFFERED_SAMPLES_PER_INPUT: usize = 48_000 * 2 / 4;
@@ -1394,13 +1362,12 @@ mod tests {
         );
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn native_audio_converts_mono_float_to_stereo_pcm() {
         let mut input = Vec::new();
         input.extend_from_slice(&0.5f32.to_ne_bytes());
         input.extend_from_slice(&(-0.5f32).to_ne_bytes());
-        let output = pcm_to_48khz_stereo_i16(
+        let output = NativeAudioResampler::default().convert(
             &input,
             AudioSpec {
                 sample_rate: 48_000,
@@ -1415,7 +1382,6 @@ mod tests {
         assert!(output[2] < -16_000);
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn native_audio_mixer_combines_system_and_microphone() {
         let mut mixer = NativeAudioMixer::new(true, true);
@@ -1432,7 +1398,6 @@ mod tests {
             .all(|sample| i16::from_le_bytes(sample.try_into().unwrap()) == 15_000));
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn native_audio_mixer_rejects_unbounded_input_skew() {
         let mut mixer = NativeAudioMixer::new(true, true);
