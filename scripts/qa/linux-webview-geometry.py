@@ -7,6 +7,7 @@ font DPI separately from GTK device scaling before testing a candidate zoom.
 
 import argparse
 import json
+import os
 import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -29,6 +30,7 @@ window.set_decorated(False)
 window.add(view)
 screen = window.get_screen()
 report = {"xft_resource_dpi": args.dpi,
+          "gdk_dpi_scale": os.environ.get("GDK_DPI_SCALE"),
           "gtk_xft_dpi": window.get_settings().get_property("gtk-xft-dpi") / 1024,
           "gtk_resolution": screen.get_resolution(), "gtk_device_scale": scale,
           "webkit_version": [WebKit2.get_major_version(), WebKit2.get_minor_version(),
@@ -45,11 +47,14 @@ def measure(stage):
                              "zoom": view.get_zoom_level(), "gtk_device_scale": view.get_scale_factor(),
                              "gtk_allocation": [view.get_allocated_width(), view.get_allocated_height()]}
             if stage == "default":
-                # Probe only: product changes require the measured result and
-                # installed-app physical-pixel acceptance, not this formula.
+                # Exercise WebKit's native zoom API independently of Kiri.
+                # Installed-app QA separately checks actual capture pixels.
                 view.set_zoom_level(96 / screen.get_resolution())
                 GLib.timeout_add(500, measure, "inverse_font_zoom")
             else:
+                viewport = report[stage]["viewport"]
+                assert [viewport["width"], viewport["height"]] == report[stage]["gtk_allocation"], report[stage]
+                assert abs(viewport["dpr"] - view.get_scale_factor()) < 0.001, report[stage]
                 failed = False
                 Gtk.main_quit()
         except Exception as error:
