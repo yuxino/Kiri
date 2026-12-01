@@ -1,0 +1,41 @@
+name: 功能建议 / Feature request
+description: 提议新的使用体验，并选择相关平台。 / Propose an improvement and choose the platforms it involves.
+title: "[Feature] "
+labels: ["enhancement"]
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        选择这个模板会把 Issue 类型设为 Feature，并加上 enhancement 标签。如果只和某个系统有关，再选择平台。
+        Choosing this template sets the issue type to Feature and adds the enhancement label.
+        Select a platform only when the idea is specific to that system.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台 / Platform
+      description: |
+        可选，可以多选。Kiri 支持 macOS、Windows 和 Linux。
+        Optional. Kiri supports macOS, Windows, and Linux.
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - 不限定单一平台 / Not specific to one platform
+    validations:
+      required: false
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景 / Use case
+      description: 你在什么情况下需要它？ / What are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: 理想体验 / Desired experience
+      description: 从使用的角度描述结果即可。 / Describe the result you want, not an implementation.
+    validations:
+      required: true

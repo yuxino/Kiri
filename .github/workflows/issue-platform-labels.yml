@@ -1,0 +1,21 @@
+name: Apply issue platform labels
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  platform-labels:
+    name: Add the platforms chosen in the form
+    if: github.event.issue.pull_request == null
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply platform labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issue-platform-labels.mjs
