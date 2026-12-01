@@ -4,6 +4,9 @@
     "beforeBundleCommand": "node src-tauri/ocr/runtime.mjs --prepare"
   },
   "bundle": {
-    "externalBin": ["target/ocr-runtime/kiri-ocr"]
+    "externalBin": [
+      "target/ocr-runtime/kiri-ocr",
+      "target/ocr-runtime/kiri-ocr-engine"
+    ]
   }
 }

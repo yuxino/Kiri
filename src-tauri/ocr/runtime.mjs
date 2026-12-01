@@ -1,7 +1,7 @@
 // Build-time only. The same verified model files are used on every desktop.
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -46,8 +46,11 @@ function verifyFile(file, digest) {
 }
 
 function download(source, destination) {
+  // GitHub can answer a fresh engine download with a transient 618. Retry the
+  // transfer error itself, not only the HTTP statuses curl retries by default.
   execFileSync("curl", ["--proto", "=https", "--proto-redir", "=https", "--fail", "--location",
-    "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "120", "--retry", "2",
+    "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "120",
+    "--retry", "5", "--retry-all-errors", "--retry-delay", "2",
     "--output", destination, source], { stdio: "inherit" });
 }
 
@@ -75,7 +78,8 @@ function materialize(file, digest, create) {
 
 function prepareHelper(target) {
   const win = target === windows;
-  const file = path.join(cache, win ? "nbocr.exe" : `kiri-ocr-${target}`);
+  // Unix keeps the pinned engine beside the app. kiri-ocr is Kiri's wrapper.
+  const file = path.join(cache, win ? "nbocr.exe" : `kiri-ocr-engine-${target}`);
   const [archiveDigest, executableDigest] = builds[target];
   materialize(file, executableDigest, (candidate, stage) => {
     const stem = `newbee_ocr_cli-${target}`;
@@ -103,14 +107,26 @@ function prepare(target) {
     return;
   }
   // The CLI builds the app slices separately. Its bundle hook supplies the
-  // final universal target needed by Tauri's externalBin naming convention.
-  const slices = ["aarch64-apple-darwin", "x86_64-apple-darwin"].map(prepareHelper);
-  const stage = mkdtempSync(path.join(cache, ".universal-"));
+  // final universal targets needed by Tauri's externalBin naming convention.
+  const archs = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+  lipoInto(archs.map(prepareHelper), path.join(cache, `kiri-ocr-engine-${target}`));
+  const wrappers = archs.map(arch => path.join(cache, `kiri-ocr-${arch}`));
+  for (const wrapper of wrappers) {
+    if (!existsSync(wrapper)) {
+      throw new Error(`Missing Kiri OCR wrapper ${path.basename(wrapper)}. Build each macOS slice before bundling the universal app.`);
+    }
+  }
+  lipoInto(wrappers, path.join(cache, `kiri-ocr-${target}`));
+}
+
+function lipoInto(inputs, output) {
+  const stage = mkdtempSync(path.join(cache, ".lipo-"));
   try {
-    const file = path.join(stage, `kiri-ocr-${target}`);
-    execFileSync("/usr/bin/lipo", ["-create", ...slices, "-output", file]);
+    const file = path.join(stage, path.basename(output));
+    execFileSync("/usr/bin/lipo", ["-create", ...inputs, "-output", file]);
     execFileSync("/usr/bin/lipo", [file, "-verify_arch", "arm64", "x86_64"]);
-    renameSync(file, path.join(cache, path.basename(file)));
+    chmodSync(file, 0o755);
+    renameSync(file, output);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
@@ -125,20 +141,64 @@ function verifyPackage(target, dir, helper) {
     const readText = root => readFileSync(path.join(root, name), "utf8").replaceAll("\r\n", "\n");
     if (readText(dir) !== readText(here)) throw new Error(`Incorrect OCR attribution: ${name}`);
   }
-  // The Universal helper is re-signed inside the .app and checked by the DMG gate.
-  if (target !== universal) verifyFile(target === windows ? path.join(dir, "nbocr.exe") : helper, builds[target][1]);
+  // The Universal binaries are re-signed inside the .app and checked by the DMG gate.
+  if (target === windows) verifyFile(path.join(dir, "nbocr.exe"), builds[target][1]);
+  else if (helper) {
+    const engine = path.join(path.dirname(path.resolve(helper)), "kiri-ocr-engine");
+    if (target === universal) {
+      if (!existsSync(engine)) throw new Error("Universal OCR engine is missing");
+    } else verifyFile(engine, builds[target][1]);
+  } else if (target !== universal) throw new Error("OCR helper path is required to verify the engine");
 }
 
-// Exercise the binary shipped beside the app using only a public test fixture.
+function runHelper(helper, args, dir, architecture) {
+  const command = architecture ? "/usr/bin/arch" : helper;
+  const commandArgs = architecture ? [`-${architecture}`, helper, ...args] : args;
+  const result = spawnSync(command, commandArgs, { cwd: dir, encoding: "utf8", timeout: 60_000 });
+  if (result.error) throw result.error;
+  return result;
+}
+
+function assertRecognition(result, format) {
+  if (result.status !== 0) throw new Error(`OCR helper failed (${format}): ${result.stderr}`);
+  if (result.stdout.includes("The device supports:")) {
+    throw new Error(`MNN diagnostic leaked onto stdout (${format})`);
+  }
+  if (format === "text") {
+    if (!result.stdout.includes("KIRI LINUX 123")) {
+      throw new Error("Packaged OCR helper did not recognize the smoke fixture (text)");
+    }
+    return;
+  }
+  const parsed = JSON.parse(result.stdout);
+  if (!parsed.results.some(row => row.text.includes("KIRI LINUX 123"))) {
+    throw new Error(`Packaged OCR helper did not recognize the smoke fixture (${format})`);
+  }
+}
+
+// Exercise the public command with the packaged models and a public fixture.
 function smoke(helper, dir, architecture) {
   const fixture = path.resolve(here, "../tests/fixtures/linux-ocr.png");
-  const args = ["recognize", "--det-model", "v6-small", "--models-dir", ".", "--language", "zh", "--format", "jsonl", fixture];
-  const output = execFileSync(architecture ? "/usr/bin/arch" : helper,
-    architecture ? [`-${architecture}`, helper, ...args] : args, { cwd: dir, encoding: "utf8", timeout: 60_000 });
-  const json = output.split(/\r?\n/).find(line => line.startsWith("{"));
-  if (!json || !JSON.parse(json).results.some(row => row.text.includes("KIRI LINUX 123"))) {
-    throw new Error("Packaged OCR helper did not recognize the smoke fixture");
+  const base = ["recognize", "--det-model", "v6-small", "--models-dir", ".", "--language", "zh"];
+  for (const format of ["jsonl", "json", "text"]) {
+    assertRecognition(runHelper(helper, [...base, "--format", format, fixture], dir, architecture), format);
   }
+  const version = runHelper(helper, ["--version"], dir, architecture);
+  if (version.status !== 0 || !/^kiri-ocr \d+\.\d+\.\d+ \(newbee-ocr \d+\.\d+\.\d+\)\s*$/.test(version.stdout)) {
+    throw new Error(`Unexpected kiri-ocr version: ${JSON.stringify(version.stdout)}`);
+  }
+  const help = runHelper(helper, ["--help"], dir, architecture);
+  if (help.status !== 0 || !help.stdout.includes("Kiri's bundled text recognition tool")
+    || /^\s*Newbee OCR/m.test(help.stdout) || !help.stdout.includes("Usage: kiri-ocr")) {
+    throw new Error(`kiri-ocr help does not identify Kiri: ${JSON.stringify(help.stdout)}`);
+  }
+  const list = runHelper(helper, ["list"], dir, architecture);
+  if (list.status !== 0) throw new Error(`kiri-ocr list failed: ${list.stderr}`);
+  for (const needle of ["Installed with Kiri", "PP-OCRv6_small_det.mnn", "PP-OCRv6_small_rec.mnn", "ppocr_keys_v6_small.txt"]) {
+    if (!list.stdout.includes(needle)) throw new Error(`kiri-ocr list is missing ${needle}`);
+  }
+  const listed = runHelper(helper, ["list", "--models-dir", dir], dir, architecture);
+  if (listed.status !== 0) throw new Error(`kiri-ocr list --models-dir failed: ${listed.stderr}`);
 }
 
 const [action, target, directory, helper, architecture] = process.argv.slice(2);

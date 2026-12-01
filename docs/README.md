@@ -357,3 +357,5 @@ development.
 - [`adr/0136-resumable-update-downloads.md`](adr/0136-resumable-update-downloads.md)
   — resume interrupted signed update downloads across restarts with explicit
   verification.
+- [`adr/0137-kiri-ocr-cli-contract.md`](adr/0137-kiri-ocr-cli-contract.md)
+  — public `kiri-ocr` stdout, identity, and packaged model list.

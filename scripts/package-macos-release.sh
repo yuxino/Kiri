@@ -139,9 +139,12 @@ done
 [[ "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" == "$expected_macos" ]]
 codesign --verify --deep --strict --verbose=2 "$app"
 ocr_helper="$app/Contents/MacOS/kiri-ocr"
-[[ -x "$ocr_helper" ]]
+ocr_engine="$app/Contents/MacOS/kiri-ocr-engine"
+[[ -x "$ocr_helper" && -x "$ocr_engine" ]]
 lipo "$ocr_helper" -verify_arch arm64 x86_64
+lipo "$ocr_engine" -verify_arch arm64 x86_64
 codesign --verify --strict "$ocr_helper"
+codesign --verify --strict "$ocr_engine"
 # Always run the host slice. On Apple Silicon also exercise Intel when
 # Rosetta is available; Intel CI independently runs the pinned x64 sidecar.
 for architecture in arm64 x86_64; do

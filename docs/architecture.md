@@ -596,6 +596,12 @@ available for local recovery. macOS uses Vision, Windows uses Windows.Media.Ocr
 and Linux uses the system Tesseract command with its installed language data.
 History retains the original PNG.
 
+On macOS and Linux, `kiri-ocr` is the public recognition command. It keeps the
+requested result on stdout, sends hardware diagnostics to stderr, and `list`
+reports the packaged PP-OCRv6 small files. The app runs the pinned engine
+`kiri-ocr-engine` directly. Windows runs `nbocr.exe` from the OCR resource
+directory. See [ADR 0137](adr/0137-kiri-ocr-cli-contract.md).
+
 See [the cross-platform local OCR decision](adr/0127-unified-local-ocr.md) and
 [the Windows small-text comparison](adr/0126-offline-chinese-ocr.md).
 

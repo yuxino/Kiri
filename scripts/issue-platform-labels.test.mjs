@@ -7,8 +7,9 @@ import { PLATFORM_LABELS, platformLabelsFromIssueBody } from "./issue-platform-l
 
 const root = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = join(root, "..");
+const readText = (path) => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
 const template = (name) =>
-  readFileSync(join(repositoryRoot, ".github", "ISSUE_TEMPLATE", name), "utf8");
+  readText(join(repositoryRoot, ".github", "ISSUE_TEMPLATE", name));
 
 test("bug and feature forms set a real issue type and an existing kind label", () => {
   const bug = template("bug_report.yml");
@@ -48,10 +49,7 @@ test("the existing question template stays freeform and now sets its label", () 
 });
 
 test("the label workflow only adds allowlisted platform labels from new issues", () => {
-  const workflow = readFileSync(
-    join(repositoryRoot, ".github", "workflows", "issue-platform-labels.yml"),
-    "utf8",
-  );
+  const workflow = readText(join(repositoryRoot, ".github", "workflows", "issue-platform-labels.yml"));
   assert.match(workflow, /issues:\n\s+types:\s+\[opened\]/);
   assert.match(workflow, /issues:\s+write/);
   assert.match(workflow, /node scripts\/issue-platform-labels\.mjs/);

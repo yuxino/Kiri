@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use tempfile::{Builder, NamedTempFile};
 
 pub(super) fn recognize(directory: &Path, png: &[u8]) -> Result<String> {
+    // Windows keeps the engine beside the models. Unix installs that same
+    // pinned binary as kiri-ocr-engine; kiri-ocr is only the public command.
     #[cfg(windows)]
     let executable = directory.join("nbocr.exe");
     #[cfg(unix)]
-    let executable = std::env::current_exe()?.with_file_name("kiri-ocr");
+    let executable = std::env::current_exe()?.with_file_name("kiri-ocr-engine");
     run(&executable, directory, png)
 }
 

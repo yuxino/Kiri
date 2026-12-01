@@ -1,6 +1,8 @@
 Local text recognition
 
-Kiri includes nbocr 0.2.3 by ChenZibo,
+Kiri includes nbocr 0.2.3 by ChenZibo.
+The installed kiri-ocr command is Kiri's interface to that engine.
+The upstream executable is installed beside it as kiri-ocr-engine.
 with PP-OCRv6 small detection and recognition models from PaddleOCR
 and the MNN inference engine from Alibaba. The bundled Apache License 2.0
 is in LICENSE alongside this notice.
