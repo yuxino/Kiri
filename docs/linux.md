@@ -28,7 +28,9 @@ sudo apt install xdg-desktop-portal xdg-desktop-portal-gnome pipewire
 The `.deb` declares the GStreamer plugins, the system `tesseract` command,
 and Tesseract English, Simplified Chinese, and Japanese language data.
 The package includes PP-OCRv6 small as the default local recognizer. The
-system command is available for fallback, with its matching Tesseract and
+installed `kiri-ocr` command reports those packaged files from `kiri-ocr list`,
+and its stdout is only the recognition result. The system Tesseract command is
+available for fallback, with its matching Tesseract and
 Leptonica libraries managed by the distribution. It does not require an account or a network
 connection. Optional remote OCR requires an unlocked Secret Service
 implementation, normally GNOME Keyring on Ubuntu.

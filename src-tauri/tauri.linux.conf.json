@@ -1,7 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "externalBin": ["target/ocr-runtime/kiri-ocr"],
+    "externalBin": [
+      "target/ocr-runtime/kiri-ocr",
+      "target/ocr-runtime/kiri-ocr-engine"
+    ],
     "targets": [
       "deb"
     ],

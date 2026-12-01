@@ -41,12 +41,40 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed=ocr/runtime.mjs");
+    println!("cargo:rerun-if-changed=ocr/kiri-ocr.rs");
+    let target = std::env::var("TARGET").expect("missing Cargo target");
     let prepared = std::process::Command::new("node")
-        .args(["ocr/runtime.mjs", "--prepare"])
-        .arg(std::env::var("TARGET").expect("missing Cargo target"))
+        .args(["ocr/runtime.mjs", "--prepare", &target])
         .status()
         .expect("Node.js is required to prepare the OCR runtime");
     assert!(prepared.success(), "could not verify the OCR runtime");
+    if std::env::var("CARGO_CFG_TARGET_OS").expect("missing target os") != "windows" {
+        compile_kiri_ocr_wrapper(&target);
+    }
 
     tauri_build::build()
+}
+
+fn compile_kiri_ocr_wrapper(target: &str) {
+    let output = std::path::Path::new("target/ocr-runtime").join(format!("kiri-ocr-{target}"));
+    let status =
+        std::process::Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()))
+            .env(
+                "KIRI_VERSION",
+                std::env::var("CARGO_PKG_VERSION").expect("missing package version"),
+            )
+            .args([
+                "ocr/kiri-ocr.rs",
+                "--edition=2021",
+                "--crate-name=kiri_ocr",
+                "-C",
+                "opt-level=3",
+                "--target",
+                target,
+                "-o",
+            ])
+            .arg(&output)
+            .status()
+            .expect("rustc is required to build kiri-ocr");
+    assert!(status.success(), "could not build the kiri-ocr wrapper");
 }
