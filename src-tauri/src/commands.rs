@@ -5177,7 +5177,7 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
                     let strokes = crate::core::recording_controls::outside_capture_strokes(
                         configuration.screen_frame, region, 2.0,
                     );
-                    if let Err(error) = platform::linux_recording_indicator::show_recording_outline(&strokes) {
+                    if let Err(error) = platform::linux_recording_indicator::show_recording_outline(region, &strokes) {
                         log::warn!("recording outline unavailable: {error}");
                     }
                 }

@@ -690,6 +690,13 @@ fn linux_tray_paused_label(language: &str) -> &'static str {
     }
 }
 
+/// Hover text for an active recording.
+///
+/// Linux AppIndicator does not display this. tray-icon 0.24 implements
+/// `set_tooltip` as a no-op, and the desktop hover text stays the desktop
+/// entry name (`Name=kiri`). The icon badge and menu are the tray status.
+/// Do not copy this string onto the indicator label: that is not a tooltip,
+/// and common GNOME trays hide it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn tray_tooltip(language: &str, phase: TrayRecordingPhase, elapsed: &str) -> String {
     let (recording, _, _) = linux_tray_recording_labels(language);
@@ -820,6 +827,7 @@ fn apply_linux_tray(
         return Ok(());
     };
     if tooltip_changed {
+        // Ignored on Linux. See `tray_tooltip`.
         let _ = tray.set_tooltip(Some(tooltip));
     }
     if phase_changed {

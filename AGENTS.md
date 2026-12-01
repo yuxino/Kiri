@@ -52,9 +52,11 @@ Linux. Preserve these decisions:
   and paused time must not appear in the exported video.
   Linux MP4 recording can include system audio and microphone through the local
   PulseAudio/PipeWire audio service. The timer and outline appear only outside the
-  encoded region, where capture cannot include them; a full-display selection keeps
-  the tray recording icon, menu status, and a shell notification when that banner
-  is outside the selection. Tray actions and `kiri --toggle-recording-pause` /
+  encoded region, where capture cannot include them. An outline edge that cannot
+  stay a thin stroke is omitted instead of being drawn into the recording. A
+  full-display selection keeps the tray recording icon and menu status, and a
+  shell notification when that banner is outside the selection. Linux tray hover
+  text stays the application name. Tray actions and `kiri --toggle-recording-pause` /
   `kiri --stop-recording` remain available. ScreenCast
   consent must select the same display as the frozen screenshot.
 - The optional high-contrast red click ripple is visible live and is also captured.
