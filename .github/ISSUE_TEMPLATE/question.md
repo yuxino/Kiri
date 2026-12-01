@@ -1,6 +1,7 @@
 ---
 name: 提问与交流 / Questions & chat
 about: 想问就问，分享想法也欢迎。 / Ask a question or share a thought.
+labels: question
 ---
 
 <!--

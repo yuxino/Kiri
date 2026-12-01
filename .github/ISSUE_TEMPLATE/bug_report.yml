@@ -1,0 +1,57 @@
+name: 问题反馈 / Bug report
+description: 报告可复现的问题，并选择平台。 / Report a reproducible problem and choose the platform.
+title: "[Bug] "
+labels: ["bug"]
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        选择这个模板会把 Issue 类型设为 Bug，并加上 bug 标签。下面选中的平台会再标成对应的平台标签。
+        请不要粘贴 API Key 或带有凭证的截图。
+        Choosing this template sets the issue type to Bug and adds the bug label.
+        Each platform you select is added as its platform label.
+        Never include an API key or a credential-bearing screenshot.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台 / Platform
+      description: |
+        可以选择多项。Kiri 支持 macOS、Windows 和 Linux。
+        Select every system where this happens. Kiri supports macOS, Windows, and Linux.
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - 不限定单一平台 / Not specific to one platform
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kiri 版本 / Kiri version
+      placeholder: 例如 1.6.45 / e.g. 1.6.45
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么 / What happened
+      description: 实际结果，以及你期望的结果。 / What happened, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 其他信息 / Additional context
+      description: 系统版本、桌面环境，或其他有助于复现的信息。 / OS version, desktop environment, or anything else that helps.
