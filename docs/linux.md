@@ -133,8 +133,13 @@ While recording, Kiri shows the same timer bar and a thin outline used on
 macOS and Windows when both sit outside the selected region. X11 and portal
 capture crop that region and cannot exclude a window that overlaps it, so the
 bar is not dragged into the selection and is omitted when the selection covers
-the display. The tray icon gains a recording mark, and its menu shows a
-Recording status plus Pause and Stop only while a recording is active. If the
+the display. Each outline edge is a click-through stroke just outside the
+crop. An empty non-resizable GTK window would otherwise become a 200px block
+on the short side and be encoded; an edge that cannot stay thin is left blank
+instead. The tray icon gains a recording mark, and its menu shows a Recording
+status plus Pause and Stop only while a recording is active. Hover text on
+common Linux trays stays the application name, because AppIndicator ignores
+the tooltip. Elapsed time stays on the timer bar when that bar fits. If the
 compositor will not place the bar and the top of the display is outside the
 selection, a notification stays visible there instead. Pause, resume, and stop
 remain available from the tray or from these commands:
@@ -196,7 +201,7 @@ cover MP4/GIF encoding and merging. Check the candidate's reports for results.
 | Displays | X11 monitor selection; single-display Wayland | Wayland multiple displays unavailable; physical fractional-scale acceptance pending |
 | Local OCR | Bundled PP-OCRv6 small with system Tesseract for fallback | Real GNOME text/IME workflows; missing models show an error |
 | Remote OCR | Explicit send/retry, Secret Service credentials | Needs a configured profile and an unlocked secret store |
-| Recording | MP4 with optional audio or silent GIF, optional pointer, timer and outline outside the selection, tray status, X11 native / Wayland desktop shortcuts and commands | Portal consent, pause/resume, timing, and full-display indicator acceptance on real GNOME |
+| Recording | MP4 with optional audio or silent GIF, optional pointer, timer and thin outline outside the selection, tray icon and menu status, X11 native / Wayland desktop shortcuts and commands | Portal consent, pause/resume, timing, and full-display indicator acceptance on real GNOME. Tray hover text stays the application name |
 | Saved videos | Playback, thumbnails, GIF conversion, normal-speed cuts/reordering and MP4 export with source audio | System GStreamer codecs required; no speed changes, effects, masks, annotations or stickers; [installed-app acceptance](qa/linux-video-export.md) remains separate |
 | Audio | Optional system audio, microphone or both in MP4; explicit microphone check | Requires local PulseAudio or PipeWire-Pulse and GStreamer audio plugins; real-device acceptance remains separate |
 | Click highlights | Unavailable | No click ripple |

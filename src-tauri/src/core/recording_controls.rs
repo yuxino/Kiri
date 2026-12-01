@@ -200,6 +200,33 @@ pub fn outside_capture_strokes(screen: Rect, region: Rect, thickness: f64) -> Ve
         .collect()
 }
 
+/// A mapped outline window is usable only when it is still the requested thin
+/// stroke and does not cross into the encoded rectangle.
+///
+/// GTK 3 gives an empty, non-resizable window a 200×200 natural size
+/// (`NO_CONTENT_CHILD_NAT`). `set_default_size` cannot shrink the short side
+/// below that, so a 2px band becomes an opaque block. That block overlaps the
+/// crop and is encoded. A window manager can also clamp the block back onto
+/// the display. Either result must hide that edge.
+pub fn stroke_window_is_safe(requested: Rect, realized: Rect, region: Rect) -> bool {
+    const TOLERANCE: f64 = 1.0;
+    let finite = |rect: Rect| [rect.x, rect.y, rect.width, rect.height].iter().all(|value| value.is_finite());
+    if !finite(requested) || !finite(realized) || !finite(region) {
+        return false;
+    }
+    if requested.width < 1.0 || requested.height < 1.0 || realized.width < 1.0 || realized.height < 1.0 {
+        return false;
+    }
+    let close = |left: f64, right: f64| (left - right).abs() <= TOLERANCE;
+    close(realized.x, requested.x)
+        && close(realized.y, requested.y)
+        && realized.width <= requested.width + TOLERANCE
+        && realized.height <= requested.height + TOLERANCE
+        && realized.width + TOLERANCE >= requested.width
+        && realized.height + TOLERANCE >= requested.height
+        && !intersects(realized, region)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxRecordingIndicator {
     /// Controls and/or an outline that sit outside the encoded rectangle.
@@ -452,5 +479,70 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn thin_outline_stays_clear_of_the_outside_timer() {
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let region = Rect::new(400.0, 300.0, 640.0, 400.0);
+        let panel = controls_frame_outside_capture(screen, region, (280.0, 52.0)).unwrap();
+        let strokes = outside_capture_strokes(screen, region, 2.0);
+        assert_eq!(strokes.len(), 4, "{strokes:?}");
+        for stroke in &strokes {
+            assert!(!intersects(*stroke, panel), "{stroke:?} covers {panel:?}");
+            assert!(stroke_window_is_safe(*stroke, *stroke, region));
+            let inflated = if stroke.height <= stroke.width {
+                Rect::new(stroke.x, stroke.y, stroke.width, 200.0)
+            } else {
+                Rect::new(stroke.x, stroke.y, 200.0, stroke.height)
+            };
+            assert!(!stroke_window_is_safe(*stroke, inflated, region), "{inflated:?}");
+        }
+    }
+
+    #[test]
+    fn gtk_inflated_outline_is_not_a_safe_stroke() {
+        let region = Rect::new(400.0, 300.0, 640.0, 400.0);
+        let top = Rect::new(400.0, 298.0, 640.0, 2.0);
+        assert!(stroke_window_is_safe(top, top, region));
+        // The short side of an empty non-resizable GTK window becomes 200px
+        // and grows into the selection from the requested origin.
+        assert!(!stroke_window_is_safe(top, Rect::new(400.0, 298.0, 640.0, 200.0), region));
+        let side = Rect::new(1040.0, 300.0, 2.0, 400.0);
+        assert!(stroke_window_is_safe(side, side, region));
+        assert!(!stroke_window_is_safe(side, Rect::new(1040.0, 300.0, 200.0, 400.0), region));
+        // Growing away from the crop is still not a thin stroke.
+        let below = Rect::new(400.0, 700.0, 640.0, 2.0);
+        assert!(!stroke_window_is_safe(below, Rect::new(400.0, 700.0, 640.0, 200.0), region));
+        assert!(!stroke_window_is_safe(top, Rect::new(400.0, 300.0, 640.0, 2.0), region));
+    }
+
+    #[test]
+    fn near_full_display_drops_edges_that_cannot_stay_thin() {
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1200.0);
+        let region = Rect::new(0.0, 0.0, 1919.0, 1199.0);
+        let strokes = outside_capture_strokes(screen, region, 2.0);
+        assert_eq!(strokes.len(), 2, "{strokes:?}");
+        for stroke in strokes {
+            assert!(!intersects(stroke, region));
+            assert!(stroke.width.min(stroke.height) <= 2.0, "{stroke:?}");
+            let requested = Rect::new(
+                stroke.x.round(),
+                stroke.y.round(),
+                stroke.width.round().max(1.0),
+                stroke.height.round().max(1.0),
+            );
+            assert!(stroke_window_is_safe(requested, requested, region));
+            let inflated = if requested.height <= requested.width {
+                Rect::new(requested.x, requested.y, requested.width, 200.0)
+            } else {
+                Rect::new(requested.x, requested.y, 200.0, requested.height)
+            };
+            assert!(!stroke_window_is_safe(requested, inflated, region), "{inflated:?}");
+        }
+        let right = Rect::new(1919.0, 0.0, 1.0, 1199.0);
+        let clamped = Rect::new(1720.0, 0.0, 200.0, 1199.0);
+        assert!(intersects(clamped, region));
+        assert!(!stroke_window_is_safe(right, clamped, region));
     }
 }

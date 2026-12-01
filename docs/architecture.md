@@ -95,10 +95,13 @@ and library lock. `scripts/qa/confirmation-native.py` exercises real Windows
 confirmation windows against generated assets in a temporary managed library.
 
 Linux shows the floating `control-panel` and a thin outline only when both sit
-outside the encoded selection. Portal and X11 capture cannot exclude a window
-that overlaps the crop, so a full-display selection keeps the bar hidden and
-uses the tray's recording icon, menu status, and—when the top of the display
-is not being recorded—a shell notification. `ripple` stays unavailable. Linux video viewers expose playback, GIF conversion and basic normal-speed
+outside the encoded selection. Each outline edge requests its stroke size;
+an edge whose mapped window is thicker than that stroke or overlaps the crop
+is hidden. Portal and X11 capture cannot exclude a window that overlaps the
+crop, so a full-display selection keeps the bar hidden and uses the tray's
+recording icon and menu status. Linux tray hover text stays the application
+name. Wayland does not place those windows; a shell notification is used when
+the top of the display is not being recorded. `ripple` stays unavailable. Linux video viewers expose playback, GIF conversion and basic normal-speed
 cut/reorder MP4 export with source audio. `video_export_linux.rs` uses accurate
 GStreamer decode seeks and one continuous H.264/AAC encoder. Independent frontend
 capabilities hide unsupported speed/effects/annotation tools and protect advanced
@@ -682,9 +685,11 @@ geometry from overriding a drag. The passive region outline is click-through and
 excluded alongside the controls. Older Windows capture-exclusion limitations
 retain the OS indicator. Linux places the same bar and a thin outline outside
 the encoded rectangle when the window manager honors positions, and does not
-let that bar be dragged into the selection. A full-display selection leaves the
-tray icon, its Recording status, and a shell notification when that banner
-would not be recorded. See ADR 0105 and ADR 0138.
+let that bar be dragged into the selection. An outline edge that cannot stay a
+thin stroke outside the crop is omitted. A full-display selection leaves the
+tray icon and its Recording status. The tray hover text stays the application
+name. A shell notification is posted when that banner would not be recorded.
+See ADR 0105 and ADR 0138.
 
 Platform capture produces BGRA video frames and optional PCM audio. macOS uses
 ScreenCaptureKit and sends those buffers to AVAssetWriter for a 30 fps H.264
@@ -775,9 +780,11 @@ Wayland bindings, tray pause/resume/stop actions, or the explicit
 `--toggle-recording-pause` and `--stop-recording` commands. Wayland command and
 Portal keys may remain reserved by the desktop while Kiri is idle; Kiri only
 guards whether a recording action can execute. The floating control panel and
-outline appear when they can sit outside the encoded region; Wayland does not
-honor that placement, so it uses a shell notification when the top band is not
-part of the selection. The tray icon and menu change for every active recording.
+outline appear when they can sit outside the encoded region; an edge that
+cannot stay a thin stroke is omitted. Wayland does not honor that placement,
+so it uses a shell notification when the top band is not part of the selection.
+The tray icon and menu change for every active recording. Hover text stays the
+application name.
 Optional
 system audio and microphone recording use the local PulseAudio-compatible
 service; click highlights remain unavailable.
