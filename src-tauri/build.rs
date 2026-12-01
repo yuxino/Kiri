@@ -57,6 +57,9 @@ fn main() {
 
 fn compile_kiri_ocr_wrapper(target: &str) {
     let output = std::path::Path::new("target/ocr-runtime").join(format!("kiri-ocr-{target}"));
+    let staged = output.with_extension("new");
+    // Tauri watches this path. Replacing it when the bytes are unchanged makes
+    // every later `cargo test` rebuild the app, which blows the FIFO QA budget.
     let status =
         std::process::Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()))
             .env(
@@ -73,8 +76,13 @@ fn compile_kiri_ocr_wrapper(target: &str) {
                 target,
                 "-o",
             ])
-            .arg(&output)
+            .arg(&staged)
             .status()
             .expect("rustc is required to build kiri-ocr");
     assert!(status.success(), "could not build the kiri-ocr wrapper");
+    if std::fs::read(&output).ok() == std::fs::read(&staged).ok() {
+        std::fs::remove_file(&staged).expect("could not discard the unchanged kiri-ocr wrapper");
+        return;
+    }
+    std::fs::rename(&staged, &output).expect("could not install the kiri-ocr wrapper");
 }
