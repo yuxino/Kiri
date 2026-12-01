@@ -46,8 +46,11 @@ function verifyFile(file, digest) {
 }
 
 function download(source, destination) {
+  // GitHub can answer a fresh engine download with a transient 618. Retry the
+  // transfer error itself, not only the HTTP statuses curl retries by default.
   execFileSync("curl", ["--proto", "=https", "--proto-redir", "=https", "--fail", "--location",
-    "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "120", "--retry", "2",
+    "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "120",
+    "--retry", "5", "--retry-all-errors", "--retry-delay", "2",
     "--output", destination, source], { stdio: "inherit" });
 }
 
