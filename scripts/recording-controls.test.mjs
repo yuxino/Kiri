@@ -5,7 +5,7 @@ import { createLibraryHarness, deferred, nodes, settleRequests } from "./helpers
 
 const read = name => readFileSync(new URL(`../src/windows/${name}`, import.meta.url), "utf8");
 function controlsSource(layout, panel) {
-  return 'import React, { useRef } from "react";\n' + layout
+  return 'import React, { useRef, useState } from "react";\n' + layout
     .replace(/^import .* from "react";\r?\n/m, "")
     .replace(/^import .* from "..\/lib\/ipc";\r?\n/m, "") + panel
     .replace(/^import .* from "\.\/useRecordingControlsLayout";\r?\n/m, "");

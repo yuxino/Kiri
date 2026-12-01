@@ -1213,6 +1213,8 @@ button:active:not(:disabled) {
 }
 
 .kiri-record-controls-window:not([data-layout-ready]) { visibility: hidden; }
+.kiri-record-controls-window[data-fixed] .kiri-record-controls { cursor: default; }
+.kiri-record-controls-window[data-fixed] .kiri-record-controls__grip { display: none; }
 
 .kiri-record-controls {
   display: flex;

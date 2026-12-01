@@ -10,7 +10,7 @@ export function ControlPanelWindow() {
   const [state, setState] = useState<RecordingState | null>(null);
   const [shortcuts, setShortcuts] = useState<ShortcutSettingDto[]>([]);
   const sessionId = new URLSearchParams(window.location.search).get("session") ?? "";
-  const { surface, ...dragHandlers } = useRecordingControlsLayout(sessionId);
+  const { surface, movable, ...dragHandlers } = useRecordingControlsLayout(sessionId);
 
   useEffect(() => {
     let disposed = false;
@@ -61,8 +61,8 @@ export function ControlPanelWindow() {
   };
 
   return (
-    <div ref={surface} className="kiri-record-controls-window">
-      <div className="kiri-record-controls" data-paused={paused || undefined} {...dragHandlers}>
+    <div ref={surface} className="kiri-record-controls-window" data-fixed={movable ? undefined : ""}>
+      <div className="kiri-record-controls" data-paused={paused || undefined} {...(movable ? dragHandlers : {})}>
         <span className="kiri-record-controls__grip" aria-hidden="true">
           <GripVertical size={16} />
         </span>

@@ -1,0 +1,301 @@
+//! Linux recording feedback that must not be encoded.
+//!
+//! Capture is cropped to the selection, and the portal cannot exclude a Kiri
+//! window. Positioned controls and the outline are shown only where that crop
+//! cannot see them. A shell notification is used when the compositor will not
+//! honor placement and the notification band is outside the selection.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::OnceLock;
+
+use gtk::prelude::*;
+use zbus::zvariant::Value;
+
+use crate::core::geometry::Rect;
+use crate::core::recording_controls::LinuxRecordingIndicator;
+
+static NOTICE_ARMED: AtomicBool = AtomicBool::new(false);
+static NOTICE_ID: AtomicU32 = AtomicU32::new(0);
+static OUTLINE_GENERATION: AtomicU32 = AtomicU32::new(0);
+
+thread_local! {
+    static OUTLINE: RefCell<Vec<gtk::Window>> = RefCell::new(Vec::new());
+}
+
+pub fn window_positions_are_applied() -> bool {
+    if !gtk::is_initialized() || !gtk::is_initialized_main_thread() {
+        return !super::linux::is_wayland_session();
+    }
+    gtk::gdk::Display::default()
+        .map(|display| display.backend() != gtk::gdk::Backend::Wayland)
+        .unwrap_or(!super::linux::is_wayland_session())
+}
+
+/// Summary and body for the shell notification. Eight UI languages.
+pub fn recording_notice_text(language: &str, paused: bool) -> (&'static str, &'static str) {
+    match (language, paused) {
+        ("zh-Hans" | "zh-CN", false) => (
+            "正在录屏",
+            "可从托盘菜单或录屏快捷键暂停、停止。",
+        ),
+        ("zh-Hans" | "zh-CN", true) => (
+            "录屏已暂停",
+            "可从托盘菜单或录屏快捷键继续、停止。",
+        ),
+        ("zh-Hant", false) => (
+            "正在錄影",
+            "可從托盤選單或錄影快捷鍵暫停、停止。",
+        ),
+        ("zh-Hant", true) => (
+            "錄影已暫停",
+            "可從托盤選單或錄影快捷鍵繼續、停止。",
+        ),
+        ("ja", false) => (
+            "録画中",
+            "トレイメニューまたは録画ショートカットで一時停止、停止できます。",
+        ),
+        ("ja", true) => (
+            "録画を一時停止中",
+            "トレイメニューまたは録画ショートカットで再開、停止できます。",
+        ),
+        ("de", false) => (
+            "Aufnahme läuft",
+            "Im Tray-Menü oder mit den Aufnahme-Kurzbefehlen pausieren oder beenden.",
+        ),
+        ("de", true) => (
+            "Aufnahme pausiert",
+            "Im Tray-Menü oder mit den Aufnahme-Kurzbefehlen fortsetzen oder beenden.",
+        ),
+        ("ko", false) => (
+            "녹화 중",
+            "트레이 메뉴나 녹화 단축키로 일시 정지하거나 중지하세요.",
+        ),
+        ("ko", true) => (
+            "녹화 일시 정지",
+            "트레이 메뉴나 녹화 단축키로 재개하거나 중지하세요.",
+        ),
+        ("fr", false) => (
+            "Enregistrement en cours",
+            "Suspendez ou arrêtez depuis le menu de la zone de notification ou les raccourcis.",
+        ),
+        ("fr", true) => (
+            "Enregistrement en pause",
+            "Reprenez ou arrêtez depuis le menu de la zone de notification ou les raccourcis.",
+        ),
+        ("ru", false) => (
+            "Идёт запись",
+            "Пауза и остановка — в меню трея или сочетаниями клавиш записи.",
+        ),
+        ("ru", true) => (
+            "Запись на паузе",
+            "Продолжение и остановка — в меню трея или сочетаниями клавиш записи.",
+        ),
+        (_, false) => (
+            "Recording",
+            "Pause or stop from the tray menu or the recording shortcuts.",
+        ),
+        (_, true) => (
+            "Recording paused",
+            "Resume or stop from the tray menu or the recording shortcuts.",
+        ),
+    }
+}
+
+pub fn arm_recording_feedback(plan: LinuxRecordingIndicator) {
+    NOTICE_ARMED.store(
+        matches!(plan, LinuxRecordingIndicator::Notification),
+        Ordering::Release,
+    );
+}
+
+pub fn disarm_recording_feedback() {
+    NOTICE_ARMED.store(false, Ordering::Release);
+    withdraw_recording_notice();
+    dismiss_recording_outline();
+}
+
+pub fn refresh_armed_notice(language: &str, paused: bool) {
+    if !NOTICE_ARMED.load(Ordering::Acquire) {
+        withdraw_recording_notice();
+        return;
+    }
+    let (summary, body) = recording_notice_text(language, paused);
+    publish_recording_notice(summary.to_owned(), body.to_owned());
+}
+
+pub fn show_recording_outline(strokes: &[Rect]) -> anyhow::Result<()> {
+    if !gtk::is_initialized_main_thread() {
+        anyhow::bail!("The recording outline must be shown on the GTK main thread.");
+    }
+    clear_outline_windows();
+    if strokes.is_empty() {
+        return Ok(());
+    }
+    let generation = OUTLINE_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+    let mut created = Vec::with_capacity(strokes.len());
+    for stroke in strokes {
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        window.set_decorated(false);
+        window.set_resizable(false);
+        window.set_accept_focus(false);
+        window.set_can_focus(false);
+        window.set_focus_on_map(false);
+        window.set_skip_taskbar_hint(true);
+        window.set_skip_pager_hint(true);
+        window.set_keep_above(true);
+        window.set_deletable(false);
+        window.set_type_hint(gtk::gdk::WindowTypeHint::Notification);
+        let style = gtk::CssProvider::new();
+        style
+            .load_from_data(b"window { background-color: #111111; }")
+            .map_err(|error| anyhow::anyhow!("Could not style the recording outline: {error}"))?;
+        window
+            .style_context()
+            .add_provider(&style, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        let width = stroke.width.round().max(1.0) as i32;
+        let height = stroke.height.round().max(1.0) as i32;
+        window.set_default_size(width, height);
+        window.move_(stroke.x.round() as i32, stroke.y.round() as i32);
+        window.resize(width, height);
+        window.show_all();
+        window.move_(stroke.x.round() as i32, stroke.y.round() as i32);
+        if let Some(native) = window.window() {
+            native.set_pass_through(true);
+        }
+        created.push(window);
+    }
+    if let Some(display) = gtk::gdk::Display::default() {
+        display.sync();
+    }
+    if OUTLINE_GENERATION.load(Ordering::Acquire) != generation {
+        for window in created {
+            window.hide();
+        }
+        return Ok(());
+    }
+    OUTLINE.with(|slot| *slot.borrow_mut() = created);
+    Ok(())
+}
+
+pub fn dismiss_recording_outline() {
+    let generation = OUTLINE_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+    if !gtk::is_initialized() {
+        return;
+    }
+    if gtk::is_initialized_main_thread() {
+        clear_outline_windows();
+        return;
+    }
+    gtk::glib::idle_add_once(move || {
+        if OUTLINE_GENERATION.load(Ordering::Acquire) == generation {
+            clear_outline_windows();
+        }
+    });
+}
+
+fn clear_outline_windows() {
+    OUTLINE.with(|slot| {
+        for window in slot.borrow_mut().drain(..) {
+            window.hide();
+        }
+    });
+    if let Some(display) = gtk::gdk::Display::default() {
+        display.sync();
+    }
+}
+
+fn publish_recording_notice(summary: String, body: String) {
+    let _ = tauri::async_runtime::spawn(async move {
+        if let Err(error) = send_notice(&summary, &body).await {
+            log::warn!("recording notice unavailable: {error}");
+        }
+    });
+}
+
+fn withdraw_recording_notice() {
+    let id = NOTICE_ID.swap(0, Ordering::AcqRel);
+    if id == 0 {
+        return;
+    }
+    let _ = tauri::async_runtime::spawn(async move {
+        if let Err(error) = close_notice(id).await {
+            log::warn!("recording notice could not be withdrawn: {error}");
+        }
+    });
+}
+
+fn notice_gate() -> &'static tokio::sync::Mutex<()> {
+    static GATE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    GATE.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+async fn notification_proxy() -> zbus::Result<zbus::Proxy<'static>> {
+    let connection = zbus::Connection::session().await?;
+    zbus::proxy::Builder::new(&connection)
+        .destination("org.freedesktop.Notifications")?
+        .path("/org/freedesktop/Notifications")?
+        .interface("org.freedesktop.Notifications")?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await
+}
+
+async fn send_notice(summary: &str, body: &str) -> zbus::Result<()> {
+    let _guard = notice_gate().lock().await;
+    if !NOTICE_ARMED.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let proxy = notification_proxy().await?;
+    let replaces = NOTICE_ID.load(Ordering::Acquire);
+    let mut hints = HashMap::new();
+    // Critical notifications stay on screen on GNOME. The caller only arms
+    // this when that banner sits outside the encoded rectangle.
+    hints.insert("urgency", Value::U8(2u8));
+    let id: u32 = proxy
+        .call(
+            "Notify",
+            &(
+                "Kiri",
+                replaces,
+                "",
+                summary,
+                body,
+                Vec::<String>::new(),
+                hints,
+                0i32,
+            ),
+        )
+        .await?;
+    if NOTICE_ARMED.load(Ordering::Acquire) {
+        NOTICE_ID.store(id, Ordering::Release);
+    } else if id != 0 {
+        let _: () = proxy.call("CloseNotification", &(id,)).await?;
+    }
+    Ok(())
+}
+
+async fn close_notice(id: u32) -> zbus::Result<()> {
+    let _guard = notice_gate().lock().await;
+    let proxy = notification_proxy().await?;
+    proxy.call("CloseNotification", &(id,)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::recording_notice_text;
+
+    #[test]
+    fn recording_notice_names_the_state_in_every_supported_language() {
+        for language in ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru", "zh-CN"] {
+            let (recording, _) = recording_notice_text(language, false);
+            let (paused, _) = recording_notice_text(language, true);
+            assert!(!recording.is_empty() && !paused.is_empty());
+            assert_ne!(recording, paused);
+        }
+        assert_eq!(recording_notice_text("en", false).0, "Recording");
+        assert_eq!(recording_notice_text("unknown", true).0, "Recording paused");
+        assert_eq!(recording_notice_text("zh-Hans", false).0, "正在录屏");
+    }
+}

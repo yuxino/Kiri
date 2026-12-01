@@ -359,3 +359,5 @@ development.
   verification.
 - [`adr/0137-kiri-ocr-cli-contract.md`](adr/0137-kiri-ocr-cli-contract.md)
   — public `kiri-ocr` stdout, identity, and packaged model list.
+- [`adr/0138-linux-recording-in-progress.md`](adr/0138-linux-recording-in-progress.md)
+  — Linux recording timer, outline, tray status, and notification stay out of the video.

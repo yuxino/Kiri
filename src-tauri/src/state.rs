@@ -1157,6 +1157,8 @@ pub fn recording_state(state: &RecordingFlow) -> RecordingStateDto {
 pub fn emit_recording_state(app: &AppHandle, state: &RecordingFlow) {
     crate::shortcut_settings::update_recording_scope(app, state.shortcuts_active());
     let _ = app.emit("recording-state", recording_state(state));
+    #[cfg(target_os = "linux")]
+    crate::sync_linux_recording_tray(app, state);
 }
 
 /// Access the recording options preference storage.

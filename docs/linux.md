@@ -129,9 +129,15 @@ the selected region. A denial, timeout, or inconsistent source must produce an
 error, not a recording from an arbitrary screen. CI exercises the GNOME portal
 and scaling on virtual displays; physical-desktop acceptance remains separate.
 
-Linux does not show a floating recording panel because the portal cannot
-reliably exclude it. Use Pause/Resume and Stop in the tray menu, or configure
-desktop shortcuts for these commands before recording:
+While recording, Kiri shows the same timer bar and a thin outline used on
+macOS and Windows when both sit outside the selected region. X11 and portal
+capture crop that region and cannot exclude a window that overlaps it, so the
+bar is not dragged into the selection and is omitted when the selection covers
+the display. The tray icon gains a recording mark, and its menu shows a
+Recording status plus Pause and Stop only while a recording is active. If the
+compositor will not place the bar and the top of the display is outside the
+selection, a notification stays visible there instead. Pause, resume, and stop
+remain available from the tray or from these commands:
 
 ```bash
 kiri --toggle-recording-pause
@@ -148,9 +154,10 @@ outside the selected region, or use the desktop shortcuts to avoid it. Pause
 ends the current segment; resuming on Wayland may ask for screen sharing again.
 Kiri hides its capture feedback windows during recording.
 
-If your GNOME session does not display application tray icons, use these
-commands or keyboard shortcuts. Escape cancels the capture overlay/countdown;
-it is not a desktop-wide Linux recording-stop shortcut.
+If your GNOME session does not display application tray icons, use the on-screen
+timer when it is visible, or these commands and keyboard shortcuts. Escape
+cancels the capture overlay/countdown; it is not a desktop-wide Linux
+recording-stop shortcut.
 
 ## X11
 
@@ -189,7 +196,7 @@ cover MP4/GIF encoding and merging. Check the candidate's reports for results.
 | Displays | X11 monitor selection; single-display Wayland | Wayland multiple displays unavailable; physical fractional-scale acceptance pending |
 | Local OCR | Bundled PP-OCRv6 small with system Tesseract for fallback | Real GNOME text/IME workflows; missing models show an error |
 | Remote OCR | Explicit send/retry, Secret Service credentials | Needs a configured profile and an unlocked secret store |
-| Recording | MP4 with optional audio or silent GIF, optional pointer, X11 native / Wayland desktop shortcuts and tray/command controls | Portal consent, pause/resume, timing, and control exclusion on real GNOME |
+| Recording | MP4 with optional audio or silent GIF, optional pointer, timer and outline outside the selection, tray status, X11 native / Wayland desktop shortcuts and commands | Portal consent, pause/resume, timing, and full-display indicator acceptance on real GNOME |
 | Saved videos | Playback, thumbnails, GIF conversion, normal-speed cuts/reordering and MP4 export with source audio | System GStreamer codecs required; no speed changes, effects, masks, annotations or stickers; [installed-app acceptance](qa/linux-video-export.md) remains separate |
 | Audio | Optional system audio, microphone or both in MP4; explicit microphone check | Requires local PulseAudio or PipeWire-Pulse and GStreamer audio plugins; real-device acceptance remains separate |
 | Click highlights | Unavailable | No click ripple |

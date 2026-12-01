@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { api } from "../lib/ipc";
@@ -26,6 +26,8 @@ type DragController = {
 export function useRecordingControlsLayout(sessionId: string) {
   const surface = useRef<HTMLDivElement>(null);
   const controller = useRef<DragController | null>(null);
+  const [movable, setMovable] = useState(true);
+  const movableRef = useRef(true);
 
   useEffect(() => {
     const element = surface.current;
@@ -82,9 +84,11 @@ export function useRecordingControlsLayout(sessionId: string) {
           if (!forceLayout && appliedSize === size) return;
           forceLayout = false;
           const available = await api.positionRecordingControls({
-            sessionId, width, height, contentScale, preservePosition: manuallyPlaced,
+            sessionId, width, height, contentScale, preservePosition: manuallyPlaced && movableRef.current,
           });
           if (disposed) return;
+          movableRef.current = available.movable !== false;
+          setMovable(movableRef.current);
           appliedSize = size;
           if (Number.isFinite(available.maxWidth) && available.maxWidth > 0 && maxWidth !== available.maxWidth) {
             maxWidth = available.maxWidth;
@@ -130,7 +134,7 @@ export function useRecordingControlsLayout(sessionId: string) {
 
     controller.current = {
       begin(event) {
-        if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
+        if (!movableRef.current || event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         if (gesture) gesture.cancelled = true;
@@ -209,6 +213,7 @@ export function useRecordingControlsLayout(sessionId: string) {
 
   return {
     surface,
+    movable,
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => controller.current?.begin(event),
     onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => controller.current?.move(event),
     onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => controller.current?.end(event, false),

@@ -642,6 +642,13 @@ fn linux_recording_action(app: &tauri::AppHandle, stop: bool) {
 /// The library window and global shortcut remain the primary entry points.
 const MAIN_TRAY_ID: &str = "main-tray";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrayRecordingPhase {
+    Idle,
+    Recording,
+    Paused,
+}
+
 fn tray_menu_entries(language: &str) -> [(&'static str, &'static str); 3] {
     let (open_label, capture_label, quit_label) = tray_labels(language);
     [
@@ -651,9 +658,52 @@ fn tray_menu_entries(language: &str) -> [(&'static str, &'static str); 3] {
     ]
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_tray_recording_labels(language: &str) -> (&'static str, &'static str, &'static str) {
+    match language {
+        "zh-Hans" | "zh-CN" => ("正在录屏", "暂停 / 继续录屏", "停止录屏"),
+        "ja" => ("録画中", "録画を一時停止 / 再開", "録画を停止"),
+        "zh-Hant" => ("正在錄影", "暫停 / 繼續錄影", "停止錄影"),
+        "de" => ("Aufnahme läuft", "Aufnahme pausieren / fortsetzen", "Aufnahme beenden"),
+        "ko" => ("녹화 중", "녹화 일시 정지 / 재개", "녹화 중지"),
+        "fr" => (
+            "Enregistrement en cours",
+            "Suspendre / reprendre l’enregistrement",
+            "Arrêter l’enregistrement",
+        ),
+        "ru" => ("Идёт запись", "Пауза / продолжить запись", "Остановить запись"),
+        _ => ("Recording", "Pause / Resume Recording", "Stop Recording"),
+    }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_tray_paused_label(language: &str) -> &'static str {
+    match language {
+        "zh-Hans" | "zh-CN" => "录屏已暂停",
+        "ja" => "録画を一時停止中",
+        "zh-Hant" => "錄影已暫停",
+        "de" => "Aufnahme pausiert",
+        "ko" => "녹화 일시 정지",
+        "fr" => "Enregistrement en pause",
+        "ru" => "Запись на паузе",
+        _ => "Recording paused",
+    }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn tray_tooltip(language: &str, phase: TrayRecordingPhase, elapsed: &str) -> String {
+    let (recording, _, _) = linux_tray_recording_labels(language);
+    match phase {
+        TrayRecordingPhase::Idle => "Kiri".to_owned(),
+        TrayRecordingPhase::Recording => format!("{recording} · {elapsed}"),
+        TrayRecordingPhase::Paused => format!("{} · {elapsed}", linux_tray_paused_label(language)),
+    }
+}
+
 fn build_tray_menu(
     app: &tauri::AppHandle,
     language: &str,
+    phase: TrayRecordingPhase,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
 
@@ -664,29 +714,165 @@ fn build_tray_menu(
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open_library, &capture, &quit])?;
     #[cfg(target_os = "linux")]
-    {
-        let (pause_label, stop_label) = match language {
-            "zh-Hans" | "zh-CN" => ("暂停 / 继续录屏", "停止录屏"),
-            "ja" => ("録画を一時停止 / 再開", "録画を停止"),
-            "zh-Hant" => ("暫停 / 繼續錄影", "停止錄影"),
-            "de" => ("Aufnahme pausieren / fortsetzen", "Aufnahme beenden"),
-            "ko" => ("녹화 일시 정지 / 재개", "녹화 중지"),
-            "fr" => ("Suspendre / reprendre l’enregistrement", "Arrêter l’enregistrement"),
-            "ru" => ("Пауза / продолжить запись", "Остановить запись"),
-            _ => ("Pause / Resume Recording", "Stop Recording"),
+    if phase != TrayRecordingPhase::Idle {
+        let (recording_label, pause_label, stop_label) = linux_tray_recording_labels(language);
+        let status = if phase == TrayRecordingPhase::Paused {
+            linux_tray_paused_label(language)
+        } else {
+            recording_label
         };
-        menu.insert(&MenuItem::with_id(app, "pause-recording", pause_label, true, None::<&str>)?, 2)?;
-        menu.insert(&MenuItem::with_id(app, "stop-recording", stop_label, true, None::<&str>)?, 3)?;
+        menu.insert(&MenuItem::with_id(app, "recording-status", status, false, None::<&str>)?, 0)?;
+        menu.insert(&MenuItem::with_id(app, "pause-recording", pause_label, true, None::<&str>)?, 3)?;
+        menu.insert(&MenuItem::with_id(app, "stop-recording", stop_label, true, None::<&str>)?, 4)?;
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = phase;
     Ok(menu)
 }
 
 pub(crate) fn refresh_tray_menu(app: &tauri::AppHandle, language: &str) -> Result<(), String> {
-    let tray = app
-        .tray_by_id(MAIN_TRAY_ID)
-        .ok_or_else(|| "The Kiri tray icon is unavailable.".to_string())?;
-    let menu = build_tray_menu(app, language).map_err(|error| error.to_string())?;
-    tray.set_menu(Some(menu)).map_err(|error| error.to_string())
+    #[cfg(target_os = "linux")]
+    {
+        let (phase, elapsed) = {
+            let view = tray_recording_view();
+            let mut view = view.lock().unwrap();
+            view.language = language.to_owned();
+            (view.phase, view.elapsed.clone())
+        };
+        return apply_linux_tray(app, language, phase, &elapsed, true);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let tray = app
+            .tray_by_id(MAIN_TRAY_ID)
+            .ok_or_else(|| "The Kiri tray icon is unavailable.".to_string())?;
+        let menu = build_tray_menu(app, language, TrayRecordingPhase::Idle)
+            .map_err(|error| error.to_string())?;
+        tray.set_menu(Some(menu)).map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(target_os = "linux")]
+struct TrayRecordingView {
+    phase: TrayRecordingPhase,
+    elapsed: String,
+    language: String,
+    tooltip: String,
+}
+
+#[cfg(target_os = "linux")]
+fn tray_recording_view() -> &'static std::sync::Mutex<TrayRecordingView> {
+    static VIEW: std::sync::OnceLock<std::sync::Mutex<TrayRecordingView>> = std::sync::OnceLock::new();
+    VIEW.get_or_init(|| {
+        std::sync::Mutex::new(TrayRecordingView {
+            phase: TrayRecordingPhase::Idle,
+            elapsed: "00:00".to_owned(),
+            language: String::new(),
+            tooltip: "Kiri".to_owned(),
+        })
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn sync_linux_recording_tray(app: &tauri::AppHandle, flow: &state::RecordingFlow) {
+    let phase = if flow.is_finalizing {
+        TrayRecordingPhase::Idle
+    } else if flow.is_paused {
+        TrayRecordingPhase::Paused
+    } else if flow.is_recording {
+        TrayRecordingPhase::Recording
+    } else {
+        TrayRecordingPhase::Idle
+    };
+    let elapsed = state::recording_state(flow).elapsed_label;
+    let selected = state::load_language(app);
+    let language = if selected.is_empty() {
+        commands::get_locale()
+    } else {
+        selected
+    };
+    let _ = apply_linux_tray(app, &language, phase, &elapsed, false);
+}
+
+#[cfg(target_os = "linux")]
+fn apply_linux_tray(
+    app: &tauri::AppHandle,
+    language: &str,
+    phase: TrayRecordingPhase,
+    elapsed: &str,
+    force_menu: bool,
+) -> Result<(), String> {
+    let tooltip = tray_tooltip(language, phase, elapsed);
+    let (phase_changed, tooltip_changed) = {
+        let mut view = tray_recording_view().lock().unwrap();
+        let phase_changed = force_menu || view.phase != phase || view.language != language;
+        let tooltip_changed = view.tooltip != tooltip;
+        view.phase = phase;
+        view.elapsed = elapsed.to_owned();
+        view.language = language.to_owned();
+        view.tooltip = tooltip.clone();
+        (phase_changed, tooltip_changed)
+    };
+    if !phase_changed && !tooltip_changed {
+        return Ok(());
+    }
+    let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) else {
+        return Ok(());
+    };
+    if tooltip_changed {
+        let _ = tray.set_tooltip(Some(tooltip));
+    }
+    if phase_changed {
+        let menu = build_tray_menu(app, language, phase).map_err(|error| error.to_string())?;
+        tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;
+        if let Some(icon) = tray_icon(phase != TrayRecordingPhase::Idle) {
+            let _ = tray.set_icon(Some(icon));
+        }
+    }
+    Ok(())
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn paint_recording_badge(rgba: &mut [u8], width: u32, height: u32) {
+    if width == 0 || height == 0 {
+        return;
+    }
+    let radius = (width.min(height) / 5).max(4);
+    let cx = width.saturating_sub(radius + 2);
+    let cy = height.saturating_sub(radius + 2);
+    let radius = radius as i32;
+    for y in cy.saturating_sub(radius as u32)..=cy.saturating_add(radius as u32).min(height - 1) {
+        for x in cx.saturating_sub(radius as u32)..=cx.saturating_add(radius as u32).min(width - 1) {
+            let dx = x as i32 - cx as i32;
+            let dy = y as i32 - cy as i32;
+            if dx * dx + dy * dy <= radius * radius {
+                let index = ((y * width + x) * 4) as usize;
+                if let Some(pixel) = rgba.get_mut(index..index + 4) {
+                    pixel.copy_from_slice(&[200, 62, 54, 255]);
+                }
+            }
+        }
+    }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn tray_icon(active: bool) -> Option<tauri::image::Image<'static>> {
+    fn pixels(active: bool) -> Option<(Vec<u8>, u32, u32)> {
+        let bytes = if cfg!(target_os = "macos") {
+            include_bytes!("../icons/tray-viewfinder.png").as_slice()
+        } else {
+            include_bytes!("../icons/128x128.png").as_slice()
+        };
+        let image = image::load_from_memory(bytes).ok()?.into_rgba8();
+        let (width, height) = image.dimensions();
+        let mut rgba = image.into_raw();
+        if active {
+            paint_recording_badge(&mut rgba, width, height);
+        }
+        Some((rgba, width, height))
+    }
+    let (rgba, width, height) = pixels(active)?;
+    Some(tauri::image::Image::new_owned(rgba, width, height))
 }
 
 fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
@@ -701,7 +887,7 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     } else {
         selected_language
     };
-    let menu = build_tray_menu(app, &language)?;
+    let menu = build_tray_menu(app, &language, TrayRecordingPhase::Idle)?;
 
     // macOS tints the monochrome template for either menu-bar appearance.
     // Windows uses the same character artwork as the application icon.
@@ -1015,6 +1201,33 @@ mod tests {
         assert!(super::desktop_launch_opens_library(&["kiri".into()]));
         assert!(super::desktop_launch_opens_library(&["kiri".into(), "--library".into()]));
         assert!(super::desktop_launch_opens_library(&["kiri".into(), "--unknown".into()]));
+    }
+
+    #[test]
+    fn tray_tooltip_names_an_active_recording_and_idle_stays_neutral() {
+        assert_eq!(super::tray_tooltip("en", super::TrayRecordingPhase::Idle, "00:01"), "Kiri");
+        assert_eq!(
+            super::tray_tooltip("en", super::TrayRecordingPhase::Recording, "00:01"),
+            "Recording · 00:01"
+        );
+        assert_eq!(
+            super::tray_tooltip("zh-Hans", super::TrayRecordingPhase::Paused, "01:02"),
+            "录屏已暂停 · 01:02"
+        );
+        assert_ne!(
+            super::linux_tray_recording_labels("en").0,
+            super::linux_tray_paused_label("en")
+        );
+    }
+
+    #[test]
+    fn recording_badge_paints_a_visible_mark_without_changing_the_icon_size() {
+        let mut rgba = vec![0u8; 16 * 16 * 4];
+        super::paint_recording_badge(&mut rgba, 16, 16);
+        assert_eq!(rgba.len(), 16 * 16 * 4);
+        assert!(rgba.chunks(4).any(|pixel| pixel == [200, 62, 54, 255]));
+        let untouched = (0usize * 16 + 0) * 4;
+        assert_eq!(&rgba[untouched..untouched + 4], &[0, 0, 0, 0]);
     }
 
     #[test]

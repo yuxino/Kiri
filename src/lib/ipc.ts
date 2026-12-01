@@ -475,7 +475,7 @@ export const api = {
   getRecordingState: () => invoke<RecordingState>("get_recording_state"),
   positionRecordingControls: (request: {
     sessionId: string; width: number; height: number; contentScale: number; preservePosition: boolean;
-  }) => invoke<{ maxWidth: number }>("position_recording_controls", request),
+  }) => invoke<{ maxWidth: number; movable?: boolean }>("position_recording_controls", request),
   pauseRecording: () => invoke<void>("pause_recording"),
   resumeRecording: () => invoke<void>("resume_recording"),
   stopRecording: () => invoke<void>("stop_recording"),
