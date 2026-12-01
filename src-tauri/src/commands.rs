@@ -4405,6 +4405,8 @@ fn close_recording_windows(app: &AppHandle) {
             let _ = window.close();
         }
     }
+    #[cfg(target_os = "linux")]
+    platform::linux_recording_indicator::disarm_recording_feedback();
 }
 
 fn stop_click_monitor(app: &AppHandle) {
@@ -4531,7 +4533,6 @@ fn recover_failed_resume(app: &AppHandle) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 fn create_control_panel(
     app: &AppHandle,
     configuration: &RecordingConfiguration,
@@ -4623,8 +4624,41 @@ pub fn position_recording_controls(
     } else { None };
     // WebView2 may include accessibility text scaling in its CSS pixel ratio.
     // Measure rendered content, rather than assuming it equals monitor DPI.
-    let frame = crate::core::recording_controls::controls_frame(work_area,
-        recording_region_frame(&configuration), (width * content_scale / scale, height * content_scale / scale), preferred);
+    let logical_size = (width * content_scale / scale, height * content_scale / scale);
+    #[cfg(target_os = "linux")]
+    let (frame, show_controls) = {
+        let _ = (work_area, preferred);
+        if platform::linux_recording_indicator::window_positions_are_applied() {
+            match crate::core::recording_controls::controls_frame_outside_capture(
+                configuration.screen_frame,
+                recording_region_frame(&configuration),
+                logical_size,
+            ) {
+                Some(frame) => (frame, true),
+                None => (Rect::new(0.0, 0.0, logical_size.0, logical_size.1), false),
+            }
+        } else {
+            (Rect::new(0.0, 0.0, logical_size.0, logical_size.1), false)
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let (frame, show_controls) = (
+        crate::core::recording_controls::controls_frame(
+            work_area,
+            recording_region_frame(&configuration),
+            logical_size,
+            preferred,
+        ),
+        true,
+    );
+    if !show_controls {
+        let _ = window.hide();
+        let margin = 8.0_f64.min(work_area.width / 4.0).min(work_area.height / 4.0);
+        return Ok(RecordingControlsLayout {
+            max_width: ((work_area.width - margin * 2.0).max(1.0) * scale / content_scale).floor(),
+            movable: false,
+        });
+    }
     #[cfg(target_os = "macos")]
     {
         // Tao converts physical positions using the window's current scale,
@@ -4651,6 +4685,7 @@ pub fn position_recording_controls(
     let margin = 8.0_f64.min(work_area.width / 4.0).min(work_area.height / 4.0);
     Ok(RecordingControlsLayout {
         max_width: ((work_area.width - margin * 2.0).max(1.0) * scale / content_scale).floor(),
+        movable: cfg!(not(target_os = "linux")),
     })
 }
 
@@ -4658,6 +4693,9 @@ pub fn position_recording_controls(
 #[serde(rename_all = "camelCase")]
 pub struct RecordingControlsLayout {
     max_width: f64,
+    /// Linux keeps the bar outside the encoded region, so it cannot be dragged
+    /// into the selection. Other platforms preserve the current drag.
+    movable: bool,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -5115,6 +5153,36 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
                 }
                 create_control_panel(&app, &configuration, session_id)?;
             }
+            #[cfg(target_os = "linux")]
+            {
+                // The crop cannot exclude Kiri windows. Show the same controls
+                // and outline only when they sit outside the selection.
+                let region = recording_region_frame(&configuration);
+                let plan = crate::core::recording_controls::linux_recording_indicator(
+                    configuration.screen_frame,
+                    region,
+                    platform::linux_recording_indicator::window_positions_are_applied(),
+                );
+                if matches!(plan, crate::core::recording_controls::LinuxRecordingIndicator::OnScreen { controls: true, .. }) {
+                    if let Err(error) = create_control_panel(&app, &configuration, session_id) {
+                        log::warn!("recording controls unavailable: {error}");
+                    } else if let Some(window) = app.get_webview_window("control-panel") {
+                        if let Err(error) = platform::linux::hide_window_for_capture(&window) {
+                            log::warn!("recording controls stayed visible and were closed: {error}");
+                            let _ = window.close();
+                        }
+                    }
+                }
+                if matches!(plan, crate::core::recording_controls::LinuxRecordingIndicator::OnScreen { stroke: true, .. }) {
+                    let strokes = crate::core::recording_controls::outside_capture_strokes(
+                        configuration.screen_frame, region, 2.0,
+                    );
+                    if let Err(error) = platform::linux_recording_indicator::show_recording_outline(&strokes) {
+                        log::warn!("recording outline unavailable: {error}");
+                    }
+                }
+                platform::linux_recording_indicator::arm_recording_feedback(plan);
+            }
             if configuration.options.highlights_clicks {
                 create_ripple_window(&app, &configuration)?;
             }
@@ -5259,6 +5327,8 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
         "Recording Started".into(),
         "record.circle.fill".into(),
     );
+    #[cfg(target_os = "linux")]
+    platform::linux_recording_indicator::refresh_armed_notice(&interface_language(&app), false);
     Ok(())
 }
 
@@ -5314,6 +5384,8 @@ async fn pause_recording_session(app: AppHandle, expected_session: Option<uuid::
         recording.is_transitioning = false;
         emit_recording_state(&app, &recording);
         emit_notice(&app, "Recording Paused".into(), "pause.circle.fill".into());
+        #[cfg(target_os = "linux")]
+        platform::linux_recording_indicator::refresh_armed_notice(&interface_language(&app), true);
         return Ok(());
     }
 
@@ -5374,6 +5446,8 @@ async fn pause_recording_session(app: AppHandle, expected_session: Option<uuid::
     recording.is_transitioning = false;
     emit_recording_state(&app, &recording);
     emit_notice(&app, "Recording Paused".into(), "pause.circle.fill".into());
+    #[cfg(target_os = "linux")]
+    platform::linux_recording_indicator::refresh_armed_notice(&interface_language(&app), true);
     Ok(())
 }
 
@@ -5417,6 +5491,8 @@ async fn resume_recording_session(app: AppHandle, expected_session: Option<uuid:
     };
     if resumed_native {
         emit_notice(&app, "Recording Resumed".into(), "play.circle.fill".into());
+        #[cfg(target_os = "linux")]
+        platform::linux_recording_indicator::refresh_armed_notice(&interface_language(&app), false);
         return Ok(());
     }
 
@@ -5495,6 +5571,8 @@ async fn resume_recording_session(app: AppHandle, expected_session: Option<uuid:
         emit_recording_state(&app, &recording);
     }
     emit_notice(&app, "Recording Resumed".into(), "play.circle.fill".into());
+    #[cfg(target_os = "linux")]
+    platform::linux_recording_indicator::refresh_armed_notice(&interface_language(&app), false);
     Ok(())
 }
 
@@ -6269,6 +6347,12 @@ pub fn set_language(app: AppHandle, language: String) -> Result<(), String> {
     app.emit("language-changed", &language)
         .map_err(|error| error.to_string())?;
     crate::refresh_tray_menu(&app, &language)
+}
+
+#[cfg(target_os = "linux")]
+fn interface_language(app: &AppHandle) -> String {
+    let selected = crate::state::load_language(app);
+    if selected.is_empty() { get_locale() } else { selected }
 }
 
 #[tauri::command]

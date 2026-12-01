@@ -79,6 +79,155 @@ pub fn controls_frame(
     fit(x - 8.0, y - 8.0)
 }
 
+const OUTSIDE_GAP: f64 = 8.0;
+const MIN_VISIBLE_CONTROLS_WIDTH: f64 = 96.0;
+const MIN_VISIBLE_CONTROLS_HEIGHT: f64 = 28.0;
+/// Shell notifications on GNOME and KDE occupy the top of the display.
+const NOTIFICATION_BAND_HEIGHT: f64 = 120.0;
+
+fn finite_positive(rect: Rect) -> bool {
+    [rect.x, rect.y, rect.width, rect.height]
+        .iter()
+        .all(|value| value.is_finite())
+        && rect.width > 0.0
+        && rect.height > 0.0
+}
+
+fn intersects(a: Rect, b: Rect) -> bool {
+    a.width > 0.0
+        && a.height > 0.0
+        && b.width > 0.0
+        && b.height > 0.0
+        && a.x < b.x + b.width
+        && a.x + a.width > b.x
+        && a.y < b.y + b.height
+        && a.y + a.height > b.y
+}
+
+fn intersection(a: Rect, b: Rect) -> Rect {
+    let x = a.x.max(b.x);
+    let y = a.y.max(b.y);
+    let right = (a.x + a.width).min(b.x + b.width);
+    let bottom = (a.y + a.height).min(b.y + b.height);
+    Rect::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+}
+
+fn clamp_origin(origin: f64, length: f64, screen_origin: f64, screen_length: f64) -> f64 {
+    if length >= screen_length {
+        screen_origin
+    } else {
+        origin.clamp(screen_origin, screen_origin + screen_length - length)
+    }
+}
+
+/// The bar must lie fully on screen and stay one point clear of the selection
+/// so a scaled window border cannot cross into the crop.
+fn outside_panel_is_recordable(panel: Rect, screen: Rect, region: Rect) -> bool {
+    let visible = intersection(panel, screen);
+    (visible.width - panel.width).abs() < 0.01
+        && (visible.height - panel.height).abs() < 0.01
+        && panel.width + 0.01 >= MIN_VISIBLE_CONTROLS_WIDTH
+        && panel.height + 0.01 >= MIN_VISIBLE_CONTROLS_HEIGHT
+        && !intersects(panel, Rect::new(region.x - 1.0, region.y - 1.0, region.width + 2.0, region.height + 2.0))
+}
+
+fn outside_candidate(screen: Rect, region: Rect, size: (f64, f64), x: f64, y: f64) -> Option<Rect> {
+    let width = size.0.min(screen.width).max(1.0);
+    let height = size.1;
+    // Prefer a fully on-screen bar. If clamping would pull it into the
+    // selection, keep the overhanging position instead.
+    let clamped = Rect::new(clamp_origin(x, width, screen.x, screen.width), y, width, height);
+    if outside_panel_is_recordable(clamped, screen, region) {
+        return Some(clamped);
+    }
+    let raw = Rect::new(x, y, width, height);
+    outside_panel_is_recordable(raw, screen, region).then_some(raw)
+}
+
+/// Place recording controls in global logical points so the window cannot be
+/// encoded. Linux capture is cropped to the selection and cannot exclude a
+/// window that overlaps it. macOS and Windows keep using [`controls_frame`],
+/// which may sit inside the region because those captures skip Kiri's windows.
+pub fn controls_frame_outside_capture(screen: Rect, region: Rect, size: (f64, f64)) -> Option<Rect> {
+    if !finite_positive(screen) || !finite_positive(region) || !size.0.is_finite() || !size.1.is_finite()
+        || size.0 < MIN_VISIBLE_CONTROLS_WIDTH || size.1 < MIN_VISIBLE_CONTROLS_HEIGHT
+    {
+        return None;
+    }
+    let width = size.0.min(screen.width);
+    let height = size.1;
+    let preferred_x = region.x + region.width - width;
+    let preferred_y = region.y + region.height - height;
+
+    let mut candidates = Vec::with_capacity(8);
+    let below = region.y + region.height + OUTSIDE_GAP;
+    if below + height <= screen.y + screen.height {
+        candidates.push((preferred_x, below));
+    }
+    let above = region.y - OUTSIDE_GAP - height;
+    if above >= screen.y {
+        candidates.push((preferred_x, above));
+    }
+    let right = region.x + region.width + OUTSIDE_GAP;
+    if right + width <= screen.x + screen.width {
+        candidates.push((right, preferred_y));
+    }
+    let left = region.x - OUTSIDE_GAP - width;
+    if left >= screen.x {
+        candidates.push((left, preferred_y));
+    }
+    // The whole bar stays on screen. A window manager that clamps a negative
+    // position back onto the display would otherwise push the bar into the crop.
+    candidates.into_iter().find_map(|(x, y)| outside_candidate(screen, region, size, x, y))
+}
+
+/// Thin monochrome strokes just outside the selection. Empty when the
+/// selection is flush with the screen and a stroke would fall inside the crop.
+pub fn outside_capture_strokes(screen: Rect, region: Rect, thickness: f64) -> Vec<Rect> {
+    if !finite_positive(screen) || !finite_positive(region) || !thickness.is_finite() || thickness < 1.0 {
+        return Vec::new();
+    }
+    let bands = [
+        Rect::new(region.x, region.y - thickness, region.width, thickness),
+        Rect::new(region.x, region.y + region.height, region.width, thickness),
+        Rect::new(region.x - thickness, region.y, thickness, region.height),
+        Rect::new(region.x + region.width, region.y, thickness, region.height),
+    ];
+    bands
+        .into_iter()
+        .map(|band| intersection(band, screen))
+        .filter(|band| band.width >= 1.0 && band.height >= 1.0 && !intersects(*band, region))
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxRecordingIndicator {
+    /// Controls and/or an outline that sit outside the encoded rectangle.
+    OnScreen { controls: bool, stroke: bool },
+    /// A shell notification whose banner does not cover the selection.
+    Notification,
+    /// The selection covers every safe on-screen slot. Tray status remains.
+    TrayOnly,
+}
+
+/// Decide which Linux recording indicator can be shown without encoding it.
+/// `can_position` is false when the compositor ignores toplevel placement.
+pub fn linux_recording_indicator(screen: Rect, region: Rect, can_position: bool) -> LinuxRecordingIndicator {
+    if can_position {
+        let controls = controls_frame_outside_capture(screen, region, (280.0, 52.0)).is_some();
+        let stroke = !outside_capture_strokes(screen, region, 2.0).is_empty();
+        if controls || stroke {
+            return LinuxRecordingIndicator::OnScreen { controls, stroke };
+        }
+    }
+    let band = Rect::new(screen.x, screen.y, screen.width, NOTIFICATION_BAND_HEIGHT.min(screen.height));
+    if finite_positive(screen) && finite_positive(region) && !intersects(band, region) {
+        LinuxRecordingIndicator::Notification
+    } else {
+        LinuxRecordingIndicator::TrayOnly
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +346,111 @@ mod tests {
             controls_frame(SCREEN, region, (350.0, 52.0), Some((2000.0, -200.0))),
             Rect::new(1082.0, 32.0, 350.0, 52.0)
         );
+    }
+
+    fn assert_outside(screen: Rect, region: Rect, panel: Rect) {
+        let grown = Rect::new(region.x - 1.0, region.y - 1.0, region.width + 2.0, region.height + 2.0);
+        assert!(!intersects(panel, grown), "panel {panel:?} overlaps {region:?}");
+        let visible = intersection(panel, screen);
+        assert!(visible.width + 0.01 >= MIN_VISIBLE_CONTROLS_WIDTH, "{visible:?}");
+        assert!(visible.height + 0.01 >= MIN_VISIBLE_CONTROLS_HEIGHT, "{visible:?}");
+    }
+
+    #[test]
+    fn linux_controls_follow_a_partial_region_without_entering_it() {
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let region = Rect::new(400.0, 300.0, 640.0, 400.0);
+        let panel = controls_frame_outside_capture(screen, region, (280.0, 52.0)).unwrap();
+        assert_eq!(panel, Rect::new(760.0, 708.0, 280.0, 52.0));
+        assert_outside(screen, region, panel);
+    }
+
+    #[test]
+    fn linux_controls_move_above_a_bottom_edge_selection() {
+        let screen = Rect::new(0.0, 0.0, 1440.0, 900.0);
+        let region = Rect::new(100.0, 820.0, 500.0, 80.0);
+        let panel = controls_frame_outside_capture(screen, region, (280.0, 52.0)).unwrap();
+        assert_eq!(panel.y, 760.0);
+        assert_outside(screen, region, panel);
+    }
+
+    #[test]
+    fn linux_short_panel_strip_keeps_the_outline_and_omits_the_bar() {
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let region = Rect::new(0.0, 36.0, 1920.0, 1044.0);
+        assert!(controls_frame_outside_capture(screen, region, (280.0, 52.0)).is_none());
+        assert_eq!(
+            linux_recording_indicator(screen, region, true),
+            LinuxRecordingIndicator::OnScreen { controls: false, stroke: true }
+        );
+    }
+
+    #[test]
+    fn linux_full_display_has_no_safe_on_screen_indicator() {
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let region = screen;
+        assert!(controls_frame_outside_capture(screen, region, (280.0, 52.0)).is_none());
+        assert!(outside_capture_strokes(screen, region, 2.0).is_empty());
+        assert_eq!(
+            linux_recording_indicator(screen, region, true),
+            LinuxRecordingIndicator::TrayOnly
+        );
+        assert_eq!(
+            linux_recording_indicator(screen, region, false),
+            LinuxRecordingIndicator::TrayOnly
+        );
+    }
+
+    #[test]
+    fn outside_strokes_surround_an_inset_region_and_skip_flush_edges() {
+        let screen = Rect::new(0.0, 0.0, 800.0, 600.0);
+        let region = Rect::new(0.0, 40.0, 500.0, 560.0);
+        let strokes = outside_capture_strokes(screen, region, 2.0);
+        assert_eq!(strokes.len(), 2, "{strokes:?}");
+        for stroke in &strokes {
+            assert!(!intersects(*stroke, region));
+            assert_eq!(intersection(*stroke, screen), *stroke);
+        }
+        assert!(strokes.iter().any(|stroke| stroke.y == 38.0 && stroke.height == 2.0));
+        assert!(strokes.iter().any(|stroke| stroke.x == 500.0 && stroke.width == 2.0));
+    }
+
+    #[test]
+    fn wayland_uses_a_notification_only_when_the_top_band_is_not_recorded() {
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let lower = Rect::new(200.0, 400.0, 640.0, 300.0);
+        assert_eq!(
+            linux_recording_indicator(screen, lower, false),
+            LinuxRecordingIndicator::Notification
+        );
+        let top = Rect::new(0.0, 0.0, 1920.0, 200.0);
+        assert_eq!(
+            linux_recording_indicator(screen, top, false),
+            LinuxRecordingIndicator::TrayOnly
+        );
+        assert_eq!(
+            linux_recording_indicator(screen, lower, true),
+            LinuxRecordingIndicator::OnScreen { controls: true, stroke: true }
+        );
+    }
+
+    #[test]
+    fn outside_placement_never_encodes_the_controls_for_inset_regions() {
+        let screen = Rect::new(-100.0, 20.0, 1600.0, 900.0);
+        for width in [80.0, 400.0, 1590.0] {
+            for height in [40.0, 200.0, 860.0] {
+                for x in [0.0, 40.0, 1600.0 - width] {
+                    for y in [0.0, 36.0, 900.0 - height] {
+                        let region = Rect::new(screen.x + x, screen.y + y, width, height);
+                        if let Some(panel) = controls_frame_outside_capture(screen, region, (280.0, 52.0)) {
+                            assert_outside(screen, region, panel);
+                        }
+                        for stroke in outside_capture_strokes(screen, region, 2.0) {
+                            assert!(!intersects(stroke, region));
+                        }
+                    }
+                }
+            }
+        }
     }
 }

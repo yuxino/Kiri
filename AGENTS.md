@@ -51,8 +51,11 @@ Linux. Preserve these decisions:
 - Recording is Retina/DPI-scale, high-quality MP4. Kiri's recording controls
   and paused time must not appear in the exported video.
   Linux MP4 recording can include system audio and microphone through the local
-  PulseAudio/PipeWire audio service and hides the floating control panel; use tray
-  actions or `kiri --toggle-recording-pause` / `kiri --stop-recording`. ScreenCast
+  PulseAudio/PipeWire audio service. The timer and outline appear only outside the
+  encoded region, where capture cannot include them; a full-display selection keeps
+  the tray recording icon, menu status, and a shell notification when that banner
+  is outside the selection. Tray actions and `kiri --toggle-recording-pause` /
+  `kiri --stop-recording` remain available. ScreenCast
   consent must select the same display as the frozen screenshot.
 - The optional high-contrast red click ripple is visible live and is also captured.
 - The 3-2-1 countdown is centered and compact; it must not dim the selected
