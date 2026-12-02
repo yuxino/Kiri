@@ -30,6 +30,8 @@
 - Globale Tastenkürzel direkt in den Einstellungen festlegen, deaktivieren oder zurücksetzen; unter Windows lässt sich Print Screen (allein oder mit Zusatztasten) direkt erfassen; Aufnahmesteuerungen gelten nur während einer Aufnahme ([Wayland nutzt Desktop-Einstellungen](../linux.md)).
 - Unter Einstellungen → Allgemein lässt sich der Start bei der Anmeldung aktivieren. Er ist standardmäßig aus und startet Kiri im Hintergrund, ohne die Bibliothek zu öffnen.
 
+Die Oberfläche unterstützt 18 Sprachen und folgt der Systemsprache, bis Sie in den Einstellungen eine andere wählen: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
 ## Erste Schritte
 
 1. Drücken Sie `⇧⌘A` auf macOS oder `Shift+Ctrl+A` auf Windows / Linux X11, um die Aufnahme zu öffnen.

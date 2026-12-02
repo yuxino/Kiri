@@ -30,6 +30,8 @@
 - Set, disable or restore global shortcuts directly in Settings; on Windows, Print Screen (alone or with modifiers) can be recorded directly; recording controls are active only while recording ([Wayland uses desktop settings](../linux.md)).
 - Enable Start at login in Settings → General when needed. It is off by default and starts Kiri in the background without opening the library.
 
+The interface supports 18 languages, following your system until you choose one in Settings: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
 ## Get started
 
 1. Press `⇧⌘A` on macOS or `Shift+Ctrl+A` on Windows / Linux X11 to open capture.

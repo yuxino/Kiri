@@ -37,7 +37,7 @@ pub fn window_positions_are_applied() -> bool {
         .unwrap_or(!super::linux::is_wayland_session())
 }
 
-/// Summary and body for the shell notification. Eight UI languages.
+/// Summary and body for the shell notification in every supported UI language.
 pub fn recording_notice_text(language: &str, paused: bool) -> (&'static str, &'static str) {
     match (language, paused) {
         ("zh-Hans" | "zh-CN", false) => (
@@ -95,6 +95,86 @@ pub fn recording_notice_text(language: &str, paused: bool) -> (&'static str, &'s
         ("ru", true) => (
             "Запись на паузе",
             "Продолжение и остановка — в меню трея или сочетаниями клавиш записи.",
+        ),
+        ("es", false) => (
+            "Grabando",
+            "Pausa o detén la grabación desde el menú de la bandeja o con los atajos de grabación.",
+        ),
+        ("es", true) => (
+            "Grabación en pausa",
+            "Reanuda o detén la grabación desde el menú de la bandeja o con los atajos de grabación.",
+        ),
+        ("pt-BR", false) => (
+            "Gravando",
+            "Pause ou pare pelo menu da bandeja ou pelos atalhos de gravação.",
+        ),
+        ("pt-BR", true) => (
+            "Gravação pausada",
+            "Retome ou pare pelo menu da bandeja ou pelos atalhos de gravação.",
+        ),
+        ("it", false) => (
+            "Registrazione in corso",
+            "Metti in pausa o interrompi dal menu della barra di sistema o con le scorciatoie di registrazione.",
+        ),
+        ("it", true) => (
+            "Registrazione in pausa",
+            "Riprendi o interrompi dal menu della barra di sistema o con le scorciatoie di registrazione.",
+        ),
+        ("th", false) => (
+            "กำลังบันทึก",
+            "หยุดชั่วคราวหรือหยุดได้จากเมนูถาดระบบหรือปุ่มลัดการบันทึก",
+        ),
+        ("th", true) => (
+            "หยุดบันทึกชั่วคราว",
+            "บันทึกต่อหรือหยุดได้จากเมนูถาดระบบหรือปุ่มลัดการบันทึก",
+        ),
+        ("vi", false) => (
+            "Đang ghi hình",
+            "Tạm dừng hoặc dừng từ menu khay hệ thống hoặc phím tắt ghi hình.",
+        ),
+        ("vi", true) => (
+            "Đã tạm dừng ghi hình",
+            "Tiếp tục hoặc dừng từ menu khay hệ thống hoặc phím tắt ghi hình.",
+        ),
+        ("id", false) => (
+            "Sedang merekam",
+            "Jeda atau hentikan dari menu baki sistem atau pintasan perekaman.",
+        ),
+        ("id", true) => (
+            "Rekaman dijeda",
+            "Lanjutkan atau hentikan dari menu baki sistem atau pintasan perekaman.",
+        ),
+        ("tr", false) => (
+            "Kaydediliyor",
+            "Sistem tepsisi menüsünden veya kayıt kısayollarıyla duraklatın ya da durdurun.",
+        ),
+        ("tr", true) => (
+            "Kayıt duraklatıldı",
+            "Sistem tepsisi menüsünden veya kayıt kısayollarıyla sürdürün ya da durdurun.",
+        ),
+        ("pl", false) => (
+            "Nagrywanie",
+            "Wstrzymaj lub zatrzymaj z menu zasobnika albo skrótami nagrywania.",
+        ),
+        ("pl", true) => (
+            "Nagrywanie wstrzymane",
+            "Wznów lub zatrzymaj z menu zasobnika albo skrótami nagrywania.",
+        ),
+        ("nl", false) => (
+            "Opname bezig",
+            "Pauzeer of stop via het systeemvakmenu of de opnamesneltoetsen.",
+        ),
+        ("nl", true) => (
+            "Opname gepauzeerd",
+            "Hervat of stop via het systeemvakmenu of de opnamesneltoetsen.",
+        ),
+        ("uk", false) => (
+            "Триває запис",
+            "Призупиніть або зупиніть запис із меню трею чи комбінаціями клавіш запису.",
+        ),
+        ("uk", true) => (
+            "Запис призупинено",
+            "Відновіть або зупиніть запис із меню трею чи комбінаціями клавіш запису.",
         ),
         (_, false) => (
             "Recording",
@@ -364,13 +444,20 @@ mod tests {
 
     #[test]
     fn recording_notice_names_the_state_in_every_supported_language() {
-        for language in ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru", "zh-CN"] {
-            let (recording, _) = recording_notice_text(language, false);
-            let (paused, _) = recording_notice_text(language, true);
-            assert!(!recording.is_empty() && !paused.is_empty());
-            assert_ne!(recording, paused);
+        let english_recording = recording_notice_text("en", false);
+        let english_paused = recording_notice_text("en", true);
+        for language in crate::core::locale::LANGUAGES.into_iter().chain(["zh-CN"]) {
+            let (recording, rec_body) = recording_notice_text(language, false);
+            let (paused, paused_body) = recording_notice_text(language, true);
+            assert!(!recording.is_empty() && !paused.is_empty(), "{language}");
+            assert!(!rec_body.is_empty() && !paused_body.is_empty(), "{language}");
+            assert_ne!(recording, paused, "{language}");
+            if language != "en" {
+                assert_ne!(recording, english_recording.0, "{language}");
+                assert_ne!(paused, english_paused.0, "{language}");
+            }
         }
-        assert_eq!(recording_notice_text("en", false).0, "Recording");
+        assert_eq!(english_recording.0, "Recording");
         assert_eq!(recording_notice_text("unknown", true).0, "Recording paused");
         assert_eq!(recording_notice_text("zh-Hans", false).0, "正在录屏");
     }

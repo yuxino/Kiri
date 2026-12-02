@@ -30,6 +30,8 @@
 - 在設定中直接錄入、停用或還原全域快捷鍵，Windows 上 Print Screen（單獨或組合）可直接錄入；錄影控制按鍵僅在錄影時生效（[Wayland 由桌面管理](../linux.md)）。
 - 可在「設定 → 一般」手動開啟登入時啟動，預設關閉；登入後在背景執行，不開啟素材庫。
 
+介面支援 18 種語言，預設跟隨系統，也可在設定中切換：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська。
+
 ## 開始使用
 
 1. 按 `⇧⌘A`（macOS）或 `Shift+Ctrl+A`（Windows / Linux X11）開啟擷取面板。

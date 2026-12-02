@@ -30,6 +30,8 @@
 - 設定でキーを押してグローバルショートカットを登録・無効化・初期化できます。Windows では Print Screen（単独または組み合わせ）を直接登録できます。録画の操作キーは録画中のみ有効です（[Wayland はデスクトップ側で設定](../linux.md)）。
 - 「設定 → 一般」でログイン時の起動を有効にできます。初期設定はオフで、ログイン時はライブラリを開かずにバックグラウンドで起動します。
 
+画面表示は18言語に対応しています。設定で変更するまではシステムの言語に従います：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська。
+
 ## はじめに
 
 1. macOS では `⇧⌘A`、Windows / Linux X11 では `Shift+Ctrl+A` で撮影画面を開きます。
