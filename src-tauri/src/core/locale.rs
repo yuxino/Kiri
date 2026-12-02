@@ -1,5 +1,8 @@
 //! Shared persisted language codes and OS locale normalization.
-pub const LANGUAGES: [&str; 8] = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru"];
+pub const LANGUAGES: [&str; 18] = [
+    "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru", "es", "pt-BR", "it", "th", "vi", "id",
+    "tr", "pl", "nl", "uk",
+];
 pub fn is_language(value: &str) -> bool {
     LANGUAGES.contains(&value)
 }
@@ -29,6 +32,16 @@ pub fn language_for_locale(value: &str) -> &'static str {
         "ko" => "ko",
         "fr" => "fr",
         "ru" => "ru",
+        "es" => "es",
+        "pt" => "pt-BR",
+        "it" => "it",
+        "th" => "th",
+        "vi" => "vi",
+        "id" | "in" => "id",
+        "tr" => "tr",
+        "pl" => "pl",
+        "nl" => "nl",
+        "uk" => "uk",
         _ => "en",
     }
 }
@@ -50,6 +63,16 @@ pub fn png_filter_label(language: &str) -> &'static str {
         "ko" => "PNG 이미지",
         "fr" => "Image PNG",
         "ru" => "Изображение PNG",
+        "es" => "Imagen PNG",
+        "pt-BR" => "Imagem PNG",
+        "it" => "Immagine PNG",
+        "th" => "ภาพ PNG",
+        "vi" => "Ảnh PNG",
+        "id" => "Gambar PNG",
+        "tr" => "PNG görüntüsü",
+        "pl" => "Obraz PNG",
+        "nl" => "PNG-afbeelding",
+        "uk" => "Зображення PNG",
         _ => "PNG image",
     }
 }
@@ -75,60 +98,119 @@ pub fn shortcut_descriptions(language: &str) -> [&'static str; 3] {
             "Arrêter l’enregistrement",
         ],
         "ru" => ["Захват", "Пауза/Продолжить запись", "Остановить запись"],
+        "es" => ["Capturar", "Pausar/reanudar grabación", "Detener grabación"],
+        "pt-BR" => ["Capturar", "Pausar/retomar gravação", "Parar gravação"],
+        "it" => ["Acquisisci", "Pausa/Riprendi registrazione", "Interrompi registrazione"],
+        "th" => ["จับภาพ", "หยุดชั่วคราว/บันทึกต่อ", "หยุดบันทึก"],
+        "vi" => ["Chụp màn hình", "Tạm dừng/Tiếp tục ghi hình", "Dừng ghi hình"],
+        "id" => ["Tangkap", "Jeda/Lanjutkan Rekaman", "Hentikan Rekaman"],
+        "tr" => ["Yakala", "Kaydı Duraklat/Sürdür", "Kaydı Durdur"],
+        "pl" => ["Przechwyć", "Wstrzymaj/Wznów nagrywanie", "Zatrzymaj nagrywanie"],
+        "nl" => ["Vastleggen", "Opname pauzeren/hervatten", "Opname stoppen"],
+        "uk" => ["Захопити", "Призупинити/Відновити запис", "Зупинити запис"],
         _ => ["Capture", "Pause/Resume Recording", "Stop Recording"],
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{is_language, language_for_locale, png_filter_label, preferred_language, shortcut_descriptions, LANGUAGES};
+
     #[test]
-    fn native_labels_respect_saved_choices_and_system_fallback() {
-        for language in super::LANGUAGES {
-            assert_eq!(super::preferred_language(language, "en-US"), language);
-            assert!(!super::png_filter_label(language).is_empty());
-            assert!(super::shortcut_descriptions(language)
-                .iter()
-                .all(|label| !label.is_empty()));
+    fn supported_languages_are_unique_canonical_persisted_codes() {
+        assert_eq!(LANGUAGES, [
+            "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
+            "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk",
+        ]);
+        for (index, language) in LANGUAGES.iter().enumerate() {
+            assert!(is_language(language));
+            assert!(!LANGUAGES[..index].contains(language));
+            assert_eq!(language_for_locale(language), *language);
         }
-        assert_eq!(super::preferred_language("", "zh-TW"), "zh-Hant");
-        assert_eq!(super::preferred_language("invalid", "fr-CA"), "fr");
-        assert_eq!(super::png_filter_label("de"), "PNG-Bild");
-        assert_eq!(super::png_filter_label("ko"), "PNG 이미지");
-        assert_eq!(super::png_filter_label("ru"), "Изображение PNG");
-        assert_eq!(
-            super::shortcut_descriptions("fr"),
-            [
-                "Capturer",
-                "Suspendre/Reprendre l’enregistrement",
-                "Arrêter l’enregistrement"
-            ]
-        );
-        assert_eq!(
-            super::shortcut_descriptions("ru"),
-            ["Захват", "Пауза/Продолжить запись", "Остановить запись"]
-        );
+        for input in ["", "unknown", "en-US", "zh-CN", "zh-hant", "de-DE", "pt", "pt-PT", "pt-br", "pt_BR", "in", "in-ID", "es-ES", "EN", " id "] {
+            assert!(!is_language(input), "{input}");
+        }
     }
 
     #[test]
-    fn resolves_system_and_saved_languages() {
+    fn resolves_regional_case_and_underscore_locale_aliases() {
         for (input, expected) in [
-            ("zh_TW", "zh-Hant"),
-            ("zh-Hant-HK", "zh-Hant"),
-            ("zh-Hans-TW", "zh-Hans"),
-            ("zh-Hans-HK", "zh-Hans"),
-            ("zh-Hant-CN", "zh-Hant"),
-            ("zh-CN", "zh-Hans"),
-            ("zh", "zh-Hans"),
-            ("de-AT", "de"),
-            ("ko_KR", "ko"),
-            ("fr-CA", "fr"),
-            ("ru-RU", "ru"),
-            ("ja-JP", "ja"),
-            ("es", "en"),
+            ("en_GB", "en"), ("ja-JP", "ja"), ("de-AT", "de"),
+            ("ko_KR", "ko"), ("fr-CA", "fr"), ("ru-RU", "ru"),
+            ("es-ES", "es"), ("ES_mx", "es"), ("es-419", "es"),
+            ("pt", "pt-BR"), ("pt-BR", "pt-BR"), ("PT_br", "pt-BR"),
+            ("pt-PT", "pt-BR"), ("pt_AO", "pt-BR"), ("pt-MZ", "pt-BR"),
+            ("it-CH", "it"), ("TH_th", "th"), ("vi_VN", "vi"),
+            ("id-ID", "id"), ("ID_id", "id"), ("in", "id"), ("IN_id", "id"),
+            ("tr-TR", "tr"), ("PL_pl", "pl"), ("nl-BE", "nl"), ("uk_UA", "uk"),
         ] {
-            assert_eq!(super::language_for_locale(input), expected);
+            assert_eq!(language_for_locale(input), expected, "{input}");
         }
-        assert!(super::LANGUAGES.iter().all(|lang| super::is_language(lang)));
-        assert!(!super::is_language("de-DE"));
+    }
+
+    #[test]
+    fn chinese_scripts_override_regions_and_regions_select_defaults() {
+        for (input, expected) in [
+            ("zh", "zh-Hans"), ("zh-CN", "zh-Hans"), ("zh_SG", "zh-Hans"),
+            ("zh_TW", "zh-Hant"), ("ZH_hk", "zh-Hant"), ("zh-MO", "zh-Hant"),
+            ("zh-Hant", "zh-Hant"), ("zh-Hant-HK", "zh-Hant"),
+            ("zh-Hant-CN", "zh-Hant"), ("zh_Hant_SG", "zh-Hant"),
+            ("zh-Hans-TW", "zh-Hans"), ("zh-Hans-HK", "zh-Hans"),
+            ("ZH_hans_MO", "zh-Hans"),
+        ] {
+            assert_eq!(language_for_locale(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn unsupported_locales_do_not_match_language_prefixes() {
+        for input in ["", "unknown", "ar-SA", "sv-SE", "zhx-TW", "ptx-BR", "ind-ID", "espanol", "english", "-pt", "ukrainian"] {
+            assert_eq!(language_for_locale(input), "en", "{input}");
+        }
+    }
+
+    #[test]
+    fn every_saved_language_overrides_every_supported_system_language() {
+        for saved in LANGUAGES {
+            for system in LANGUAGES.into_iter().chain(["zh-TW", "pt-PT", "in-ID", "unknown", ""]) {
+                assert_eq!(preferred_language(saved, system), saved, "{saved} / {system}");
+            }
+        }
+    }
+
+    #[test]
+    fn absent_or_invalid_saved_choices_use_system_locale_not_saved_aliases() {
+        for saved in ["", "invalid", "EN", "zh-TW", "pt-PT", "pt-br", "in", "es-ES"] {
+            for system in LANGUAGES.into_iter().chain(["zh-TW", "zh-Hans-HK", "pt-PT", "IN_id", "unknown", ""]) {
+                assert_eq!(preferred_language(saved, system), language_for_locale(system), "{saved} / {system}");
+            }
+        }
+    }
+
+    #[test]
+    fn native_labels_cover_every_supported_language_without_english_fallback() {
+        let png_labels = [
+            "PNG image", "PNG 图片", "PNG 圖片", "PNG 画像", "PNG-Bild", "PNG 이미지",
+            "Image PNG", "Изображение PNG", "Imagen PNG", "Imagem PNG", "Immagine PNG",
+            "ภาพ PNG", "Ảnh PNG", "Gambar PNG", "PNG görüntüsü", "Obraz PNG",
+            "PNG-afbeelding", "Зображення PNG",
+        ];
+        let english = shortcut_descriptions("en");
+        assert_eq!(english, ["Capture", "Pause/Resume Recording", "Stop Recording"]);
+        for (language, png_label) in LANGUAGES.into_iter().zip(png_labels) {
+            assert_eq!(png_filter_label(language), png_label, "{language}");
+            for (label, fallback) in shortcut_descriptions(language).into_iter().zip(english) {
+                assert!(!label.trim().is_empty(), "{language}");
+                if language != "en" {
+                    assert_ne!(label, fallback, "{language}");
+                }
+            }
+        }
+        assert_eq!(shortcut_descriptions("fr"), ["Capturer", "Suspendre/Reprendre l’enregistrement", "Arrêter l’enregistrement"]);
+        assert_eq!(shortcut_descriptions("ru"), ["Захват", "Пауза/Продолжить запись", "Остановить запись"]);
+        for language in ["", "unknown"] {
+            assert_eq!(png_filter_label(language), "PNG image");
+            assert_eq!(shortcut_descriptions(language), english);
+        }
     }
 }

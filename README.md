@@ -30,6 +30,8 @@
 - 在设置中直接录入、停用或恢复全局快捷键，Windows 上 Print Screen（单独或组合）可直接录入；录屏控制按键仅在录制时生效（[Wayland 由桌面管理](docs/linux.md)）。
 - 可在「设置 → 通用」手动开启登录时启动，默认关闭；登录后在后台运行，不弹出素材库。
 
+界面支持 18 种语言，默认跟随系统，也可在设置中切换：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська。
+
 ## 开始使用
 
 1. 按 `⇧⌘A`（macOS）或 `Shift+Ctrl+A`（Windows / Linux X11）打开捕获面板。

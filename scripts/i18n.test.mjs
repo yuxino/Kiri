@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { createLibraryHarness, nodes, settleRequests, testAsset } from "./helpers/library-render-harness.mjs";
 
-const languages = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru"];
+const languages = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
+  "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk"];
 const dictionaries = Object.fromEntries(languages.map(language => [language,
   JSON.parse(readFileSync(new URL(`../src/i18n/${language}.json`, import.meta.url))),
 ]));
@@ -21,7 +22,9 @@ function moduleAt(path, document = { documentElement: { lang: "" } }) {
   return exports;
 }
 
-test("all eight UI dictionaries preserve placeholders and their order", () => {
+test("all eighteen UI dictionaries preserve placeholders and their order", () => {
+  assert.deepEqual(readdirSync(new URL("../src/i18n/", import.meta.url))
+    .filter(file => file.endsWith(".json")).map(file => file.slice(0, -5)).sort(), [...languages].sort());
   const keys = Object.keys(dictionaries.en);
   const placeholders = text => text.match(/%[@d]|\{\w+\}/g) ?? [];
   for (const language of languages) {
@@ -30,6 +33,9 @@ test("all eight UI dictionaries preserve placeholders and their order", () => {
       const value = dictionaries[language][key];
       assert.ok(typeof value === "string" && value.trim(), `${language}: ${key}`);
       assert.deepEqual(placeholders(value), placeholders(dictionaries.en[key]), `${language}: ${key}`);
+      const shortcuts = text => [...text.matchAll(/[（(]([A-Z])[）)]/g)].map(match => match[1]);
+      assert.deepEqual(shortcuts(value), shortcuts(dictionaries.en[key]), `${language}: shortcut in ${key}`);
+      assert.equal(value.split("\n").length, dictionaries.en[key].split("\n").length, `${language}: line breaks in ${key}`);
     }
   }
 });
@@ -39,11 +45,19 @@ test("locale resolution and live formatting cover every selectable language", ()
   const locale = moduleAt("../src/i18n/index.ts", document);
   assert.equal(document.documentElement.lang, "en");
   assert.deepEqual(Array.from(locale.languages), languages);
+  assert.deepEqual(Object.keys(locale.languageNames), languages);
+  for (const language of languages) {
+    assert.ok(typeof locale.languageNames[language] === "string" && locale.languageNames[language].trim(), `languageNames: ${language}`);
+  }
   for (const [input, expected] of [
     ["en-GB", "en"], ["zh", "zh-Hans"], ["zh-CN", "zh-Hans"],
     ["zh_TW", "zh-Hant"], ["zh-Hant-HK", "zh-Hant"], ["zh-HK", "zh-Hant"],
     ["zh-Hans-TW", "zh-Hans"], ["zh-Hans-HK", "zh-Hans"], ["zh-Hant-CN", "zh-Hant"],
-    ["de-AT", "de"], ["ko_KR", "ko"], ["fr-CA", "fr"], ["ja-JP", "ja"], ["ru-RU", "ru"], ["es", "en"],
+    ["de-AT", "de"], ["ko_KR", "ko"], ["fr-CA", "fr"], ["ja-JP", "ja"], ["ru-RU", "ru"],
+    ["es", "es"], ["es-MX", "es"], ["es-419", "es"], ["pt", "pt-BR"], ["pt_BR", "pt-BR"],
+    ["pt-PT", "pt-BR"], ["PT-AO", "pt-BR"], ["it-CH", "it"], ["th-TH", "th"], ["vi-VN", "vi"],
+    ["id-ID", "id"], ["in", "id"], ["in_ID", "id"], ["tr-TR", "tr"], ["pl-PL", "pl"],
+    ["nl-BE", "nl"], ["uk-UA", "uk"], ["ar-SA", "en"], ["he-IL", "en"], ["", "en"], ["unknown", "en"],
   ]) assert.equal(locale.languageForLocale(input), expected, input);
   let changed = 0;
   const dispose = locale.onLanguageChange(() => changed++);
@@ -55,7 +69,7 @@ test("locale resolution and live formatting cover every selectable language", ()
     assert.equal(locale.fmt("Checking video… %d%", 53.9), dictionaries[language]["Checking video… %d%"].replace("%d", "53"));
   }
   dispose();
-  assert.equal(changed, 7);
+  assert.equal(changed, languages.length - 1);
   assert.equal(locale.isLanguage("de-DE"), false);
   document.documentElement.lang = "en";
   locale.setLanguage("fr");
@@ -107,8 +121,30 @@ test("OS locale is used only without a saved choice and cannot overwrite a newer
   assert.equal(readLocale, false);
 });
 
+test("every saved language takes priority over the system locale", async () => {
+  const { initializeLanguage } = moduleAt("../src/i18n/language-sync.ts");
+  for (const language of languages) {
+    const accepted = [];
+    await initializeLanguage({
+      subscribe: async () => {}, getSaved: async () => language,
+      getLocale: async () => { assert.fail(`saved ${language} must not read the system locale`); },
+      accept: value => {
+        if (!languages.includes(value)) return false;
+        accepted.push(value);
+        return true;
+      },
+    });
+    assert.deepEqual(accepted, [language]);
+  }
+});
+
 test("native Portal labels match each complete UI dictionary without embedding the dictionaries", () => {
   const source = readFileSync(new URL("../src-tauri/src/core/locale.rs", import.meta.url), "utf8");
+  const rustLanguagesBlock = source.match(/pub const LANGUAGES: \[&str; \d+\] = \[([\s\S]*?)\];/);
+  assert.ok(rustLanguagesBlock, "Rust LANGUAGES constant");
+  const rustLanguages = [...rustLanguagesBlock[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(rustLanguages, languages, "Rust and frontend language lists must match");
+
   const native = source.slice(source.indexOf("pub fn shortcut_descriptions"), source.indexOf("#[cfg(test)]"));
   const keys = ["Capture", "Pause/Resume Recording", "Stop Recording"];
   for (const language of languages.filter(language => language !== "en")) {
@@ -116,6 +152,27 @@ test("native Portal labels match each complete UI dictionary without embedding t
     assert.ok(match, language);
     const values = [...match[1].matchAll(/"([^"\\]*(?:\\.[^"\\]*)*)"/g)].map(match => JSON.parse('"' + match[1] + '"'));
     assert.deepEqual(values, keys.map(key => dictionaries[language][key]), language);
+  }
+  const libSource = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const trayBlock = libSource.slice(libSource.indexOf("fn tray_labels("), libSource.indexOf("#[cfg(test)]"));
+  const linuxTrayBlock = libSource.slice(libSource.indexOf("fn linux_tray_recording_labels("), libSource.indexOf("fn tray_tooltip("));
+  const englishTray = ["Open Library", "Capture", "Quit Kiri"];
+  for (const language of languages.filter(language => language !== "en")) {
+    const match = trayBlock.match(new RegExp(`"${language}" => \\(([\\s\\S]*?)\\),`));
+    assert.ok(match, `tray_labels: ${language}`);
+    const values = [...match[1].matchAll(/"([^"\\]*(?:\\.[^"\\]*)*)"/g)].map(match => JSON.parse('"' + match[1] + '"'));
+    assert.equal(values.length, 3, `tray_labels count: ${language}`);
+    assert.equal(values[1], dictionaries[language].Capture, `tray_labels Capture: ${language}`);
+    values.forEach((value, index) => {
+      assert.ok(value.trim() && value !== englishTray[index], `tray_labels[${index}]: ${language}`);
+    });
+    assert.match(linuxTrayBlock, new RegExp(`"${language}"`), `linux_tray_recording_labels / paused: ${language}`);
+  }
+  const linuxIndicator = readFileSync(new URL("../src-tauri/src/platform/linux_recording_indicator.rs", import.meta.url), "utf8");
+  const noticeBlock = linuxIndicator.slice(linuxIndicator.indexOf("pub fn recording_notice_text"), linuxIndicator.indexOf("pub fn arm_recording_feedback"));
+  for (const language of languages.filter(language => language !== "en")) {
+    assert.match(noticeBlock, new RegExp(`"${language}"[^\\n]*false\\)`), `linux recording notice (active): ${language}`);
+    assert.match(noticeBlock, new RegExp(`"${language}"[^\\n]*true\\)`), `linux recording notice (paused): ${language}`);
   }
   const portal = readFileSync(new URL("../src-tauri/src/portal_shortcuts/linux.rs", import.meta.url), "utf8");
   assert.match(portal, /preferred_language/);

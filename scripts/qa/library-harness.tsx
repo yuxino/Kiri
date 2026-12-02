@@ -6,7 +6,7 @@ import { ToastWindow } from "../../src/windows/ToastWindow";
 import { PinWindow } from "../../src/windows/PinWindow";
 import { LibraryWindow } from "../../src/windows/LibraryWindow";
 import type { AssetTagEdit } from "../../src/lib/ipc";
-import { setLanguage, type KiriLanguage } from "../../src/i18n";
+import { isLanguage, setLanguage } from "../../src/i18n";
 import "../../src/styles/design-system.css";
 
 const actions: string[] = [];
@@ -244,5 +244,5 @@ Object.assign(window, {
   },
 });
 const language = params.get("language") ?? "en";
-setLanguage((["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru"].includes(language) ? language : "en") as KiriLanguage);
+setLanguage(isLanguage(language) ? language : "en");
 createRoot(document.getElementById("root")!).render(params.has("toast") ? <ToastWindow /> : params.has("pin") ? <PinWindow id="pin-fixture" /> : <LibraryWindow />);

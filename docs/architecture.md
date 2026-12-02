@@ -114,10 +114,12 @@ the tray and global shortcut remain available when the Dock icon is hidden.
 
 ## Language preferences
 
-The eight dictionaries in `src/i18n/` share English keys and formatting
+The eighteen dictionaries in `src/i18n/` share English keys and formatting
 placeholders. Settings uses language self-names in a compact selector. The
 backend stores the selected code in `language.json`; saved choices override the
-system locale, including Traditional Chinese locales. A successful save
+system locale, including Traditional Chinese locales. Spanish regional locales map
+to `es`, Portuguese locales to `pt-BR`, and both `id` and legacy `in` to Indonesian;
+unknown locales use English. A successful save
 broadcasts `language-changed` to every window and refreshes native tray labels.
 Windows subscribe before reading their startup preference and ignore stale
 reads after a newer change. See ADR 0079.

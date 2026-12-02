@@ -30,6 +30,8 @@
 - Définissez, désactivez ou rétablissez les raccourcis globaux dans les réglages ; sous Windows, la touche Print Screen (seule ou combinée) peut être enregistrée directement ; les commandes d’enregistrement ne sont actives que pendant celui-ci ([Wayland utilise les réglages du bureau](../linux.md)).
 - Activez le lancement à la connexion dans Réglages → Général si nécessaire. Désactivé par défaut, il démarre Kiri en arrière-plan sans ouvrir la bibliothèque.
 
+L’interface propose 18 langues et suit celle du système tant que vous n’en choisissez pas une dans les réglages : English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
 ## Premiers pas
 
 1. Appuyez sur `⇧⌘A` sous macOS ou `Shift+Ctrl+A` sous Windows / Linux X11 pour ouvrir la capture.

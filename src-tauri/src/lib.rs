@@ -672,6 +672,16 @@ fn linux_tray_recording_labels(language: &str) -> (&'static str, &'static str, &
             "Arrêter l’enregistrement",
         ),
         "ru" => ("Идёт запись", "Пауза / продолжить запись", "Остановить запись"),
+        "es" => ("Grabando", "Pausar / reanudar grabación", "Detener grabación"),
+        "pt-BR" => ("Gravando", "Pausar / retomar gravação", "Parar gravação"),
+        "it" => ("Registrazione in corso", "Pausa / Riprendi registrazione", "Interrompi registrazione"),
+        "th" => ("กำลังบันทึก", "หยุดชั่วคราว / บันทึกต่อ", "หยุดบันทึก"),
+        "vi" => ("Đang ghi hình", "Tạm dừng / Tiếp tục ghi hình", "Dừng ghi hình"),
+        "id" => ("Sedang merekam", "Jeda / Lanjutkan Rekaman", "Hentikan Rekaman"),
+        "tr" => ("Kaydediliyor", "Kaydı Duraklat / Sürdür", "Kaydı Durdur"),
+        "pl" => ("Nagrywanie", "Wstrzymaj / Wznów nagrywanie", "Zatrzymaj nagrywanie"),
+        "nl" => ("Opname bezig", "Opname pauzeren / hervatten", "Opname stoppen"),
+        "uk" => ("Триває запис", "Призупинити / Відновити запис", "Зупинити запис"),
         _ => ("Recording", "Pause / Resume Recording", "Stop Recording"),
     }
 }
@@ -686,6 +696,16 @@ fn linux_tray_paused_label(language: &str) -> &'static str {
         "ko" => "녹화 일시 정지",
         "fr" => "Enregistrement en pause",
         "ru" => "Запись на паузе",
+        "es" => "Grabación en pausa",
+        "pt-BR" => "Gravação pausada",
+        "it" => "Registrazione in pausa",
+        "th" => "หยุดบันทึกชั่วคราว",
+        "vi" => "Đã tạm dừng ghi hình",
+        "id" => "Rekaman dijeda",
+        "tr" => "Kayıt duraklatıldı",
+        "pl" => "Nagrywanie wstrzymane",
+        "nl" => "Opname gepauzeerd",
+        "uk" => "Запис призупинено",
         _ => "Recording paused",
     }
 }
@@ -1097,6 +1117,16 @@ fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
         "ko" => ("라이브러리 열기", "캡처", "Kiri 종료"),
         "fr" => ("Ouvrir la bibliothèque", "Capturer", "Quitter Kiri"),
         "ru" => ("Открыть библиотеку", "Захват", "Выйти из Kiri"),
+        "es" => ("Abrir biblioteca", "Capturar", "Salir de Kiri"),
+        "pt-BR" => ("Abrir biblioteca", "Capturar", "Sair do Kiri"),
+        "it" => ("Apri libreria", "Acquisisci", "Esci da Kiri"),
+        "th" => ("เปิดคลัง", "จับภาพ", "ออกจาก Kiri"),
+        "vi" => ("Mở thư viện", "Chụp màn hình", "Thoát Kiri"),
+        "id" => ("Buka Pustaka", "Tangkap", "Keluar dari Kiri"),
+        "tr" => ("Kitaplığı Aç", "Yakala", "Kiri'den Çık"),
+        "pl" => ("Otwórz bibliotekę", "Przechwyć", "Zakończ Kiri"),
+        "nl" => ("Bibliotheek openen", "Vastleggen", "Kiri afsluiten"),
+        "uk" => ("Відкрити бібліотеку", "Захопити", "Вийти з Kiri"),
         _ => ("Open Library", "Capture", "Quit Kiri"),
     }
 }
@@ -1151,7 +1181,10 @@ mod tests {
 
     #[test]
     fn tray_labels_cover_supported_languages_and_default_to_english() {
-        assert_eq!(tray_labels("en"), ("Open Library", "Capture", "Quit Kiri"));
+        let english = tray_labels("en");
+        let english_rec = super::linux_tray_recording_labels("en");
+        let english_paused = super::linux_tray_paused_label("en");
+        assert_eq!(english, ("Open Library", "Capture", "Quit Kiri"));
         assert_eq!(
             tray_labels("zh-Hans"),
             ("打开素材库", "截图 / 录屏", "退出 Kiri")
@@ -1160,10 +1193,25 @@ mod tests {
             tray_labels("ja"),
             ("ライブラリを開く", "キャプチャ", "Kiri を終了")
         );
-        assert_eq!(
-            tray_labels("unknown"),
-            ("Open Library", "Capture", "Quit Kiri")
-        );
+        assert_eq!(tray_labels("unknown"), english);
+        for language in crate::core::locale::LANGUAGES {
+            let labels = tray_labels(language);
+            let rec = super::linux_tray_recording_labels(language);
+            let paused = super::linux_tray_paused_label(language);
+            assert!(!labels.0.is_empty() && !labels.1.is_empty() && !labels.2.is_empty(), "{language}");
+            assert!(!rec.0.is_empty() && !rec.1.is_empty() && !rec.2.is_empty(), "{language}");
+            assert!(!paused.is_empty(), "{language}");
+            assert_ne!(rec.0, paused, "{language}");
+            if language != "en" {
+                assert_ne!(labels.0, english.0, "{language}");
+                assert_ne!(labels.1, english.1, "{language}");
+                assert_ne!(labels.2, english.2, "{language}");
+                assert_ne!(rec.0, english_rec.0, "{language}");
+                assert_ne!(rec.1, english_rec.1, "{language}");
+                assert_ne!(rec.2, english_rec.2, "{language}");
+                assert_ne!(paused, english_paused, "{language}");
+            }
+        }
     }
 
     #[test]

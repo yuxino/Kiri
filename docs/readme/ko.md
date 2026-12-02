@@ -30,6 +30,8 @@
 - 설정에서 키를 눌러 전역 단축키를 지정하거나 해제하고 기본값으로 복원합니다. Windows에서는 Print Screen(단독 또는 조합)을 바로 등록할 수 있습니다. 녹화 제어 키는 녹화 중에만 작동합니다([Wayland는 데스크톱에서 설정](../linux.md)).
 - 설정 → 일반에서 로그인 시 시작을 직접 켤 수 있습니다. 기본값은 꺼짐이며, 로그인할 때 라이브러리를 열지 않고 백그라운드에서 시작합니다.
 
+인터페이스는 18개 언어를 지원하며, 설정에서 직접 선택하기 전까지 시스템 언어를 따릅니다: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
 ## 시작하기
 
 1. macOS에서 `⇧⌘A`, Windows / Linux X11에서 `Shift+Ctrl+A`를 눌러 캡처 화면을 엽니다.
