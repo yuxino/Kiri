@@ -12,6 +12,16 @@ const headingLine = (line) => {
 const closesFence = (line, marker, fence) => marker[0] === fence[0]
   && marker.length >= fence.length && line.trim() === marker;
 
+const CJK_EDGE = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\uac00-\ud7af]/u;
+
+/** English wrapped lines need a space. CJK lines do not. */
+function joinWrapped(left, right) {
+  if (!left) return right;
+  if (!right) return left;
+  const boundary = CJK_EDGE.test(left.at(-1)) || CJK_EDGE.test(right[0]);
+  return left + (boundary ? "" : " ") + right;
+}
+
 /** Split only explicit language headings; all other sections remain readable. */
 export function splitReleaseNotes(notes) {
   const parts = [];
@@ -85,7 +95,7 @@ export function releaseNotesBlocks(text) {
   let fence = null;
   let code = [];
   const flush = () => {
-    if (paragraph.length) blocks.push({ type: "paragraph", text: paragraph.join(" ") });
+    if (paragraph.length) blocks.push({ type: "paragraph", text: paragraph.reduce(joinWrapped, "") });
     if (list) blocks.push(list);
     paragraph = [];
     list = null;
@@ -112,7 +122,7 @@ export function releaseNotesBlocks(text) {
       list ??= { type: "list", ordered, items: [] };
       list.items.push(item[2]);
     } else if (list && /^\s+\S/.test(line)) {
-      list.items[list.items.length - 1] += ` ${line.trim()}`;
+      list.items[list.items.length - 1] = joinWrapped(list.items[list.items.length - 1], line.trim());
     } else {
       if (list) flush();
       paragraph.push(line.trim());
