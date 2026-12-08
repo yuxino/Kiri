@@ -20,8 +20,8 @@ function actions() {
 
 test("IME Enter/Escape/undo preserve composition and never act on the canvas", () => {
   for (const signal of [{ isComposing: true }, { keyCode: 229 }, { lifecycle: true }]) {
-    for (const eventKey of ["Enter", "Escape", "z"]) {
-      const e = key({ ...signal, key: eventKey, ctrlKey: eventKey === "z" });
+      for (const eventKey of ["Enter", "Escape", "z", "y"]) {
+      const e = key({ ...signal, key: eventKey, ctrlKey: eventKey === "z" || eventKey === "y" });
       if (signal.lifecycle) setTextComposition(e.target, true);
       const a = actions();
       a.nativeHistory = command => { a.calls.push(command); return true; };
@@ -54,6 +54,19 @@ test("native Ctrl/Cmd undo and redo execute focused history once without committ
     assert.equal(e.defaultPrevented, true);
     assert.equal(e.stopped, true);
   }
+  for (const modifier of ["ctrlKey", "metaKey"]) {
+    const e = key({ key: "y", [modifier]: true }), a = actions();
+    a.nativeHistory = command => { a.calls.push(command); return true; };
+    handleTextEditorKey(e, a, true);
+    assert.deepEqual(a.calls, ["redo"]);
+    assert.equal(e.defaultPrevented, true);
+  }
+  for (const patch of [{ shiftKey: true }, { altKey: true }, { key: "y", ctrlKey: false, metaKey: false }]) {
+    const e = key({ key: "y", ctrlKey: true, ...patch }), a = actions();
+    a.nativeHistory = () => { a.calls.push("redo"); return true; };
+    handleTextEditorKey(e, a, true);
+    assert.deepEqual(a.calls, [], JSON.stringify(patch));
+  }
 });
 test("empty native history preserves platform fallback and never uses canvas history", () => {
   const e = key({ key: "z", ctrlKey: true }), a = actions();
@@ -75,6 +88,10 @@ test("normal Escape cancels edit; Shift+Enter keeps newline; legacy history stay
   const redo = key({ key: "z", ctrlKey: true, shiftKey: true }), c = actions();
   handleTextEditorKey(redo, c, false);
   assert.deepEqual(c.calls, ["commit", "redo"]);
+  const y = key({ key: "y", ctrlKey: true }), d = actions();
+  handleTextEditorKey(y, d, false);
+  assert.deepEqual(d.calls, ["commit", "redo"]);
+  assert.equal(y.defaultPrevented, true);
 });
 test("Enter and Ctrl/Cmd+Enter commit only the focused text without completing its capture", () => {
   for (const modifier of [undefined, "ctrlKey", "metaKey"]) {

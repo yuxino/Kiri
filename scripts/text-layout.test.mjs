@@ -25,6 +25,14 @@ test("text layout counts Latin and CJK soft wrapping", () => {
   assert.deepEqual(layoutTextLines("中文测试", 20, measureText), ["中文", "测试"]);
 });
 
+test("CJK punctuation stays with the preceding clause instead of splitting the next word", () => {
+  assert.deepEqual(layoutTextLines("你好。世界", 20, measureText), ["你好。", "世界"]);
+  assert.deepEqual(layoutTextLines("测试、继续", 20, measureText), ["测试、", "继续"]);
+  assert.deepEqual(layoutTextLines("你好。\n世界", 20, measureText), ["你好。", "世界"]);
+  assert.deepEqual(layoutTextLines("你好「世界」", 30, measureText), ["你好", "「世界」"]);
+  assert.deepEqual(layoutTextLines("ＡＢＣＤ", 20, measureText), ["ＡＢ", "ＣＤ"]);
+});
+
 test("text editor frame covers wrapped lines and remains inside narrow bounds", () => {
   const multiline = fitTextEditorFrame({
     text: "one two",
