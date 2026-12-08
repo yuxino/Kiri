@@ -224,8 +224,17 @@ wry = { path = "vendor/wry" }
 # Native capture bindings must report macOS conflicts instead of sharing them.
 global-hotkey = { path = "vendor/global-hotkey" }
 
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.test]
+opt-level = 1
+
 [profile.release]
 opt-level = 3
 lto = "thin"
-codegen-units = 1
+codegen-units = 4
 strip = "symbols"
+
+[lints.clippy]
+await_holding_lock = "deny"

@@ -5,7 +5,7 @@ import {createRoot} from "react-dom/client";
 import {mockIPC, mockWindows} from "@tauri-apps/api/mocks";
 import {SettingsView} from "../../src/settings/SettingsView";
 import {stateDetails, type AppUpdater} from "../../src/settings/useAppUpdater";
-import {isLanguage, setLanguage, t} from "../../src/i18n";
+import {isLanguage, loadLanguage, t} from "../../src/i18n";
 import brandIcon from "../../src-tauri/icons/128x128.png";
 import "../../src/styles/design-system.css";
 
@@ -13,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const platform = params.get("platform") || "macos";
 const isWindows = platform === "windows" || platform === "portable";
 const language = params.get("lang") || "zh-Hans";
-if (isLanguage(language)) setLanguage(language);
+if (isLanguage(language)) await loadLanguage(language);
 const english = [
   "Improve scrolling-capture startup compatibility on Windows.",
   "Restore focus to the original app after canceling or completing a capture.",
@@ -49,7 +49,7 @@ const makeState = (kind: string): UpdateState => {
 const qa = {
   calls: [] as Array<{command: string; payload?: unknown}>,
   setState: (_kind: string) => {},
-  setLanguage: (next: string) => {if (isLanguage(next)) setLanguage(next);},
+  setLanguage: async (next: string) => {if (isLanguage(next)) await loadLanguage(next);},
 };
 Object.assign(window, {__updateSettingsQa: qa});
 mockWindows("main");
@@ -71,9 +71,9 @@ function UpdateSettingsHarness() {
   const [updateState, setUpdateState] = useState(() => makeState(params.get("state") || "downloaded"));
   const [, renderLanguage] = useState(0);
   qa.setState = kind => setUpdateState(makeState(kind));
-  qa.setLanguage = next => {
+  qa.setLanguage = async next => {
     if (!isLanguage(next)) throw new Error(`Unknown QA language: ${next}`);
-    setLanguage(next); renderLanguage(value => value + 1);
+    await loadLanguage(next); renderLanguage(value => value + 1);
   };
   useEffect(() => {
     // Idle/manual routes start on General in the real app. Review About here.

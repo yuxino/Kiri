@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import "./styles/design-system.css";
-import { getLanguage, isLanguage, onLanguageChange, setLanguage } from "./i18n";
+import { getLanguageRevision, isLanguage, onLanguageChange, setLanguage } from "./i18n";
 import { initializeLanguage } from "./i18n/language-sync";
 import { configureVideoPlaybackOrigin } from "./lib/kiri-resource-url.js";
 
@@ -92,9 +92,8 @@ function resolveWindow(): { kind: string; params: URLSearchParams } {
 
 function App() {
   const { kind, params } = resolveWindow();
-  // Re-render when the UI language resolves/changes (system locale arrives
-  // asynchronously from the backend).
-  React.useSyncExternalStore(onLanguageChange, getLanguage);
+  // Re-render when the UI language resolves/changes or its lazy dictionary arrives.
+  React.useSyncExternalStore(onLanguageChange, getLanguageRevision);
   switch (kind) {
     case "overlay":
       return <OverlayWindow />;

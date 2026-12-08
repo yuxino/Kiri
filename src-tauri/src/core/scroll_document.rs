@@ -7,9 +7,50 @@
 //! the document and the last confirmed viewport intact.
 
 use std::collections::{HashMap, VecDeque};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use anyhow::{bail, Result};
 use image::RgbaImage;
+
+#[derive(Default)]
+struct FxHasher(u64);
+
+impl Hasher for FxHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        for chunk in bytes.chunks_exact(8) {
+            let word = u64::from_ne_bytes(chunk.try_into().unwrap());
+            h = (h.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+        for &byte in bytes.chunks_exact(8).remainder() {
+            h = (h.rotate_left(5) ^ u64::from(byte)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+        self.0 = h;
+    }
+
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(i)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    #[inline]
+    fn write_i64(&mut self, i: i64) {
+        self.write_u64(i as u64);
+    }
+}
+
+type FastHashMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 pub const MAX_SCROLL_WIDTH: u32 = 8192;
 pub const MAX_SCROLL_HEIGHT: u32 = 32768;
@@ -131,7 +172,7 @@ pub struct ScrollDocument {
     bottom: i64,
     viewport_top: i64,
     strips: VecDeque<Strip>,
-    index: HashMap<RowKey, Occurrences>,
+    index: FastHashMap<RowKey, Occurrences>,
     frames: u64,
     body: Body,
     visible: Body,
@@ -156,7 +197,7 @@ impl ScrollDocument {
             bottom: 0,
             viewport_top: 0,
             strips: VecDeque::new(),
-            index: HashMap::new(),
+            index: FastHashMap::default(),
             frames: 0,
             body: Body {
                 top: 0,
@@ -208,8 +249,9 @@ impl ScrollDocument {
             return Ok(ScrollUpdate::Unchanged);
         }
 
-        let candidates = self.candidates(&frame);
+        let (candidates, frame_keys) = self.candidates(&frame);
         let mut verified = Vec::new();
+        let mut evaluated = Vec::with_capacity(candidates.len());
         let mut exact_without_detail = false;
         let stationary = self.stationary_rows(&frame);
         // An exact overlap wins over every nonzero error under the rules below.
@@ -219,11 +261,9 @@ impl ScrollDocument {
         for candidate in &candidates {
             let (body, visible) = self.body_for_motion(&frame, candidate.position, &stationary);
             let evidence = self.evidence_body(&frame, candidate.position, body, visible);
+            evaluated.push((candidate.position, body, visible, evidence));
             if self.overlap_equals(&frame, candidate.position, evidence) {
-                if self
-                    .verification_error(&frame, candidate.position, evidence)
-                    .is_some()
-                {
+                if self.exact_overlap_has_detail(candidate.position, evidence) {
                     verified.push((candidate.position, 0.0, body, visible, evidence));
                     if verified.len() == 2 {
                         return self.unmatched(frame);
@@ -239,11 +279,9 @@ impl ScrollDocument {
             return self.unmatched(frame);
         }
         if verified.is_empty() {
-            for candidate in &candidates {
-                let (body, visible) = self.body_for_motion(&frame, candidate.position, &stationary);
-                let evidence = self.evidence_body(&frame, candidate.position, body, visible);
-                if let Some(error) = self.verification_error(&frame, candidate.position, evidence) {
-                    verified.push((candidate.position, error, body, visible, evidence));
+            for &(position, body, visible, evidence) in &evaluated {
+                if let Some(error) = self.verification_error(&frame, position, evidence) {
+                    verified.push((position, error, body, visible, evidence));
                 }
             }
         }
@@ -251,7 +289,7 @@ impl ScrollDocument {
         let Some(&(position, error, body, visible, evidence)) = verified.first() else {
             return self.unmatched(frame);
         };
-        if error == 0.0 && self.overlap_evidence_repeats(position, evidence) {
+        if error == 0.0 && self.overlap_evidence_repeats(position, evidence, &frame_keys) {
             return self.unmatched(frame);
         }
         // The byte-identical case returned above. A small changed identifier in
@@ -286,7 +324,7 @@ impl ScrollDocument {
             && self.body_locked
             && (position + i64::from(visible.top) < self.top
                 || position + i64::from(visible.bottom) > self.bottom)
-            && self.has_stationary_edge(&frame, position)
+            && self.has_stationary_edge(&frame, position, &stationary)
         {
             return self.unmatched(frame);
         }
@@ -824,8 +862,7 @@ impl ScrollDocument {
         repaired
     }
 
-    fn has_stationary_edge(&self, frame: &RgbaImage, position: i64) -> bool {
-        let same = self.stationary_rows(frame);
+    fn has_stationary_edge(&self, frame: &RgbaImage, position: i64, same: &[bool]) -> bool {
         let edge_height = (self.body.bottom - self.body.top) / 3;
         let delta = position - self.viewport_top;
         for edge_start in [self.body.top, self.body.bottom - edge_height] {
@@ -885,7 +922,7 @@ impl ScrollDocument {
         })
     }
 
-    fn overlap_equals(&self, frame: &RgbaImage, position: i64, body: Body) -> bool {
+    fn overlap_bounds(&self, position: i64, body: Body) -> (i64, i64) {
         let top = self
             .top
             .max(if self.body_locked {
@@ -902,49 +939,128 @@ impl ScrollDocument {
                 i64::from(body.bottom)
             })
             .min(position + i64::from(body.bottom));
+        (top, bottom)
+    }
+
+    fn overlap_equals(&self, frame: &RgbaImage, position: i64, body: Body) -> bool {
+        let (top, bottom) = self.overlap_bounds(position, body);
+        if bottom <= top {
+            return false;
+        }
         let stride = self.width as usize * 4;
-        let mut compared = 0;
-        for y in top..bottom {
-            let Some(known) = self.matching_row(y) else {
+        let frame_raw = frame.as_raw();
+        let mut compared = 0_u32;
+        for strip in &self.strips {
+            if strip.end() <= top {
                 continue;
-            };
-            let source_start = (y - position) as usize * stride;
-            if known != &frame.as_raw()[source_start..source_start + stride] {
-                return false;
             }
-            compared += 1;
+            if strip.start >= bottom {
+                break;
+            }
+            let raw = strip.image.as_raw();
+            let seg_top = top.max(strip.start);
+            let seg_bottom = bottom.min(strip.end());
+            for y in seg_top..seg_bottom {
+                let local = (y - strip.start) as usize;
+                if strip.provisional_edge[local] {
+                    continue;
+                }
+                let known_start = local * stride;
+                let source_start = (y - position) as usize * stride;
+                if raw[known_start..known_start + stride]
+                    != frame_raw[source_start..source_start + stride]
+                {
+                    return false;
+                }
+                compared += 1;
+            }
         }
         compared >= self.minimum_overlap()
+    }
+
+    /// Fast detail check for an already verified byte-exact overlap: skips the
+    /// redundant coarse sampling and per-row memcmp performed by
+    /// `verification_error`.
+    fn exact_overlap_has_detail(&self, position: i64, body: Body) -> bool {
+        let minimum_overlap = Self::minimum_overlap_for(body);
+        let (overlap_top, overlap_bottom) = self.overlap_bounds(position, body);
+        if overlap_bottom <= overlap_top {
+            return false;
+        }
+        let stride = self.width as usize * 4;
+        let sample_step = (self.width as usize / 96).max(1);
+        let mut overlap_height = 0_u32;
+        let mut informative_rows = 0_u32;
+        let mut informative_top = overlap_bottom;
+        let mut informative_bottom = overlap_top;
+        for strip in &self.strips {
+            if strip.end() <= overlap_top {
+                continue;
+            }
+            if strip.start >= overlap_bottom {
+                break;
+            }
+            let raw = strip.image.as_raw();
+            let seg_top = overlap_top.max(strip.start);
+            let seg_bottom = overlap_bottom.min(strip.end());
+            for y in seg_top..seg_bottom {
+                let local = (y - strip.start) as usize;
+                if strip.provisional_edge[local] {
+                    continue;
+                }
+                overlap_height += 1;
+                let known_start = local * stride;
+                let known = &raw[known_start..known_start + stride];
+                let mut low = u8::MAX;
+                let mut high = 0_u8;
+                for pixel in known.chunks_exact(4).step_by(sample_step) {
+                    let light = luminance(pixel);
+                    low = low.min(light);
+                    high = high.max(light);
+                }
+                if high - low >= 24 {
+                    informative_rows += 1;
+                    informative_top = informative_top.min(y);
+                    informative_bottom = informative_bottom.max(y);
+                }
+            }
+        }
+        overlap_height >= self.minimum_overlap()
+            && informative_rows >= (minimum_overlap / 8).clamp(3, 12)
+            && informative_bottom - informative_top >= i64::from(minimum_overlap / 3)
     }
 
     /// Different candidates can cover different amounts of known content.
     /// A short exact repeated paragraph must not beat a longer noisy candidate
     /// merely because the distinguishing number lies outside the short overlap.
     /// Compare the winning evidence itself at the other proposed locations.
-    fn overlap_evidence_repeats(&self, position: i64, body: Body) -> bool {
-        let top = self
-            .top
-            .max(if self.body_locked {
-                self.top
-            } else {
-                i64::from(body.top)
-            })
-            .max(position + i64::from(body.top));
-        let bottom = self
-            .bottom
-            .min(if self.body_locked {
-                self.bottom
-            } else {
-                i64::from(body.bottom)
-            })
-            .min(position + i64::from(body.bottom));
-        let keys: Vec<_> = (top..bottom)
-            .map(|y| {
-                self.matching_row(y)
-                    .map(|row| row_keys(row, self.width))
-                    .unwrap_or([None; BANDS])
-            })
-            .collect();
+    fn overlap_evidence_repeats(
+        &self,
+        position: i64,
+        body: Body,
+        frame_keys: &[[Option<RowKey>; BANDS]],
+    ) -> bool {
+        let (top, bottom) = self.overlap_bounds(position, body);
+        if bottom <= top {
+            return true;
+        }
+        let mut keys = vec![[None; BANDS]; (bottom - top) as usize];
+        for strip in &self.strips {
+            if strip.end() <= top {
+                continue;
+            }
+            if strip.start >= bottom {
+                break;
+            }
+            let seg_top = top.max(strip.start);
+            let seg_bottom = bottom.min(strip.end());
+            for y in seg_top..seg_bottom {
+                let local = (y - strip.start) as usize;
+                if !strip.provisional_edge[local] {
+                    keys[(y - top) as usize] = frame_keys[(y - position) as usize];
+                }
+            }
+        }
         let mut anchor: Option<(i64, &[i64])> = None;
         for y in top..bottom - i64::from(KEY_HEIGHT) {
             for key in compound_keys(&keys, (y - top) as usize)
@@ -1011,12 +1127,12 @@ impl ScrollDocument {
         }
     }
 
-    fn candidates(&self, frame: &RgbaImage) -> Vec<Candidate> {
+    fn candidates(&self, frame: &RgbaImage) -> (Vec<Candidate>, Vec<[Option<RowKey>; BANDS]>) {
         let minimum = i64::from(self.minimum_overlap());
         let earliest = self.top - i64::from(self.frame_height) + minimum;
         let latest = self.bottom - minimum;
         let stride = self.width as usize * 4;
-        let mut votes: HashMap<i64, Candidate> = HashMap::new();
+        let mut votes: FastHashMap<i64, Candidate> = FastHashMap::default();
         let keys: Vec<_> = frame
             .as_raw()
             .chunks_exact(stride)
@@ -1067,36 +1183,35 @@ impl ScrollDocument {
         if candidates.len() > MAX_CANDIDATES
             && candidates[MAX_CANDIDATES].votes * 2 >= candidates[0].votes
         {
-            return Vec::new();
+            return (Vec::new(), keys);
         }
         candidates.truncate(MAX_CANDIDATES);
-        candidates
+        (candidates, keys)
     }
 
     fn verification_error(&self, frame: &RgbaImage, position: i64, body: Body) -> Option<f64> {
         let minimum_overlap = Self::minimum_overlap_for(body);
-        let overlap_top = self
-            .top
-            .max(if self.body_locked {
-                self.top
-            } else {
-                i64::from(body.top)
-            })
-            .max(position + i64::from(body.top));
-        let overlap_bottom = self
-            .bottom
-            .min(if self.body_locked {
-                self.bottom
-            } else {
-                i64::from(body.bottom)
-            })
-            .min(position + i64::from(body.bottom));
+        let (overlap_top, overlap_bottom) = self.overlap_bounds(position, body);
         if overlap_bottom <= overlap_top {
             return None;
         }
-        let overlap_height = (overlap_top..overlap_bottom)
-            .filter(|&y| self.matching_row(y).is_some())
-            .count() as u32;
+        let mut overlap_height = 0_u32;
+        for strip in &self.strips {
+            if strip.end() <= overlap_top {
+                continue;
+            }
+            if strip.start >= overlap_bottom {
+                break;
+            }
+            let seg_top = overlap_top.max(strip.start);
+            let seg_bottom = overlap_bottom.min(strip.end());
+            let start = (seg_top - strip.start) as usize;
+            let end = (seg_bottom - strip.start) as usize;
+            overlap_height += strip.provisional_edge[start..end]
+                .iter()
+                .filter(|&&edge| !edge)
+                .count() as u32;
+        }
         // Keep the original geometric-overlap requirement while learning
         // edges. Only the distribution of detailed pixels is body-relative:
         // cropping chrome must not make a tiny repeated fragment sufficient.

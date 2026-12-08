@@ -404,8 +404,8 @@ fn validate_base_url(value: &str) -> Result<Url, OcrProviderError> {
 }
 
 /// Loopback and RFC 1918 IPv4 literals may use a direct local connection.
-/// Non-loopback hostnames use the normal proxy route, so direct-route
-/// classification never depends on DNS.
+/// Non-loopback hostnames and non-canonical literals (`127.0.0.2`,
+/// IPv4-mapped IPv6) intentionally stay on the normal proxy route.
 pub fn is_local_network_url(url: &Url) -> bool {
     is_loopback_url(url) || matches!(url.host(), Some(Host::Ipv4(address)) if address.is_private())
 }

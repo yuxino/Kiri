@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { getLanguage, onLanguageChange, t } from "../i18n";
+import { getLanguage, getLanguageRevision, onLanguageChange, t } from "../i18n";
 import { preferredReleaseNotesLanguage, releaseNotesBlocks, releaseNotesInline, splitReleaseNotes } from "./release-notes.js";
 
 function inline(text: string) {
@@ -12,6 +12,9 @@ function inline(text: string) {
 }
 
 export function ReleaseNotes({ notes }: { notes: string }) {
+  const revisionSnapshot = () =>
+    typeof getLanguageRevision === "function" ? getLanguageRevision() : getLanguage();
+  useSyncExternalStore(onLanguageChange, revisionSnapshot, revisionSnapshot);
   const locale = useSyncExternalStore(onLanguageChange, getLanguage, getLanguage);
   const parsed = useMemo(() => splitReleaseNotes(notes), [notes]);
   const [choice, setChoice] = useState<{ notes: string; locale: string; language: string } | null>(null);

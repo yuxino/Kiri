@@ -39,8 +39,7 @@ An older Kiri binary may still require `liblept.so.5` on distributions that
 provide `libleptonica.so.6`. Use a build with the system-command OCR backend or
 rebuild from its source on that distribution; do not alias the two ABI versions
 with a symbolic link. The same Ubuntu candidate passed startup and local OCR
-checks on Kali rolling with Leptonica 6; see the
-[package compatibility record](qa/linux-ocr-compat.md). This container check
+checks on Kali rolling with Leptonica 6; verified via `.github/workflows/linux-ocr-compat.yml`. This container check
 does not establish the reporter's VMware desktop or full Kali feature support.
 
 Linux has no in-app installer or signed updater artifacts. Download a newer
@@ -202,7 +201,7 @@ cover MP4/GIF encoding and merging. Check the candidate's reports for results.
 | Local OCR | Bundled PP-OCRv6 small with system Tesseract for fallback | Real GNOME text/IME workflows; missing models show an error |
 | Remote OCR | Explicit send/retry, Secret Service credentials | Needs a configured profile and an unlocked secret store |
 | Recording | MP4 with optional audio or silent GIF, optional pointer, timer and thin outline outside the selection, tray icon and menu status, X11 native / Wayland desktop shortcuts and commands | Portal consent, pause/resume, timing, and full-display indicator acceptance on real GNOME. Tray hover text stays the application name |
-| Saved videos | Playback, thumbnails, GIF conversion, normal-speed cuts/reordering and MP4 export with source audio | System GStreamer codecs required; no speed changes, effects, masks, annotations or stickers; [installed-app acceptance](qa/linux-video-export.md) remains separate |
+| Saved videos | Playback, thumbnails, GIF conversion, normal-speed cuts/reordering and MP4 export with source audio | System GStreamer codecs required; no speed changes, effects, masks, annotations or stickers; installed-app acceptance remains separate |
 | Audio | Optional system audio, microphone or both in MP4; explicit microphone check | Requires local PulseAudio or PipeWire-Pulse and GStreamer audio plugins; real-device acceptance remains separate |
 | Click highlights | Unavailable | No click ripple |
 | Updates | Manual replacement `.deb` | No Linux in-app installation or signed updater feed |
@@ -224,8 +223,7 @@ progressive video track and at most one audio track, without subtitle tracks.
 
 Speed changes, privacy masks, zoom, annotations and stickers remain unsupported.
 A saved project containing them stays intact and read-only on Linux. This is
-basic editing, not full macOS/Windows parity. See [video editing](video-editing.md)
-and the [exact-package acceptance checklist](qa/linux-video-export.md); source
+basic editing, not full macOS/Windows parity. See [video editing](video-editing.md); source
 media tests alone do not close the Ubuntu/GNOME acceptance requirement.
 
 ## Build from source
@@ -378,8 +376,7 @@ repeat capture; region move/resize, annotation and IME; clipboard paste into
 another application; English/Chinese/Japanese local OCR; and recording consent,
 pause/resume/stop, GIF conversion, timing, and absence of Kiri controls. Test the
 multi-display rejection explicitly. Use a separate test user and public test
-content; never point QA at an existing capture library. Record outcomes before
-marking those gates complete in the [roadmap](roadmap.md).
+content; never point QA at an existing capture library. Record real-desktop outcomes explicitly; Xvfb/CI runs do not establish GNOME Wayland hardware acceptance.
 
 ## Global Shortcuts Portal acceptance
 
@@ -462,6 +459,4 @@ The FIFO monitor regression has a separate harness,
 `fifo_output`, verifies generated 440 Hz playback, then checks system-only AAC,
 pause/resume merging and a silent control. To exercise the installed app on an
 isolated X11 desktop, run `bash scripts/qa/linux-audio-fifo.sh /usr/bin/kiri`.
-Neither mode opens a physical microphone. See the
-[issue #101 investigation](qa/linux-fifo-system-audio.md) for the timing evidence
-and acceptance boundaries.
+Neither mode opens a physical microphone. See `scripts/qa/linux-audio-fifo.sh` for the FIFO timing harness and acceptance boundaries.

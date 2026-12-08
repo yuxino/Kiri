@@ -80,21 +80,28 @@ impl RecordingPolicy {
 
     /// Mirrors `RecordingPolicy.highQualityBitRate(width:height:)`.
     pub fn high_quality_bit_rate(width: i64, height: i64) -> i64 {
-        let pixel_based_rate = width.max(1) * height.max(1) * 8;
+        let pixel_based_rate = width
+            .max(1)
+            .saturating_mul(height.max(1))
+            .saturating_mul(8);
         pixel_based_rate.clamp(4_000_000, 40_000_000)
     }
 
     /// Mirrors `RecordingPolicy.isGIFEligible(duration:)`.
     pub fn is_gif_eligible(duration: Option<f64>) -> bool {
         match duration {
-            Some(d) => d > 0.0,
+            Some(d) => d.is_finite() && d > 0.0,
             None => false,
         }
     }
 
     /// Mirrors `RecordingPolicy.elapsedLabel(_:)`.
     pub fn elapsed_label(duration: f64) -> String {
-        let total_seconds = (duration.max(0.0).floor()) as u64;
+        let total_seconds = if duration.is_finite() {
+            duration.max(0.0).floor() as u64
+        } else {
+            0
+        };
         let hours = total_seconds / 3600;
         let minutes = (total_seconds % 3600) / 60;
         let seconds = total_seconds % 60;

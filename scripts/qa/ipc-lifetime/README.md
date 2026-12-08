@@ -37,5 +37,4 @@ not access the WebView after invoking it. Rust `Drop` observes finalization;
 GObject weak-notify alone would only establish disposal.
 
 These tests do not establish real WebKit IPC, native window teardown, renderer
-retirement, or absence of every leak. The separate focused native acceptance
-is summarized in [the repair record](../../../docs/qa/linux-residual-repair.md).
+retirement, or absence of every leak. Separate focused native acceptance remains outside this unit harness.

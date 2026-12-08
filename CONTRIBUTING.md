@@ -9,7 +9,7 @@ you submit, verify it with checks appropriate to the change, and include a
 summary of the change and your verification results in the PR.
 
 CI runs required checks on ordinary commits; request platform acceptance packages
-or full verification explicitly. See the [CI profiles and provenance boundaries](docs/qa/ci-tiers.md).
+or full verification explicitly. See `.github/workflows/build.yml` and `scripts/qa/ci-plan.py` for CI profiles.
 
 ## Development setup
 
@@ -28,8 +28,7 @@ pnpm tauri dev
 pnpm tauri build --no-bundle
 ```
 
-macOS development requires a stable signing identity; see the
-[signing guide](docs/adr/0008-stable-development-signing-identity.md).
+macOS development requires a stable signing identity (`KIRI_SIGNING_IDENTITY`; see `scripts/codesign-identity.sh`).
 Use the Tauri commands: a plain `cargo build` executable does not include
 frontend assets.
 
@@ -61,8 +60,7 @@ permissions or use the user's capture library as test data.
 
 - Keep each change focused and explain the user-facing behavior.
 - Add or update core tests when changing storage, metadata, or geometry.
-- Keep feature claims aligned with current source, `AGENTS.md`, accepted ADRs,
-  and `docs/architecture.md`.
+- Keep feature claims aligned with current source and `AGENTS.md`.
 - Preserve local-first behavior. Network features require an explicit user
   action and a documented privacy model.
 - Remove unused dependencies and avoid adding new ones without a concrete

@@ -3,7 +3,7 @@
 use super::{AudioSampleFormat, AudioSpec};
 
 #[derive(Default)]
-pub(super) struct NativeAudioResampler {
+pub(crate) struct NativeAudioResampler {
     spec: Option<AudioSpec>,
     // Remainder of input_frames * 48_000 / source_rate, always below source_rate.
     phase: u64,
@@ -11,7 +11,7 @@ pub(super) struct NativeAudioResampler {
 }
 
 impl NativeAudioResampler {
-    pub(super) fn convert(&mut self, bytes: &[u8], spec: AudioSpec) -> Vec<i16> {
+    pub(crate) fn convert(&mut self, bytes: &[u8], spec: AudioSpec) -> Vec<i16> {
         const OUTPUT_RATE: u64 = 48_000;
         if self.spec != Some(spec) {
             self.spec = Some(spec);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { ChoiceSelect } from "../components/ChoiceSelect";
 import { stateDetails, type AppUpdater } from "./useAppUpdater";
 import { KiriIcon } from "../components/KiriIcons";
-import { fmt, getLanguage, languageNames, languages, onLanguageChange, setLanguage, t, type KiriLanguage } from "../i18n";
+import { fmt, getLanguage, getLanguageRevision, languageNames, languages, loadLanguage, onLanguageChange, t, type KiriLanguage } from "../i18n";
 import {
   api,
   onLibraryChanged,
@@ -404,6 +404,9 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
 }
 
 function GeneralSettingsSection() {
+  const revisionSnapshot = () =>
+    typeof getLanguageRevision === "function" ? getLanguageRevision() : getLanguage();
+  useSyncExternalStore(onLanguageChange, revisionSnapshot);
   const language = useSyncExternalStore(onLanguageChange, getLanguage);
   const [languageBusy, setLanguageBusy] = useState(false);
   const [languageError, setLanguageError] = useState(false);
@@ -442,8 +445,7 @@ function GeneralSettingsSection() {
     setLanguageBusy(true);
     setLanguageError(false);
     try {
-      await api.setLanguage(next);
-      setLanguage(next);
+      await Promise.all([api.setLanguage(next), loadLanguage(next)]);
     } catch {
       setLanguageError(true);
     } finally {
