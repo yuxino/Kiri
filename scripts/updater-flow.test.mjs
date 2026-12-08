@@ -397,6 +397,31 @@ test('support folder menu targets fixed locations and restores focus on Escape',
   }
 });
 
+test('support folder arrow keys start at the ends when focus is not on an item', () => {
+  const source = 'import React from "react";\n' + read('src/settings/SupportLinks.tsx');
+  let focused = '';
+  const items = ['Settings Folder', 'Logs Folder', 'Error Logs Folder', 'Temporary Folder'].map((label) => ({
+    label,
+    focus() { focused = label; },
+  }));
+  const h = createLibraryHarness({}, source, { modules: { 'lucide-react': { ChevronDown: 'icon' } } });
+  const c = h.mount('SupportLinks', { isWindows: true });
+  nodes(c.render()).find((node) => node?.props?.['aria-haspopup'] === 'menu').props.onClick();
+  const menu = nodes(c.render()).find((node) => node?.props?.role === 'menu');
+  const press = (key) => menu.props.onKeyDown({
+    key, preventDefault() {}, currentTarget: { querySelectorAll: () => items },
+  });
+  press('ArrowUp');
+  assert.equal(focused, 'Temporary Folder');
+  press('ArrowDown');
+  assert.equal(focused, 'Settings Folder');
+  press('End');
+  assert.equal(focused, 'Temporary Folder');
+  press('Home');
+  assert.equal(focused, 'Settings Folder');
+  c.unmount();
+});
+
 test('support link failures remain retryable and cannot start duplicate operations', async () => {
   const pending=deferred();let calls=0;
   const source='import React from "react";\n'+read('src/settings/SupportLinks.tsx');

@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { KiriIcon } from "../components/KiriIcons";
 import { isTextComposition } from "../annotation/text-composition.js";
 import { isImageViewportScrollbar, useImageViewport } from "./useImageViewport";
+import { getMenuFocusIndex } from "./library-card-interaction.js";
 import "./pin-window.css";
 
 type ResizeGesture = {
@@ -211,9 +212,8 @@ export function PinWindow({ id }: { id: string }) {
     event.preventDefault(); event.stopPropagation();
     const items = Array.from(viewMenuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]") ?? []);
     const index = items.findIndex(item => item === event.target || item.contains(event.target as Node));
-    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
-      : (index + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
-    items[next]?.focus();
+    const next = getMenuFocusIndex(event.key as "ArrowDown" | "ArrowUp" | "Home" | "End", index, items.length);
+    if (next >= 0) items[next].focus();
   };
   const autoReadingWidth = imageSize && (imageSize.h > imageSize.w * 2 || imageSize.h * viewport.size.width / imageSize.w > viewport.size.height + 1);
   const selectedView = viewport.mode === "manual" ? (Math.abs(viewport.layout.zoom - 1) < .001 ? "actual" : null)

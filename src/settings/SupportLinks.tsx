@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { KiriIcon } from "../components/KiriIcons";
 import { api } from "../lib/ipc";
 import { t } from "../i18n";
+import { getMenuFocusIndex } from "../windows/library-card-interaction.js";
 
 type Folder = Parameters<typeof api.openSupportFolder>[0];
 
@@ -90,9 +91,8 @@ export function SupportLinks({ isWindows }: { isWindows: boolean }) {
         event.preventDefault();
         const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
         const index = items.indexOf(document.activeElement as HTMLButtonElement);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
-          : (index + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
-        items[next]?.focus();
+        const next = getMenuFocusIndex(event.key as "ArrowDown" | "ArrowUp" | "Home" | "End", index, items.length);
+        if (next >= 0) items[next].focus();
       }}>
       {folders.map(folder => <button type="button" role="menuitem" key={folder.value}
         className="kiri-button kiri-button--ghost" onClick={() => void run(folder.value)}>{t(folder.label)}</button>)}
