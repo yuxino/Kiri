@@ -67,6 +67,13 @@ test("headings, paragraphs, lists and continuation lines render as separate read
     { type: "list", ordered: false, items: ["First item continued", "Second item"] },
     { type: "list", ordered: true, items: ["Download", "Install"] },
   ]);
+  assert.deepEqual(releaseNotesBlocks("两行中文\n继续说明。\n\n- 第一项\n  续行\n- 第二项"), [
+    { type: "paragraph", text: "两行中文继续说明。" },
+    { type: "list", ordered: false, items: ["第一项续行", "第二项"] },
+  ]);
+  assert.deepEqual(releaseNotesBlocks("Kiri\n截图"), [
+    { type: "paragraph", text: "Kiri截图" },
+  ]);
 });
 
 test("inline formatting keeps links and images inert and preserves destinations", () => {
