@@ -196,7 +196,11 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
       onNotice: subscribe("notice"),
       onError: subscribe("error"),
     },
-    "../i18n": { t: (value) => value, fmt: (value) => value },
+    "../i18n": {
+      t: (value) => value,
+      fmt: (value) => value,
+      plural: (count, forms) => (count === 1 ? forms.one : forms.other),
+    },
     "../../src-tauri/icons/128x128.png": "",
     get "../components/useRecordSelection"() {
       const hook = { exports: {} };
