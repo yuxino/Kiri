@@ -156,3 +156,32 @@ export function fmt(key: string, ...args: (string | number)[]): string {
     return token === "%d" ? String(Math.trunc(Number(value))) : String(value);
   });
 }
+
+export type PluralCategory = "one" | "few" | "many" | "other";
+
+/** CLDR cardinal categories for the languages Kiri ships. Counts are integers. */
+export function pluralCategory(count: number, language: KiriLanguage = getLanguage()): PluralCategory {
+  const n = Math.abs(Math.trunc(Number(count)));
+  if (!Number.isFinite(n)) return "other";
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (language === "ru" || language === "uk") {
+    if (mod10 === 1 && mod100 !== 11) return "one";
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "few";
+    return "many";
+  }
+  if (language === "pl") {
+    if (n === 1) return "one";
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "few";
+    return "many";
+  }
+  return n === 1 ? "one" : "other";
+}
+
+/** Pick a translated count. `few` and `many` are required so every dictionary stays aligned. */
+export function plural(
+  count: number,
+  forms: { one: string; few: string; many: string; other: string },
+): string {
+  return fmt(forms[pluralCategory(count)] ?? forms.other, count);
+}

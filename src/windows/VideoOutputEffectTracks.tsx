@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type PointerEvent} from "react";
 import {Focus,Shield,Pencil,Scan,Frame,SunMoon,GripVertical} from "lucide-react";
-import {fmt,t} from "../i18n";
+import {plural,t} from "../i18n";
 import {projectTimedRange,timelineDuration,sourceAtOutput,type VideoSegment,type ProjectedRange} from "./video-trim.js";
 import {effectLabels,type VideoEffect} from "./video-effects";
 import {isVideoAdjustment,moveVideoLayer,orderedVideoLayers,retimeVideoLayer,videoLayerPreviewTime} from "./video-layers";
@@ -102,6 +102,6 @@ export function VideoOutputEffectTracks(props:Props){
       </div>;})}
       {drag?.group===group&&drag.before===null&&<div className="kiri-video-layer-drop-end"/>}
     </div>;})}
-    {hidden.length>0&&<details className="kiri-video-unused-effects"><summary>{fmt("%d effects outside the edit",hidden.length)}</summary><p>{t("These effects stay saved but do not appear in this export.")}</p>{hidden.map(({effect})=><button type="button" className="kiri-video-unused-effect" disabled={props.disabled} key={effect.id} onClick={()=>{props.onSelect(effect.id);props.onSeek(effect.start);}}>{label(effect)} · {effect.start.toFixed(1)}–{effect.end.toFixed(1)} s</button>)}</details>}
+    {hidden.length>0&&<details className="kiri-video-unused-effects"><summary>{plural(hidden.length,{one:"%d effect outside the edit",few:"%d effects outside the edit.few",many:"%d effects outside the edit",other:"%d effects outside the edit"})}</summary><p>{t("These effects stay saved but do not appear in this export.")}</p>{hidden.map(({effect})=><button type="button" className="kiri-video-unused-effect" disabled={props.disabled} key={effect.id} onClick={()=>{props.onSelect(effect.id);props.onSeek(effect.start);}}>{label(effect)} · {effect.start.toFixed(1)}–{effect.end.toFixed(1)} s</button>)}</details>}
   </div>;
 }

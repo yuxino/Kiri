@@ -88,6 +88,66 @@ test("locale resolution and live formatting cover every selectable language", as
   stopLazy();
 });
 
+test("capture and effect counts use Slavic few/many forms and one/other elsewhere", async () => {
+  const locale = moduleAt("../src/i18n/index.ts");
+  const forms = {
+    one: "%d capture",
+    few: "%d captures.few",
+    many: "%d captures",
+    other: "%d captures",
+  };
+  const effects = {
+    one: "%d effect outside the edit",
+    few: "%d effects outside the edit.few",
+    many: "%d effects outside the edit",
+    other: "%d effects outside the edit",
+  };
+  const rendered = (language, count, set) => dictionaries[language][set[locale.pluralCategory(count)]].replace("%d", String(count));
+  await locale.loadLanguage("ru");
+  for (const [count, category] of [[1, "one"], [2, "few"], [4, "few"], [5, "many"], [11, "many"], [21, "one"], [22, "few"], [0, "many"]]) {
+    assert.equal(locale.pluralCategory(count), category, `ru ${count}`);
+  }
+  assert.equal(locale.plural(2, forms), "2 снимка");
+  assert.equal(locale.plural(5, forms), "5 снимков");
+  assert.equal(locale.plural(21, forms), "21 снимок");
+  assert.equal(locale.plural(2, effects), "2 эффекта за пределами изменения");
+  assert.equal(locale.plural(1, effects), "1 эффект за пределами изменения");
+  await locale.loadLanguage("pl");
+  assert.equal(locale.pluralCategory(1), "one");
+  assert.equal(locale.pluralCategory(2), "few");
+  assert.equal(locale.pluralCategory(5), "many");
+  assert.equal(locale.pluralCategory(12), "many");
+  assert.equal(locale.pluralCategory(22), "few");
+  assert.equal(locale.plural(2, forms), "2 elementy");
+  assert.equal(locale.plural(5, effects), "5 efektów poza edycją");
+  assert.equal(locale.plural(2, effects), "2 efekty poza edycją");
+  await locale.loadLanguage("uk");
+  assert.equal(locale.pluralCategory(2), "few");
+  assert.equal(locale.pluralCategory(11), "many");
+  assert.equal(locale.plural(2, forms), "2 захоплення");
+  assert.equal(locale.plural(5, forms), "5 захоплень");
+  assert.equal(locale.plural(2, effects), "2 ефекти поза монтажем");
+  await locale.loadLanguage("de");
+  assert.equal(locale.pluralCategory(1), "one");
+  assert.equal(locale.pluralCategory(0), "other");
+  assert.equal(locale.plural(1, forms), "1 Aufnahme");
+  assert.equal(locale.plural(2, forms), "2 Aufnahmen");
+  assert.equal(locale.plural(1, effects), "1 Effekt außerhalb der Bearbeitung");
+  await locale.loadLanguage("fr");
+  assert.equal(locale.plural(1, effects), "1 effet hors du montage");
+  assert.equal(locale.plural(2, effects), "2 effets hors du montage");
+  await locale.loadLanguage("en");
+  assert.equal(locale.plural(1, forms), "1 capture");
+  assert.equal(locale.plural(2, forms), "2 captures");
+  for (const language of ["zh-Hans", "ja", "ko", "th", "vi", "id", "tr", "es", "pt-BR", "it", "nl"]) {
+    await locale.loadLanguage(language);
+    assert.equal(locale.pluralCategory(1), "one", language);
+    assert.equal(locale.pluralCategory(2), "other", language);
+    assert.equal(locale.plural(2, forms), rendered(language, 2, forms), language);
+    assert.equal(locale.plural(1, effects), rendered(language, 1, effects), language);
+  }
+});
+
 test("a language change received during startup wins over the stale saved preference", async () => {
   const { initializeLanguage } = moduleAt("../src/i18n/language-sync.ts");
   let listener, resolveSaved;

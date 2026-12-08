@@ -25,7 +25,7 @@ import {
   type RecordingSaveJob,
   type ShortcutStatusDto,
 } from "../lib/ipc";
-import { t, fmt } from "../i18n";
+import { t, fmt, plural } from "../i18n";
 import { useAppUpdater } from "../settings/useAppUpdater";
 import { QrFavorites } from "../qr/QrResults";
 import { TextHistory, OcrDialog } from "../ocr/TextHistory";
@@ -1174,7 +1174,12 @@ export function LibraryWindow() {
                       ? t("Moving…")
                       : loadingAssets
                         ? t("Loading Library…")
-                        : fmt(assets.length === 1 ? "%d capture" : "%d captures", assets.length)}
+                        : plural(assets.length, {
+                            one: "%d capture",
+                            few: "%d captures.few",
+                            many: "%d captures",
+                            other: "%d captures",
+                          })}
               </span>}
             </div>
 
