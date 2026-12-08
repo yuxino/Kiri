@@ -3,11 +3,11 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QrFavorites } from "../../src/qr/QrResults";
 import { QrOverlay } from "../../src/qr/QrOverlay";
-import { setLanguage } from "../../src/i18n";
+import { loadLanguage } from "../../src/i18n";
 import "../../src/styles/design-system.css";
 
 const params = new URLSearchParams(location.search);
-setLanguage(params.get("language") === "en" ? "en" : "zh-Hans");
+await loadLanguage(params.get("language") === "en" ? "en" : "zh-Hans");
 const scenario = params.get("scenario") ?? "multi";
 const base = "/src-tauri/tests/fixtures/qr/";
 const metaName = scenario === "single" ? "url" : scenario === "favorites" ? "multi"

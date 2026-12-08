@@ -65,15 +65,34 @@ impl CapturePinPlacement {
     pub fn new(display: Rect, selection: Rect, backing_scale: f64, pixel_size: (i64, i64)) -> Self {
         // Tiny selections still need room for the reference's close controls.
         // Keep the whole minimum-size window on the originating display.
-        let width = selection.width.max(80.0).min(display.width);
-        let height = selection.height.max(60.0).min(display.height);
+        let display_width = display.width.max(1.0);
+        let display_height = display.height.max(1.0);
+        let sel_width = if selection.width.is_finite() {
+            selection.width
+        } else {
+            0.0
+        };
+        let sel_height = if selection.height.is_finite() {
+            selection.height
+        } else {
+            0.0
+        };
+        let sel_x = if selection.x.is_finite() {
+            selection.x
+        } else {
+            0.0
+        };
+        let sel_y = if selection.y.is_finite() {
+            selection.y
+        } else {
+            0.0
+        };
+        let width = sel_width.max(80.0).min(display_width);
+        let height = sel_height.max(60.0).min(display_height);
+        let x = (display.x + sel_x).clamp(display.x, display.x + display_width - width);
+        let y = (display.y + sel_y).clamp(display.y, display.y + display_height - height);
         Self {
-            frame: Rect::new(
-                (display.x + selection.x).min(display.x + display.width - width),
-                (display.y + selection.y).min(display.y + display.height - height),
-                width,
-                height,
-            ),
+            frame: Rect::new(x, y, width, height),
             backing_scale,
             pixel_size,
         }

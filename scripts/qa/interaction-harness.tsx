@@ -6,12 +6,12 @@ import {VideoTrimPlayer} from "../../src/windows/VideoTrimPlayer";
 import RecordingMicrophoneSelect from "../../src/windows/RecordingMicrophoneSelect";
 import {DEFAULT_APPEARANCE} from "../../src/annotation/model";
 import {DEFAULT_RECORDING_OPTIONS} from "../../src/lib/ipc";
-import {isLanguage, setLanguage} from "../../src/i18n";
+import {isLanguage, loadLanguage} from "../../src/i18n";
 import "../../src/styles/design-system.css";
 
 const params = new URLSearchParams(location.search);
 const language = params.get("lang") || "en";
-if (isLanguage(language)) setLanguage(language);
+if (isLanguage(language)) await loadLanguage(language);
 const qa = {calls: [] as string[], devices: [{id: "qa-usb", name: "USB QA Microphone"}], failDevices: false, plays: 0};
 Object.assign(window, {__interactionQa: qa});
 mockWindows("viewer-qa");

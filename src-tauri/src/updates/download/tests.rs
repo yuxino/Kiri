@@ -16,7 +16,17 @@ fn fixture() -> (String, String) {
 struct Server {
     url: String,
     requests: Arc<Mutex<Vec<String>>>,
+    stop: Arc<(Mutex<bool>, std::sync::Condvar)>,
     task: thread::JoinHandle<()>,
+}
+
+impl Server {
+    fn stop_and_join(self) {
+        let (lock, cvar) = &*self.stop;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+        self.task.join().unwrap();
+    }
 }
 
 fn server(responses: Vec<&'static str>) -> Server {
@@ -29,7 +39,18 @@ fn streaming_server(responses: Vec<&'static str>, chunk_delay: Option<Duration>)
     let url = format!("http://{}/package", listener.local_addr().unwrap());
     let requests = Arc::new(Mutex::new(Vec::new()));
     let received = requests.clone();
+    let stop = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let stop_signal = stop.clone();
     let task = thread::spawn(move || {
+        let wait_interruptible = |dur: Duration| -> bool {
+            let (lock, cvar) = &*stop_signal;
+            let guard = lock.lock().unwrap();
+            if *guard {
+                return true;
+            }
+            let (guard, _) = cvar.wait_timeout(guard, dur).unwrap();
+            *guard
+        };
         for response in responses {
             let deadline = Instant::now() + Duration::from_secs(5);
             let mut socket = loop {
@@ -67,18 +88,23 @@ fn streaming_server(responses: Vec<&'static str>, chunk_delay: Option<Duration>)
                         break;
                     }
                     socket.flush().unwrap();
-                    thread::sleep(delay);
+                    if wait_interruptible(delay) {
+                        break;
+                    }
                 }
             } else {
                 socket.write_all(response.as_bytes()).unwrap();
             }
-            socket.flush().unwrap();
-            thread::sleep(Duration::from_millis(20));
+            let _ = socket.flush();
+            if wait_interruptible(Duration::from_millis(20)) {
+                break;
+            }
         }
     });
     Server {
         url,
         requests,
+        stop,
         task,
     }
 }
@@ -407,10 +433,10 @@ fn malformed_ranges_are_rejected() {
 
 #[tokio::test]
 async fn slow_progress_can_outlast_the_read_timeout_but_a_stall_keeps_its_prefix() {
-    let read_budget = Duration::from_secs(2);
-    // Leave room for scheduler contention in the native test suite. Three
-    // progressing intervals still exceed one read budget, unlike a total timeout.
-    for (delay, succeeds) in [(750, true), (4000, false)] {
+    let read_budget = Duration::from_millis(800);
+    // Leave generous room for scheduler contention while still exceeding one
+    // read budget across three progressing intervals, unlike a total timeout.
+    for (delay, succeeds) in [(320, true), (2500, false)] {
         let (key, signature) = fixture();
         let server = streaming_server(vec![FULL], Some(Duration::from_millis(delay)));
         let cache = tempfile::tempdir().unwrap();
@@ -449,6 +475,6 @@ async fn slow_progress_can_outlast_the_read_timeout_but_a_stall_keeps_its_prefix
             assert_eq!(progress_bytes, 1);
             assert_eq!(fs::read(cache.path().join("package.part")).unwrap(), b"t");
         }
-        server.task.join().unwrap();
+        server.stop_and_join();
     }
 }

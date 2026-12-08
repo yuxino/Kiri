@@ -16,7 +16,7 @@ use crate::core::policy::RecordingPolicy;
 
 #[cfg(any(windows, target_os = "macos", test))]
 #[path = "record_audio.rs"]
-mod native_audio;
+pub(crate) mod native_audio;
 #[cfg(any(windows, target_os = "macos", test))]
 use native_audio::NativeAudioResampler;
 

@@ -6,14 +6,14 @@ import { mockIPC, mockWindows, mockConvertFileSrc } from "@tauri-apps/api/mocks"
 import { OverlayWindow } from "../../src/windows/OverlayWindow";
 import { DEFAULT_APPEARANCE } from "../../src/annotation/model";
 import { DEFAULT_RECORDING_OPTIONS } from "../../src/lib/ipc";
-import { languages, setLanguage, type KiriLanguage } from "../../src/i18n";
+import { languages, loadLanguage, type KiriLanguage } from "../../src/i18n";
 import "../../src/styles/design-system.css";
 
 const params = new URLSearchParams(location.search);
 params.set("captureToken", "0123456789abcdef0123456789abcdef");
 history.replaceState(null, "", `?${params}`);
 const lang = params.get("lang") as KiriLanguage;
-if (languages.includes(lang)) setLanguage(lang);
+if (languages.includes(lang)) await loadLanguage(lang);
 const scale = Number(params.get("scale")) || 2;
 const width = innerWidth, height = innerHeight;
 const source = document.createElement("canvas");

@@ -132,10 +132,11 @@ pub fn decode(png: &[u8]) -> Result<(u32, u32, Vec<QrCode>), String> {
             height,
         );
         for center in finder_centers(&decoder) {
-            if !finders
-                .iter()
-                .any(|point| (point[0] - center[0]).hypot(point[1] - center[1]) <= 2.0)
-            {
+            if !finders.iter().any(|point| {
+                let dx = point[0] - center[0];
+                let dy = point[1] - center[1];
+                dx * dx + dy * dy <= 4.0
+            }) {
                 finders.push(center);
             }
         }
@@ -247,6 +248,7 @@ fn recover_local_codes(
         )
     });
     let mut pixels = 0;
+    let mut binary = Vec::new();
     for (_, _, x, y, tile_width, tile_height) in regions {
         let area = u64::from(tile_width) * u64::from(tile_height);
         let scale = (MAX_LOCAL_REGION_PIXELS as f64 / area as f64)
@@ -277,7 +279,7 @@ fn recover_local_codes(
         // tile, so retain the same fixed threshold retries in each local view.
         // View area remains bounded above; retries reuse one binary buffer.
         let mut local_codes = identify(decoder, local_width, local_height, &tile);
-        let mut binary = vec![0; tile.len()];
+        binary.resize(tile.len(), 0);
         for threshold in [64, 128, 192] {
             for (pixel, value) in binary.iter_mut().zip(tile.iter()) {
                 *pixel = if *value < threshold { 0 } else { 255 };

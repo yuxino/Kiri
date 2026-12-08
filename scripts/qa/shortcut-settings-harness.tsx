@@ -7,7 +7,7 @@ import {emit} from "@tauri-apps/api/event";
 import {SettingsView} from "../../src/settings/SettingsView";
 import type {AppUpdater} from "../../src/settings/useAppUpdater";
 import type {ShortcutAction, ShortcutSettingDto} from "../../src/lib/ipc";
-import {isLanguage, setLanguage, t} from "../../src/i18n";
+import {isLanguage, loadLanguage, t} from "../../src/i18n";
 import brandIcon from "../../src-tauri/icons/128x128.png";
 import "../../src/styles/design-system.css";
 
@@ -15,7 +15,7 @@ const params = new URLSearchParams(location.search);
 const platform = params.get("platform") || "macos";
 const mac = platform === "macos", wayland = platform === "wayland";
 const language = params.get("lang") || "en";
-if (isLanguage(language)) setLanguage(language);
+if (isLanguage(language)) await loadLanguage(language);
 const zoom = Number(params.get("zoom")) || 1;
 document.body.style.zoom = String(zoom);
 // WebKit resolves vh through CSS zoom while Chromium does not. Explicit

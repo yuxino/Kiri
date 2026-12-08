@@ -1,22 +1,8 @@
 // English keys and sequential %@/%d placeholders are shared with native translations.
+// `en.json` compacts to only English aliases (~83 B) at build time because `t()`
+// falls back to the English key; non-English dictionaries are code-split and
+// loaded on demand so every window does not parse 1.1+ MB of unused locales.
 import en from "./en.json";
-import zhHans from "./zh-Hans.json";
-import ja from "./ja.json";
-import zhHant from "./zh-Hant.json";
-import de from "./de.json";
-import ko from "./ko.json";
-import fr from "./fr.json";
-import ru from "./ru.json";
-import es from "./es.json";
-import ptBR from "./pt-BR.json";
-import it from "./it.json";
-import th from "./th.json";
-import vi from "./vi.json";
-import id from "./id.json";
-import tr from "./tr.json";
-import pl from "./pl.json";
-import nl from "./nl.json";
-import uk from "./uk.json";
 
 export const languages = [
   "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
@@ -48,33 +34,95 @@ export function languageForLocale(value: string): KiriLanguage {
   return isLanguage(base) ? base : "en";
 }
 
-const DICTIONARIES: Record<KiriLanguage, Record<string, string>> = {
-  en,
-  "zh-Hans": zhHans,
-  ja,
-  "zh-Hant": zhHant,
-  de, ko, fr, ru, es, "pt-BR": ptBR, it, th, vi, id, tr, pl, nl, uk,
+type Dictionary = Record<string, string>;
+type DictionaryModule = { default: Dictionary };
+
+const LOADERS: Record<Exclude<KiriLanguage, "en">, () => Promise<DictionaryModule>> = {
+  "zh-Hans": () => import("./zh-Hans.json"),
+  "zh-Hant": () => import("./zh-Hant.json"),
+  ja: () => import("./ja.json"),
+  de: () => import("./de.json"),
+  ko: () => import("./ko.json"),
+  fr: () => import("./fr.json"),
+  ru: () => import("./ru.json"),
+  es: () => import("./es.json"),
+  "pt-BR": () => import("./pt-BR.json"),
+  it: () => import("./it.json"),
+  th: () => import("./th.json"),
+  vi: () => import("./vi.json"),
+  id: () => import("./id.json"),
+  tr: () => import("./tr.json"),
+  pl: () => import("./pl.json"),
+  nl: () => import("./nl.json"),
+  uk: () => import("./uk.json"),
 };
+
+const DICTIONARIES: Partial<Record<KiriLanguage, Dictionary>> = {
+  en,
+};
+const PENDING = new Map<KiriLanguage, Promise<void>>();
 
 function detectLanguage(): KiriLanguage {
   return languageForLocale(navigator.language || "en");
 }
 
 let language: KiriLanguage = detectLanguage();
+let revision = 0;
 document.documentElement.lang = language;
 const listeners = new Set<() => void>();
 
+function notifyListeners() {
+  revision += 1;
+  listeners.forEach((listener) => listener());
+}
+
+function ensureDictionary(target: KiriLanguage): Promise<void> {
+  if (DICTIONARIES[target]) return Promise.resolve();
+  const existing = PENDING.get(target);
+  if (existing) return existing;
+  if (target === "en") {
+    return Promise.resolve();
+  }
+  const task = LOADERS[target]()
+    .then((mod) => {
+      DICTIONARIES[target] = (mod && typeof mod.default === "object" ? mod.default : mod) as Dictionary;
+      if (language === target) {
+        notifyListeners();
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      PENDING.delete(target);
+    });
+  PENDING.set(target, task);
+  return task;
+}
+
+if (language !== "en") {
+  void ensureDictionary(language);
+}
+
 export function setLanguage(next: KiriLanguage) {
   document.documentElement.lang = next;
-  if (language === next) return;
+  if (language === next) {
+    if (!DICTIONARIES[next]) void ensureDictionary(next);
+    return;
+  }
   language = next;
   // Persistence is handled by the backend (language.json) so the choice is
   // shared across windows and survives relaunches; this just updates the
   // in-memory state for the current window.
-  listeners.forEach((listener) => listener());
+  notifyListeners();
+  void ensureDictionary(next);
 }
 
-/** Subscribe to language changes (returns an unsubscribe function). */
+/** Load the target dictionary and activate it so `t()` resolves immediately. */
+export async function loadLanguage(next: KiriLanguage): Promise<void> {
+  await ensureDictionary(next);
+  setLanguage(next);
+}
+
+/** Subscribe to language changes and lazy dictionary arrivals. */
 export function onLanguageChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -85,9 +133,14 @@ export function getLanguage(): KiriLanguage {
   return language;
 }
 
+/** Monotonic snapshot for `useSyncExternalStore` across language switches and chunk loads. */
+export function getLanguageRevision(): number {
+  return revision;
+}
+
 /** Look up a key; missing translations fall back to the key itself. */
 export function t(key: string): string {
-  return DICTIONARIES[language][key] ?? key;
+  return DICTIONARIES[language]?.[key] ?? key;
 }
 
 /**

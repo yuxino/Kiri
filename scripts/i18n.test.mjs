@@ -17,7 +17,7 @@ function moduleAt(path, document = { documentElement: { lang: "" } }) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
   } }).outputText;
   vm.runInNewContext(code, { exports, document, navigator: { language: "en" },
-    require: path => ({ default: dictionaries[path.slice(2, -5)] }),
+    require: path => ({ __esModule: true, default: dictionaries[path.slice(2, -5)] }),
   });
   return exports;
 }
@@ -40,7 +40,7 @@ test("all eighteen UI dictionaries preserve placeholders and their order", () =>
   }
 });
 
-test("locale resolution and live formatting cover every selectable language", () => {
+test("locale resolution and live formatting cover every selectable language", async () => {
   const document = { documentElement: { lang: "" } };
   const locale = moduleAt("../src/i18n/index.ts", document);
   assert.equal(document.documentElement.lang, "en");
@@ -63,7 +63,7 @@ test("locale resolution and live formatting cover every selectable language", ()
   const dispose = locale.onLanguageChange(() => changed++);
   for (const language of languages) {
     assert.equal(locale.isLanguage(language), true);
-    locale.setLanguage(language);
+    await locale.loadLanguage(language);
     assert.equal(document.documentElement.lang, language);
     assert.equal(locale.t("Language"), dictionaries[language].Language);
     assert.equal(locale.fmt("Checking video… %d%", 53.9), dictionaries[language]["Checking video… %d%"].replace("%d", "53"));
@@ -72,8 +72,20 @@ test("locale resolution and live formatting cover every selectable language", ()
   assert.equal(changed, languages.length - 1);
   assert.equal(locale.isLanguage("de-DE"), false);
   document.documentElement.lang = "en";
-  locale.setLanguage("fr");
+  await locale.loadLanguage("fr");
   assert.equal(document.documentElement.lang, "fr", "same-language startup updates the document language");
+
+  // Lazy setLanguage notifies listeners when the chunk arrives and ignores stale switches.
+  const lazyLocale = moduleAt("../src/i18n/index.ts", { documentElement: { lang: "" } });
+  let revisions = [];
+  const stopLazy = lazyLocale.onLanguageChange(() => revisions.push(lazyLocale.getLanguageRevision()));
+  lazyLocale.setLanguage("ja");
+  lazyLocale.setLanguage("de");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lazyLocale.getLanguage(), "de");
+  assert.equal(lazyLocale.t("Language"), dictionaries.de.Language);
+  assert.ok(revisions.length >= 3 && revisions.at(-1) === lazyLocale.getLanguageRevision());
+  stopLazy();
 });
 
 test("a language change received during startup wins over the stale saved preference", async () => {
@@ -212,6 +224,7 @@ test("an open confirmation follows language changes without freezing the library
   const dialog = dialogHarness.mount("EmptyTrashDialog", props);
   for (const language of languages) {
     listeners.forEach(listener => listener(language));
+    await Promise.all([libraryLocale.loadLanguage(language), dialogLocale.loadLanguage(language)]);
     const text = nodes(dialog.render());
     for (const key of ["Empty Trash?", "All captures in Trash will be permanently deleted. This cannot be undone.", "Empty Trash", "Cancel"])
       assert.ok(text.includes(dictionaries[language][key]), `${language}: ${key}`);
@@ -221,7 +234,7 @@ test("an open confirmation follows language changes without freezing the library
 
 test("confirmation localizes the batch count while preserving caller-owned raw text", async () => {
   const locale = moduleAt("../src/i18n/index.ts");
-  locale.setLanguage("fr");
+  await locale.loadLanguage("fr");
   const assets = [testAsset, { ...testAsset, id: "second" }];
   const grid = { scrollTop: 0, scrollLeft: 0, clientLeft: 0, clientTop: 0,
     getBoundingClientRect: () => ({ left: 0, top: 0 }),
@@ -253,13 +266,13 @@ test("confirmation localizes the batch count while preserving caller-owned raw t
   const props = { kind, title, message, confirmLabel, ids, localize };
   const dialog = harness.mount("ConfirmWindow", props);
   for (const language of languages) {
-    locale.setLanguage(language);
+    await locale.loadLanguage(language);
     assert.ok(nodes(dialog.render()).includes(dictionaries[language][props.confirmLabel].replace("{n}", "2")));
   }
   nodes(dialog.render()).find(node => node?.type === "button" && node.props.className.includes("destructive")).props.onClick();
   await settleRequests();
   assert.deepEqual(deleted, [assets.map(asset => asset.id)], "language changes must preserve the selected delete IDs");
-  locale.setLanguage("fr");
+  await locale.loadLanguage("fr");
   for (const localize of [false, undefined]) {
     const raw = { ...props, kind: "custom", title: "Empty Trash?", message: "Keep {n} and /capture/path.png verbatim", confirmLabel: "Delete Permanently (N)", localize };
     const text = nodes(dialog.render(raw));

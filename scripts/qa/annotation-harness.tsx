@@ -6,7 +6,7 @@ import AnnotationCanvas, {type AnnotationCanvasHandle} from "../../src/annotatio
 import {DEFAULT_APPEARANCE, nextCalloutNumber, type CalloutMark, type AnnotationMark, type AnnotationDocumentV1, type Tool} from "../../src/annotation/model";
 import {Toolbar} from "../../src/windows/OverlayWindow";
 import {CalloutControls} from "../../src/annotation/CalloutControls";
-import {languages, setLanguage} from "../../src/i18n";
+import {languages, loadLanguage} from "../../src/i18n";
 import "../../src/styles/design-system.css";
 
 const source = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="white"/><text x="32" y="48" font-family="sans-serif" font-size="18" fill="#555">Kiri annotation fixture</text></svg>');
@@ -15,7 +15,7 @@ const fresh = new URLSearchParams(location.search).has("fresh");
 const labels = new URLSearchParams(location.search).has("labels");
 const callouts = labels || new URLSearchParams(location.search).has("callouts");
 const language = new URLSearchParams(location.search).get("lang");
-if (languages.includes(language as typeof languages[number])) setLanguage(language as typeof languages[number]);
+if (languages.includes(language as typeof languages[number])) await loadLanguage(language as typeof languages[number]);
 const initialDocument: AnnotationDocumentV1 = {schemaVersion:1,canvas:{width:640,height:360},sourcePixels:{width:640,height:360},marks:fresh||callouts?[]:[original]};
 
 function Harness() {
