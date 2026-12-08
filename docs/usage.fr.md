@@ -28,7 +28,7 @@ Dans le menu d’une capture, choisissez **Supprimer définitivement**, ou séle
 
 ## Langue
 
-Réglages → Général → Langue propose English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français et Русский. Votre choix s’applique immédiatement à toutes les fenêtres de Kiri et reste mémorisé après un redémarrage. Au premier lancement, Kiri suit la langue du système. Changer la langue d’interface ne change pas les données de langue OCR installées sous Linux.
+Réglages → Général → Langue propose English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands et Українська. Votre choix s’applique immédiatement à toutes les fenêtres de Kiri et reste mémorisé après un redémarrage. Au premier lancement, Kiri suit la langue du système. Changer la langue d’interface ne change pas les données de langue OCR installées sous Linux.
 
 ## Capture
 

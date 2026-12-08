@@ -31,7 +31,7 @@ recoverable deletion; you do not need to empty Trash to delete selected captures
 
 ## Language
 
-Settings → General → Language offers English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, and Русский. Your choice applies to every open Kiri window and survives relaunches. On first launch, Kiri follows the system language. UI language choices do not change installed Linux OCR language data.
+Settings → General → Language offers English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, and Українська. Your choice applies to every open Kiri window and survives relaunches. On first launch, Kiri follows the system language. UI language choices do not change installed Linux OCR language data.
 
 ## Capture
 

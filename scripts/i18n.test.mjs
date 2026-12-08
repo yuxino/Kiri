@@ -40,6 +40,16 @@ test("all eighteen UI dictionaries preserve placeholders and their order", () =>
   }
 });
 
+test("usage guides list every selectable interface language", () => {
+  const locale = moduleAt("../src/i18n/index.ts");
+  const names = Object.values(locale.languageNames);
+  assert.equal(names.length, languages.length);
+  for (const file of ["usage.md", "usage.zh-CN.md", "usage.zh-TW.md", "usage.ja.md", "usage.de.md", "usage.ko.md", "usage.fr.md", "usage.ru.md"]) {
+    const text = readFileSync(new URL(`../docs/${file}`, import.meta.url), "utf8");
+    for (const name of names) assert.ok(text.includes(name), `${file} missing ${name}`);
+  }
+});
+
 test("locale resolution and live formatting cover every selectable language", async () => {
   const document = { documentElement: { lang: "" } };
   const locale = moduleAt("../src/i18n/index.ts", document);

@@ -28,7 +28,7 @@ macOS Dock：「設定 → 在 Dock 中顯示」可立即切換 Dock 圖示並�
 
 ## 語言
 
-在「設定 → 一般 → 語言」選擇 English、简体中文、繁體中文、日本語、Deutsch、한국어、Français 或 Русский。選擇會立即套用到所有 Kiri 視窗，重啟後仍會保留；首次啟動時跟隨系統語言。介面語言不會變更 Linux OCR 已安裝的語言資料。
+在「設定 → 一般 → 語言」選擇 English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands 或 Українська。選擇會立即套用到所有 Kiri 視窗，重啟後仍會保留；首次啟動時跟隨系統語言。介面語言不會變更 Linux OCR 已安裝的語言資料。
 
 ## 擷取
 
