@@ -1,5 +1,17 @@
 export const TEXT_TAB_SIZE = 8;
 
+// Ideographic punctuation and fullwidth forms must break per character.
+// Closing marks stay with the preceding glyph; opening marks move with the
+// following glyph so a wrapped line does not start or end against kinsoku.
+const CJK_CHAR = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\uac00-\ud7af]/u;
+const CJK_SUPPLEMENT = /[\u{20000}-\u{3ffff}]/u;
+const CLOSING_PUNCTUATION = /[\u3001\u3002\u3009\u300b\u300d\u300f\u3011\u3015\u30fb\uff01\uff09\uff0c\uff0e\uff1a\uff1b\uff1f\uff3d\uff5d]/u;
+const OPENING_PUNCTUATION = /[\u3008\u300a\u300c\u300e\u3010\u3014\uff08\uff1c\uff3b\uff5b]/u;
+
+function isCjkChar(ch) {
+  return CJK_CHAR.test(ch) || CJK_SUPPLEMENT.test(ch);
+}
+
 /** Canvas does not apply CSS tab stops; share their positions with the editor. */
 export function textLineRuns(text, measureText) {
   const tabWidth = Math.max(1, measureText(" ".repeat(TEXT_TAB_SIZE)));
@@ -35,43 +47,60 @@ export function layoutTextLines(text, maxWidth, measureText) {
     };
     let index = 0;
     while (index < paragraph.length) {
-      const ch = paragraph[index];
-      const isCjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/.test(ch);
+      const ch = String.fromCodePoint(paragraph.codePointAt(index));
+      const step = ch.length;
+      // Hang closing punctuation on the current line instead of starting the next one.
+      if (CLOSING_PUNCTUATION.test(ch) && line) {
+        line += ch;
+        index += step;
+        continue;
+      }
+      if (OPENING_PUNCTUATION.test(ch) && line) {
+        const nextIndex = index + step;
+        const next = nextIndex < paragraph.length
+          ? String.fromCodePoint(paragraph.codePointAt(nextIndex))
+          : "";
+        if (next && measureLine(`${line}${ch}${next}`) > availableWidth) {
+          flush();
+          continue;
+        }
+      }
+      const isCjk = isCjkChar(ch);
       const candidate = line ? `${line}${ch}` : ch;
-      if (measureLine(candidate) > availableWidth && line !== "") {
+      if (isCjk && measureLine(candidate) > availableWidth && line !== "") {
         flush();
         continue;
       }
       if (isCjk) {
         line += ch;
-      } else {
-        const rest = paragraph.slice(index);
-        const wordMatch = rest.match(/^\s*\S+/);
-        const word = wordMatch ? wordMatch[0] : ch;
-        const candidateWord = line
-          ? `${line}${word}`
-          : index === 0
-            ? word
-            : word.trimStart();
-        if (measureLine(candidateWord) > availableWidth && line) {
-          flush();
-          continue;
-        }
-        if (measureLine(candidateWord) > availableWidth) {
-          // A single URL or other unbroken Latin run must still stay inside
-          // the annotation frame, matching the textarea's break-word style.
-          for (const character of candidateWord) {
-            if (line && measureLine(`${line}${character}`) > availableWidth) {
-              flush();
-            }
-            line += character;
-          }
-        } else {
-          line = candidateWord;
-        }
-        index += word.length - 1;
+        index += step;
+        continue;
       }
-      index += 1;
+      const rest = paragraph.slice(index);
+      const wordMatch = rest.match(/^\s*\S+/);
+      const word = wordMatch ? wordMatch[0] : ch;
+      const candidateWord = line
+        ? `${line}${word}`
+        : index === 0
+          ? word
+          : word.trimStart();
+      if (measureLine(candidateWord) > availableWidth && line) {
+        flush();
+        continue;
+      }
+      if (measureLine(candidateWord) > availableWidth) {
+        // A single URL or other unbroken Latin run must still stay inside
+        // the annotation frame, matching the textarea's break-word style.
+        for (const character of candidateWord) {
+          if (line && measureLine(`${line}${character}`) > availableWidth) {
+            flush();
+          }
+          line += character;
+        }
+      } else {
+        line = candidateWord;
+      }
+      index += word.length;
     }
     flush();
   });
