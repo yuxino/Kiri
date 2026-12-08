@@ -148,6 +148,8 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
   const modules = {
     react: React,
     "../annotation/text-composition.js": textComposition,
+    "../windows/library-card-interaction.js": cardInteraction,
+    "./library-card-interaction.js": cardInteraction,
     "@tauri-apps/api/app": { getVersion: apiOverrides.getVersion ?? (async () => "1.6.17") },
     "@tauri-apps/api/window": { getCurrentWindow: () => ({
       isVisible: environment.isVisible ?? (async () => false),
