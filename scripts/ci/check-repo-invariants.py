@@ -25,9 +25,17 @@ EXPECTED_README_FILES = [
     "docs/readme/ru.md",
 ]
 
-# Enforced after blinded ablation establishes the lean root instruction budget.
+# Enforced after blinded ablation established the lean Condition C root instruction budget.
 MAX_AGENTS_MD_BYTES = 4096
-FORBIDDEN_PROSE_PATHS = ("docs/plans", "docs/spec")
+FORBIDDEN_PROSE_PATHS = (
+    "docs/plans",
+    "docs/spec",
+    "docs/adr",
+    "docs/qa",
+    "docs/architecture.md",
+    "docs/roadmap.md",
+    "docs/windows-capture-incident.md",
+)
 
 FRONTEND_NET_RE = re.compile(r"\bWebSocket\s*\(|XMLHttpRequest|navigator\.sendBeacon|\bEventSource\s*\(")
 FRONTEND_FETCH_RE = re.compile(r"\bfetch\s*\(")
@@ -203,7 +211,7 @@ def check_agent_doc_budget(root: Path, errors: list[str], enforce_budget: bool) 
         )
 
 
-def check_repo(root: Path, enforce_budget: bool = False) -> list[str]:
+def check_repo(root: Path, enforce_budget: bool = True) -> list[str]:
     errors: list[str] = []
     check_version_parity(root, errors)
     check_i18n_invariants(root, errors)
@@ -217,12 +225,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument(
-        "--enforce-doc-budget",
+        "--skip-doc-budget",
         action="store_true",
-        default=os.environ.get("KIRI_ENFORCE_DOC_BUDGET") == "1",
+        default=False,
     )
     args = parser.parse_args()
-    errors = check_repo(args.root.resolve(), enforce_budget=args.enforce_doc_budget)
+    errors = check_repo(args.root.resolve(), enforce_budget=not args.skip_doc_budget)
     if errors:
         for err in errors:
             print(f"INVARIANT VIOLATION: {err}", file=sys.stderr)

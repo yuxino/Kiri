@@ -14,8 +14,8 @@ use crate::core::annotation::{
 use crate::core::geometry::Rect;
 use crate::core::gif_timing::GifFrameClock;
 use crate::core::ocr_provider::{
-    CredentialMetadataChange, OcrProviderError, OcrProviderPreset, OcrProviderProtocol,
-    OcrProviderStore, SaveProfileMetadata,
+    is_local_network_url, is_loopback_url, CredentialMetadataChange, OcrProviderError,
+    OcrProviderPreset, OcrProviderProtocol, OcrProviderStore, SaveProfileMetadata,
 };
 use crate::core::pin_placement::{
     fitted_reference_frame, CapturePinPlacement, RecentCapturePinPlacements,
@@ -652,5 +652,41 @@ fn prop_ocr_provider_url_and_revision_invariants() {
             CredentialMetadataChange::Preserve,
         );
         assert!(matches!(conflict, Err(OcrProviderError::RevisionConflict)));
+    }
+
+    // Proxy-bypass classification stays strictly allowlisted to exact loopback
+    // and canonical RFC 1918 IPv4 literals; non-canonical/mapped literals must
+    // never silently bypass system proxies.
+    for loopback in [
+        "http://localhost:11434/v1",
+        "http://127.0.0.1:8080/v1",
+        "http://[::1]:8080/v1",
+    ] {
+        let u = url::Url::parse(loopback).unwrap();
+        assert!(is_loopback_url(&u), "expected loopback: {loopback}");
+        assert!(is_local_network_url(&u), "expected local network: {loopback}");
+    }
+    for private in [
+        "http://10.0.0.5/v1",
+        "http://172.16.0.1/v1",
+        "http://192.168.1.1/v1",
+    ] {
+        let u = url::Url::parse(private).unwrap();
+        assert!(!is_loopback_url(&u), "unexpected loopback: {private}");
+        assert!(is_local_network_url(&u), "expected private local network: {private}");
+    }
+    for must_use_proxy in [
+        "https://api.openai.com/v1",
+        "http://127.0.0.2:8080/v1",
+        "http://foo.localhost:8080/v1",
+        "http://[::ffff:127.0.0.1]:8080/v1",
+        "http://[::ffff:192.168.1.1]/v1",
+        "http://169.254.169.254/latest/meta-data",
+        "http://172.15.0.1/v1",
+        "http://172.32.0.1/v1",
+    ] {
+        let u = url::Url::parse(must_use_proxy).unwrap();
+        assert!(!is_loopback_url(&u), "unexpected loopback: {must_use_proxy}");
+        assert!(!is_local_network_url(&u), "unexpected proxy bypass: {must_use_proxy}");
     }
 }

@@ -109,8 +109,20 @@ class RepoInvariantsMutationTest(unittest.TestCase):
     def test_rejects_oversized_agents_md_when_budget_enabled(self) -> None:
         (self.tmp / "AGENTS.md").write_text("x" * (MOD.MAX_AGENTS_MD_BYTES + 1), encoding="utf-8")
         self.assertEqual(MOD.check_repo(self.tmp, enforce_budget=False), [])
-        errors = MOD.check_repo(self.tmp, enforce_budget=True)
+        errors = MOD.check_repo(self.tmp)
         self.assertTrue(any("exceeding the" in e for e in errors), errors)
+
+    def test_rejects_pruned_agent_prose_reintroduction(self) -> None:
+        for rel in ("docs/adr/0001-test.md", "docs/qa/note.md", "docs/architecture.md", "docs/roadmap.md"):
+            target = self.tmp / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("# stale prose\n", encoding="utf-8")
+            errors = MOD.check_repo(self.tmp)
+            self.assertTrue(any("forbidden competing prose path" in e for e in errors), (rel, errors))
+            if target.parent != self.tmp / "docs":
+                shutil.rmtree(target.parent)
+            else:
+                target.unlink()
 
 
 if __name__ == "__main__":
