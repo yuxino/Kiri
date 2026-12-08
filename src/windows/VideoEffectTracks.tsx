@@ -37,14 +37,14 @@ export function VideoEffectTracks(props:Props){
           aria-label={fmt("Effect %d: %@ to %@",index+1,videoTimeLabel(effect.start),videoTimeLabel(effect.end))}
           onClick={event=>{if(event.detail===0){props.onSelect(effect.id);props.onSeek(effect.start);}}}
           onPointerDown={event=>begin(event,effect,"move")} onPointerMove={move} onPointerUp={()=>finish()} onPointerCancel={()=>finish(true)}
-          onKeyDown={event=>{if(props.disabled||!["ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();const next=shifted(effect,(event.key==="ArrowLeft"?-1:1)*(event.shiftKey?1:.1),"move");if(validVideoEffect(next,props.effects,props.duration))props.onChange(props.effects.map(e=>e.id===next.id?next:e));}}>
+          onKeyDown={event=>{if(props.disabled||!["ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();event.stopPropagation();const next=shifted(effect,(event.key==="ArrowLeft"?-1:1)*(event.shiftKey?1:.1),"move");if(validVideoEffect(next,props.effects,props.duration))props.onChange(props.effects.map(e=>e.id===next.id?next:e));}}>
           {effect.kind==="zoom"&&(effect.transition??0)>0&&<svg className="kiri-video-effect-envelope" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d={(()=>{const ramp=Math.min(50,(effect.transition??0)/(effect.end-effect.start)*100);return `M0 22 C${ramp/2} 22 ${ramp/2} 2 ${ramp} 2 H${100-ramp} C${100-ramp/2} 2 ${100-ramp/2} 22 100 22`;})()}/></svg>}
           <span>{label(effect)}</span>
         </button>
-        {(["start","end"] as const).map(edge=><div key={edge} role="slider" tabIndex={props.disabled?-1:0} aria-label={fmt(edge==="start"?"Effect %d start":"Effect %d end",index+1)} aria-valuemin={0} aria-valuemax={props.duration} aria-valuenow={effect[edge]}
+        {(["start","end"] as const).map(edge=><div key={edge} role="slider" tabIndex={props.disabled?-1:0} aria-orientation="horizontal" aria-label={fmt(edge==="start"?"Effect %d start":"Effect %d end",index+1)} aria-valuemin={0} aria-valuemax={props.duration} aria-valuenow={effect[edge]} aria-valuetext={videoTimeLabel(effect[edge])}
           className={`kiri-video-effect-time-handle kiri-video-effect-time-handle--${edge}`}
           onPointerDown={event=>begin(event,effect,edge)} onPointerMove={move} onPointerUp={()=>finish()} onPointerCancel={()=>finish(true)}
-          onKeyDown={event=>{if(props.disabled||!["ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();props.onSelect(effect.id);const next=shifted(effect,(event.key==="ArrowLeft"?-1:1)*(event.shiftKey?1:.1),edge);if(validVideoEffect(next,props.effects,props.duration))props.onChange(props.effects.map(e=>e.id===next.id?next:e));}}/>)}
+          onKeyDown={event=>{if(props.disabled||!["ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();event.stopPropagation();props.onSelect(effect.id);const next=shifted(effect,(event.key==="ArrowLeft"?-1:1)*(event.shiftKey?1:.1),edge);if(validVideoEffect(next,props.effects,props.duration))props.onChange(props.effects.map(e=>e.id===next.id?next:e));}}/>)}
       </div>
     </div>)}
   </div>;
