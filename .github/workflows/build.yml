@@ -68,6 +68,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:release-tools
       - run: pnpm build
@@ -75,18 +76,10 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          python3 scripts/qa/test_ci_plan.py
-          python3 scripts/qa/test_linux_package_provenance.py
-          python3 scripts/qa/test_windows_package_provenance.py
-          python3 scripts/qa/test_windows_capture_color_candidate.py
-          python3 scripts/qa/test_linux_audio_tone.py
-          python3 scripts/qa/test_pin_native_checks.py
-          python3 scripts/qa/test_windows_native_candidate.py
-          python3 scripts/qa/test_linux_native.py
-          python3 scripts/qa/test_linux_profile_cleanup.py
-          python3 scripts/qa/test_countdown_native.py
-          python3 scripts/qa/test_windows_scroll_capture_native.py
+          python3 -m unittest discover -s scripts/qa -p 'test_*.py'
           python3 scripts/qa/test_image_crop_pointer.py
+          python3 scripts/ci/check-repo-invariants.py
+          python3 scripts/ci/check-repo-invariants-test.py
       - name: Verify the formal release tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: node scripts/release-version.mjs "$GITHUB_REF_NAME"
@@ -105,9 +98,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: 'pnpm'
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/ms-playwright
+          key: renderer-playwright-${{ runner.os }}-1.55.0-pillow-11.3.0
+          restore-keys: renderer-playwright-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       # The required fast-checks job runs the Node suite in parallel. Keep this
       # build independent so renderer verification starts without waiting for it.
@@ -149,7 +150,8 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Exercise the offline macOS model
         env:
@@ -181,6 +183,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: 'pnpm'
       - name: Install Linux build and desktop-test dependencies
         run: |
           sudo sed -i -E -e 's|mirror\+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' -e 's|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
@@ -530,13 +533,15 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
       - uses: pnpm/action-setup@v6
         if: needs.plan.outputs.package_macos == 'true'
       - uses: actions/setup-node@v7
         if: needs.plan.outputs.package_macos == 'true'
         with:
           node-version: 22
+          cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
         if: needs.plan.outputs.package_macos == 'true'
       - run: pnpm test:release-tools
@@ -568,11 +573,12 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:release-tools
       - name: Run Windows regression and native video export tests
