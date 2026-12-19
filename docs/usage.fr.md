@@ -136,6 +136,8 @@ En mode Capture, survolez l’écran pour agrandir les pixels d’origine et voi
 
 Pour convertir un MP4 de la bibliothèque en GIF, Kiri vérifie d’abord le décodage vidéo, puis commence l’encodage GIF. Vous pouvez annuler pendant la vérification ou la conversion, et annuler plusieurs tâches ensemble. La vidéo d’origine reste conservée. L’annulation est indisponible dès que l’enregistrement final dans la bibliothèque commence.
 
+**Réglages → Général → Qualité GIF** définit la taille des nouveaux GIF. Haute qualité (par défaut) conserve le côté le plus long à 720 px à 12 fps, Qualité moyenne utilise 540 px à 10 fps et Basse qualité 360 px à 8 fps. Ce choix s’applique aux enregistrements GIF et aux conversions lancées ensuite ; les GIF déjà enregistrés ne changent pas.
+
 ## Historique du texte et recherche dans les captures
 
 Sélectionnez un élément dans l’historique du texte pour le **Mettre à la corbeille** ou **Relancer l’OCR**. Cette action utilise l’image source de l’élément et le moteur actuel. Kiri demande confirmation avant de remplacer une correction et avant d’envoyer l’image à un fournisseur distant. Si l’OCR ne trouve aucun texte ou échoue, le texte précédent reste enregistré.

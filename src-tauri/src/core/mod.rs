@@ -1,6 +1,7 @@
 pub mod annotation;
 pub mod asset;
 pub mod geometry;
+pub mod gif_quality;
 pub mod gif_timing;
 pub mod library;
 pub mod library_location;

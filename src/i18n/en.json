@@ -904,5 +904,14 @@
   "Deselect All": "Deselect All",
   "Couldn't move these records to Trash. Try again.": "Couldn't move these records to Trash. Try again.",
   "Resume Download": "Resume Download",
-  "Download interrupted. %@ saved.": "Download interrupted. %@ saved."
+  "Download interrupted. %@ saved.": "Download interrupted. %@ saved.",
+  "GIF quality": "GIF quality",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Lower quality makes smaller GIFs for recordings and conversions.",
+  "Medium quality": "Medium quality",
+  "Low quality": "Low quality",
+  "Sharpest frames, largest files.": "Sharpest frames, largest files.",
+  "Balanced size and sharpness.": "Balanced size and sharpness.",
+  "Smallest files for quick sharing.": "Smallest files for quick sharing.",
+  "Couldn't load the GIF quality.": "Couldn't load the GIF quality.",
+  "Couldn't save the GIF quality.": "Couldn't save the GIF quality."
 }

@@ -15,6 +15,7 @@ use crate::capture::current as capture_backend;
 use crate::core::annotation::{AnnotationAppearance, AnnotationAppearancePatch, AnnotationDocument, AnnotationPixelSize};
 use crate::core::asset::{CaptureAsset, CaptureKind};
 use crate::core::geometry::Rect;
+use crate::core::gif_quality::GifQuality;
 use crate::core::library::{AssetLibraryError, AssetTagAction, EditorAnnotationState};
 use crate::core::library_location::{
     self, LibraryAvailability, LibraryLocationError, LibraryStatusSnapshot,
@@ -1890,12 +1891,14 @@ fn export_gif_file(
     control: &crate::gif::GifControl,
     progress: crate::gif::GifProgress<'_>,
 ) -> Result<(tempfile::TempPath, i64, i64, Option<f64>), String> {
-    let max_long_edge = crate::core::policy::RecordingPolicy::MAXIMUM_GIF_LONG_EDGE;
-    let fps = crate::core::policy::RecordingPolicy::GIF_FRAMES_PER_SECOND;
+    // Read the saved level once so one export keeps a single size target.
+    let settings = crate::state::load_gif_quality(app).export_settings();
+    let max_long_edge = settings.max_long_edge;
+    let fps = settings.frames_per_second;
 
     #[cfg(windows)]
     {
-        let _ = (app, source_duration);
+        let _ = source_duration;
         let (gif_path, encoded_duration) = crate::gif::export_gif_controlled(source_path, max_long_edge, fps, control, progress)
             .map_err(|error| format!("{error:#}"))?;
         own_gif_export(gif_path, || {
@@ -1911,7 +1914,7 @@ fn export_gif_file(
 
     #[cfg(target_os = "macos")]
     {
-        let _ = (app, &progress);
+        let _ = &progress;
         let (path, width, height, duration) = crate::macos_media::export_gif_controlled(source_path, max_long_edge, fps, control, progress)
             .map_err(|error| format!("{error:#}"))?;
         own_gif_export(path, || Ok((width, height, duration.or(source_duration))))
@@ -1919,7 +1922,7 @@ fn export_gif_file(
 
     #[cfg(target_os = "linux")]
     {
-        let _ = (app, &progress);
+        let _ = &progress;
         let (path, width, height, duration) = crate::linux_media::export_gif_controlled(source_path, max_long_edge, fps, control, progress)
             .map_err(|error| format!("{error:#}"))?;
         own_gif_export(path, || Ok((width, height, duration.or(source_duration))))
@@ -7273,4 +7276,16 @@ pub fn set_recording_options(app: AppHandle, options: RecordingOptions) -> Resul
         .map_err(|_| "The recording preferences could not be saved.".to_string())?;
     *saved = normalized;
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_gif_quality(app: AppHandle) -> Result<GifQuality, String> {
+    Ok(crate::state::load_gif_quality(&app))
+}
+
+#[tauri::command]
+pub fn set_gif_quality(app: AppHandle, quality: GifQuality) -> Result<GifQuality, String> {
+    crate::state::save_gif_quality(&app, quality)
+        .map_err(|_| "The GIF quality preference could not be saved.".to_string())?;
+    Ok(quality)
 }

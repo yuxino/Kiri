@@ -15,6 +15,7 @@ import {
 import { OcrProfileDialog } from "./OcrProfileDialog";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { DockVisibilityRow } from "./DockVisibilityRow";
+import { GifQualityRow } from "./GifQualityRow";
 import { StartupSettingsRow } from "./StartupSettingsRow";
 import { SupportLinks } from "./SupportLinks";
 import { ReleaseNotes } from "./ReleaseNotes";
@@ -513,6 +514,7 @@ function GeneralSettingsSection() {
       </div>
       <DockVisibilityRow />
       <StartupSettingsRow />
+      <GifQualityRow />
       <div className="kiri-settings-card kiri-storage-row">
         <div className="kiri-storage-copy">
           <div className="kiri-storage-title">

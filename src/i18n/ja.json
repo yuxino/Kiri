@@ -904,5 +904,14 @@
   "Deselect All": "選択をすべて解除",
   "Couldn't move these records to Trash. Try again.": "記録をゴミ箱に移動できませんでした。もう一度お試しください。",
   "Resume Download": "ダウンロードを再開",
-  "Download interrupted. %@ saved.": "ダウンロード中断。%@ 保存済み。"
+  "Download interrupted. %@ saved.": "ダウンロード中断。%@ 保存済み。",
+  "GIF quality": "GIF 画質",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "画質を下げるほど、録画や変換で作成される GIF のファイルサイズは小さくなります。",
+  "Medium quality": "中画質",
+  "Low quality": "低画質",
+  "Sharpest frames, largest files.": "最も鮮明で、ファイルサイズは最大。",
+  "Balanced size and sharpness.": "サイズと鮮明さのバランス。",
+  "Smallest files for quick sharing.": "ファイルサイズが最小で、手軽に共有できます。",
+  "Couldn't load the GIF quality.": "GIF 画質設定を読み込めませんでした。",
+  "Couldn't save the GIF quality.": "GIF 画質設定を保存できませんでした。"
 }

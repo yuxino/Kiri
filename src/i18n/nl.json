@@ -904,5 +904,14 @@
   "Deselect All": "Selectie opheffen",
   "Couldn't move these records to Trash. Try again.": "Deze vermeldingen konden niet naar de prullenbak worden verplaatst. Probeer het opnieuw.",
   "Resume Download": "Download hervatten",
-  "Download interrupted. %@ saved.": "Download onderbroken. %@ opgeslagen."
+  "Download interrupted. %@ saved.": "Download onderbroken. %@ opgeslagen.",
+  "GIF quality": "GIF-kwaliteit",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Een lagere kwaliteit maakt kleinere GIF's voor opnamen en conversies.",
+  "Medium quality": "Gemiddelde kwaliteit",
+  "Low quality": "Lage kwaliteit",
+  "Sharpest frames, largest files.": "Scherpste beelden, grootste bestanden.",
+  "Balanced size and sharpness.": "Balans tussen grootte en scherpte.",
+  "Smallest files for quick sharing.": "Kleinste bestanden om snel te delen.",
+  "Couldn't load the GIF quality.": "De GIF-kwaliteit kon niet worden geladen.",
+  "Couldn't save the GIF quality.": "De GIF-kwaliteit kon niet worden opgeslagen."
 }

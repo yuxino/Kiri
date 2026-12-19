@@ -904,5 +904,14 @@
   "Deselect All": "Bỏ chọn tất cả",
   "Couldn't move these records to Trash. Try again.": "Không thể chuyển các mục này vào thùng rác. Hãy thử lại.",
   "Resume Download": "Tiếp tục tải xuống",
-  "Download interrupted. %@ saved.": "Tải xuống bị gián đoạn. Đã lưu %@."
+  "Download interrupted. %@ saved.": "Tải xuống bị gián đoạn. Đã lưu %@.",
+  "GIF quality": "Chất lượng GIF",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Chất lượng càng thấp thì GIF từ bản ghi và bản chuyển đổi càng nhỏ.",
+  "Medium quality": "Chất lượng trung bình",
+  "Low quality": "Chất lượng thấp",
+  "Sharpest frames, largest files.": "Khung hình sắc nét nhất, tệp lớn nhất.",
+  "Balanced size and sharpness.": "Cân bằng giữa dung lượng và độ sắc nét.",
+  "Smallest files for quick sharing.": "Tệp nhỏ nhất để chia sẻ nhanh.",
+  "Couldn't load the GIF quality.": "Không thể tải cài đặt chất lượng GIF.",
+  "Couldn't save the GIF quality.": "Không thể lưu cài đặt chất lượng GIF."
 }

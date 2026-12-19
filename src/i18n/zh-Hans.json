@@ -904,5 +904,14 @@
   "Deselect All": "取消全选",
   "Couldn't move these records to Trash. Try again.": "无法将这些记录移到回收站，请重试。",
   "Resume Download": "继续下载",
-  "Download interrupted. %@ saved.": "下载中断，已保留 %@。"
+  "Download interrupted. %@ saved.": "下载中断，已保留 %@。",
+  "GIF quality": "GIF 画质",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "画质越低，录制和转换生成的 GIF 体积越小。",
+  "Medium quality": "中画质",
+  "Low quality": "低画质",
+  "Sharpest frames, largest files.": "画面最清晰，文件最大。",
+  "Balanced size and sharpness.": "兼顾体积与清晰度。",
+  "Smallest files for quick sharing.": "文件最小，便于快速分享。",
+  "Couldn't load the GIF quality.": "无法加载 GIF 画质设置。",
+  "Couldn't save the GIF quality.": "无法保存 GIF 画质设置。"
 }

@@ -286,6 +286,8 @@ pub fn run() {
             commands::convert_to_gif,
             commands::cancel_gif_conversion,
             commands::get_gif_conversion_states,
+            commands::get_gif_quality,
+            commands::set_gif_quality,
             commands::export_video_copy,
             commands::cancel_video_export,
             video_project_commands::load_video_project,
