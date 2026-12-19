@@ -48,7 +48,7 @@ PR과 AI 도구를 활용한 기여를 환영합니다. 제출하는 변경 사�
 
 코드를 작성하고, 문제를 신고하고, Kiri를 사용하거나 공유해 주신 모든 분께 감사합니다.
 
-[초기 Linux 지원](https://github.com/yuxino/kiri/pull/20)을 제공한 [@kerwin2046](https://github.com/kerwin2046), [Windows 텍스트 배율에 따른 캡처 정렬](https://github.com/yuxino/kiri/pull/61)을 수정한 [@LLLin000](https://github.com/LLLin000), [러시아어 UI 번역](https://github.com/yuxino/kiri/pull/204)을 제공한 [@AlexZander85](https://github.com/AlexZander85), 그리고 [Windows Print Screen 단축키 문제](https://github.com/yuxino/kiri/issues/209)를 신고한 [@tiger8888](https://github.com/tiger8888)께 특별히 감사드립니다.
+[초기 Linux 지원](https://github.com/yuxino/kiri/pull/20)을 제공한 [@kerwin2046](https://github.com/kerwin2046), [Windows 텍스트 배율에 따른 캡처 정렬](https://github.com/yuxino/kiri/pull/61)을 수정한 [@LLLin000](https://github.com/LLLin000), [러시아어 UI 번역](https://github.com/yuxino/kiri/pull/204)을 제공한 [@AlexZander85](https://github.com/AlexZander85), 그리고 [Windows Print Screen 단축키 문제](https://github.com/yuxino/kiri/issues/209)를 신고한 [@tiger8888](https://github.com/tiger8888)께  그리고 [관리자 창의 전역 단축키](https://github.com/yuxino/kiri/issues/255), [키 입력 표시와 GIF 품질](https://github.com/yuxino/kiri/issues/256), [큰 이미지 복사](https://github.com/yuxino/kiri/issues/257) 문제를 신고한 [@SealinRepo](https://github.com/SealinRepo)께도 특별히 감사드립니다.
 
 의견을 주고 공유해 주신 [V2EX](https://www.v2ex.com/) · [LINUX DO](https://linux.do/) · [Appinn](https://www.appinn.com/) · [NodeLoc](https://www.nodeloc.com/) 커뮤니티 여러분께도 감사합니다.
 

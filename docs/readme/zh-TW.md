@@ -48,7 +48,7 @@
 
 感謝每一位寫程式、回報問題、試用與分享的朋友。
 
-特別感謝 [@kerwin2046](https://github.com/kerwin2046) 提供 [Linux 初始支援](https://github.com/yuxino/kiri/pull/20)、[@LLLin000](https://github.com/LLLin000) 修復 [Windows 文字縮放下的截圖對齊](https://github.com/yuxino/kiri/pull/61)，[@AlexZander85](https://github.com/AlexZander85) 提供 [俄語介面翻譯](https://github.com/yuxino/kiri/pull/204)，以及 [@tiger8888](https://github.com/tiger8888) 回報 [Windows Print Screen 快捷鍵問題](https://github.com/yuxino/kiri/issues/209)。
+特別感謝 [@kerwin2046](https://github.com/kerwin2046) 提供 [Linux 初始支援](https://github.com/yuxino/kiri/pull/20)、[@LLLin000](https://github.com/LLLin000) 修復 [Windows 文字縮放下的截圖對齊](https://github.com/yuxino/kiri/pull/61)，[@AlexZander85](https://github.com/AlexZander85) 提供 [俄語介面翻譯](https://github.com/yuxino/kiri/pull/204)，以及 [@tiger8888](https://github.com/tiger8888) 回報 [Windows Print Screen 快捷鍵問題](https://github.com/yuxino/kiri/issues/209)；還有 [@SealinRepo](https://github.com/SealinRepo) 回報 [管理員視窗下的全域快捷鍵](https://github.com/yuxino/kiri/issues/255)、[按鍵顯示與 GIF 畫質](https://github.com/yuxino/kiri/issues/256) 和 [大尺寸圖片複製](https://github.com/yuxino/kiri/issues/257) 問題。
 
 也感謝 [V2EX](https://www.v2ex.com/)、[LINUX DO](https://linux.do/)、[Appinn](https://www.appinn.com/)、[NodeLoc](https://www.nodeloc.com/) 社群朋友的回饋與分享。
 
