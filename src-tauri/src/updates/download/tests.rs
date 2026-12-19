@@ -44,12 +44,20 @@ fn streaming_server(responses: Vec<&'static str>, chunk_delay: Option<Duration>)
     let task = thread::spawn(move || {
         let wait_interruptible = |dur: Duration| -> bool {
             let (lock, cvar) = &*stop_signal;
-            let guard = lock.lock().unwrap();
-            if *guard {
-                return true;
+            // A timed condvar wait may wake before its deadline on a loaded
+            // runner. Keep waiting for the whole delay, or until stop arrives.
+            let deadline = Instant::now() + dur;
+            let mut guard = lock.lock().unwrap();
+            loop {
+                if *guard {
+                    return true;
+                }
+                let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                    return false;
+                };
+                let (next, _) = cvar.wait_timeout(guard, remaining).unwrap();
+                guard = next;
             }
-            let (guard, _) = cvar.wait_timeout(guard, dur).unwrap();
-            *guard
         };
         for response in responses {
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -433,10 +441,12 @@ fn malformed_ranges_are_rejected() {
 
 #[tokio::test]
 async fn slow_progress_can_outlast_the_read_timeout_but_a_stall_keeps_its_prefix() {
-    let read_budget = Duration::from_millis(800);
-    // Leave generous room for scheduler contention while still exceeding one
-    // read budget across three progressing intervals, unlike a total timeout.
-    for (delay, succeeds) in [(320, true), (2500, false)] {
+    let read_budget = Duration::from_secs(2);
+    // Leave room for scheduler contention in the native test suite. Three
+    // progressing intervals still exceed one read budget, unlike a total timeout.
+    // A loaded runner can delay the timeout wakeup, so the stalled case accepts
+    // any incomplete prefix instead of pinning one byte.
+    for (delay, succeeds) in [(750, true), (4000, false)] {
         let (key, signature) = fixture();
         let server = streaming_server(vec![FULL], Some(Duration::from_millis(delay)));
         let cache = tempfile::tempdir().unwrap();
@@ -470,10 +480,18 @@ async fn slow_progress_can_outlast_the_read_timeout_but_a_stall_keeps_its_prefix
             );
         } else {
             let failure = result.unwrap_err();
-            assert_eq!(failure.downloaded, 1);
+            let downloaded = failure.downloaded as usize;
+            assert!(
+                (1..4).contains(&downloaded),
+                "a stall keeps an incomplete prefix, got {downloaded} bytes"
+            );
             assert_eq!(failure.total, Some(4));
-            assert_eq!(progress_bytes, 1);
-            assert_eq!(fs::read(cache.path().join("package.part")).unwrap(), b"t");
+            assert_eq!(progress_bytes, downloaded);
+            assert_eq!(
+                fs::read(cache.path().join("package.part")).unwrap(),
+                &b"test"[..downloaded]
+            );
+            assert!(elapsed >= read_budget, "the stall must hit a read timeout");
         }
         server.stop_and_join();
     }
