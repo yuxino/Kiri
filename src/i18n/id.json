@@ -904,5 +904,11 @@
   "Deselect All": "Batalkan Semua Pilihan",
   "Couldn't move these records to Trash. Try again.": "Tidak dapat memindahkan entri ini ke Sampah. Coba lagi.",
   "Resume Download": "Lanjutkan Unduhan",
-  "Download interrupted. %@ saved.": "Unduhan terhenti. %@ tersimpan."
+  "Download interrupted. %@ saved.": "Unduhan terhenti. %@ tersimpan.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Pintasan diblokir selama jendela administrator aktif. Jalankan ulang Kiri sebagai Administrator.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Pintasan tetap berfungsi selama jendela administrator seperti Task Manager aktif.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows memblokir pintasan aplikasi yang tidak dijalankan sebagai administrator selama jendela administrator seperti Task Manager aktif. Menjalankan ulang akan meminta izin Windows; jika Anda menolak, Kiri dimulai lagi secara normal.",
+  "Relaunch as Administrator": "Jalankan Ulang sebagai Administrator",
+  "Couldn't relaunch Kiri as administrator.": "Tidak dapat menjalankan ulang Kiri sebagai Administrator.",
+  "Finish or cancel the current capture or recording before relaunching.": "Selesaikan atau batalkan tangkapan atau rekaman saat ini sebelum menjalankan ulang."
 }

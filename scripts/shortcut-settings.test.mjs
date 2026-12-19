@@ -43,6 +43,7 @@ function harness(overrides = {}, initial = snapshot(), environment = {}) {
     "../i18n": { t: (key) => key, fmt: (key, ...args) => { let index = 0; return key.replace(/%@/g, () => args[index++]); } },
     "lucide-react": { Info: "info-icon", RotateCcw: "reset-icon", X: "clear-icon" },
     "./PortalShortcutsCard": { PortalShortcutsCard: "portal-shortcuts" },
+    "./AdministratorShortcutsAction": { AdministratorShortcutsAction: "administrator-shortcuts-action" },
   } });
   const page = runtime.mount("ShortcutsSettings");
   page.render();

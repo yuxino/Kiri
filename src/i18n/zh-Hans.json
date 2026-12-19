@@ -904,5 +904,11 @@
   "Deselect All": "取消全选",
   "Couldn't move these records to Trash. Try again.": "无法将这些记录移到回收站，请重试。",
   "Resume Download": "继续下载",
-  "Download interrupted. %@ saved.": "下载中断，已保留 %@。"
+  "Download interrupted. %@ saved.": "下载中断，已保留 %@。",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "管理员窗口处于前台时快捷键会被屏蔽。请以管理员身份重新启动 Kiri。",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "任务管理器等管理员窗口处于前台时，快捷键同样可用。",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "任务管理器等管理员窗口处于前台时，Windows 会屏蔽未以管理员身份运行的应用的快捷键。重新启动时 Windows 会先请求授权；如果拒绝，Kiri 会正常重新启动。",
+  "Relaunch as Administrator": "以管理员身份重新启动",
+  "Couldn't relaunch Kiri as administrator.": "无法以管理员身份重新启动 Kiri。",
+  "Finish or cancel the current capture or recording before relaunching.": "请先完成或取消当前的截图或录屏，再重新启动。"
 }

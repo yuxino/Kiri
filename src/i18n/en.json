@@ -904,5 +904,11 @@
   "Deselect All": "Deselect All",
   "Couldn't move these records to Trash. Try again.": "Couldn't move these records to Trash. Try again.",
   "Resume Download": "Resume Download",
-  "Download interrupted. %@ saved.": "Download interrupted. %@ saved."
+  "Download interrupted. %@ saved.": "Download interrupted. %@ saved.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Shortcuts also work while an administrator window such as Task Manager is active.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.",
+  "Relaunch as Administrator": "Relaunch as Administrator",
+  "Couldn't relaunch Kiri as administrator.": "Couldn't relaunch Kiri as administrator.",
+  "Finish or cancel the current capture or recording before relaunching.": "Finish or cancel the current capture or recording before relaunching."
 }

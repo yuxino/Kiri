@@ -904,5 +904,11 @@
   "Deselect All": "選択をすべて解除",
   "Couldn't move these records to Trash. Try again.": "記録をゴミ箱に移動できませんでした。もう一度お試しください。",
   "Resume Download": "ダウンロードを再開",
-  "Download interrupted. %@ saved.": "ダウンロード中断。%@ 保存済み。"
+  "Download interrupted. %@ saved.": "ダウンロード中断。%@ 保存済み。",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "管理者ウィンドウが前面にある間、ショートカットはブロックされます。Kiri を管理者として再起動してください。",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "タスクマネージャーなどの管理者ウィンドウが前面にある間も、ショートカットは利用できます。",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "タスクマネージャーなどの管理者ウィンドウが前面にある間、Windows は管理者として実行されていないアプリのショートカットをブロックします。再起動すると Windows が許可を求めます。拒否した場合、Kiri は通常どおり起動します。",
+  "Relaunch as Administrator": "管理者として再起動",
+  "Couldn't relaunch Kiri as administrator.": "Kiri を管理者として再起動できませんでした。",
+  "Finish or cancel the current capture or recording before relaunching.": "現在のキャプチャまたは録画を完了またはキャンセルしてから再起動してください。"
 }

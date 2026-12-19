@@ -904,5 +904,11 @@
   "Deselect All": "ยกเลิกการเลือกทั้งหมด",
   "Couldn't move these records to Trash. Try again.": "ไม่สามารถย้ายรายการบันทึกเหล่านี้ไปที่ถังขยะได้ กรุณาลองอีกครั้ง",
   "Resume Download": "ดาวน์โหลดต่อ",
-  "Download interrupted. %@ saved.": "การดาวน์โหลดขัดข้อง บันทึกไว้แล้ว %@"
+  "Download interrupted. %@ saved.": "การดาวน์โหลดขัดข้อง บันทึกไว้แล้ว %@",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "แป้นพิมพ์ลัดถูกบล็อกขณะหน้าต่างผู้ดูแลระบบทำงานอยู่ โปรดเปิด Kiri ใหม่ในฐานะผู้ดูแลระบบ",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "แป้นพิมพ์ลัดใช้ได้แม้ขณะหน้าต่างผู้ดูแลระบบ เช่น ตัวจัดการงาน ทำงานอยู่",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows จะบล็อกแป้นพิมพ์ลัดของแอปที่ไม่ได้ทำงานในฐานะผู้ดูแลระบบ ขณะหน้าต่างผู้ดูแลระบบ เช่น ตัวจัดการงาน ทำงานอยู่ การเปิดใหม่จะให้ Windows ขออนุญาต หากคุณปฏิเสธ Kiri จะเริ่มใหม่ตามปกติ",
+  "Relaunch as Administrator": "เปิดใหม่ในฐานะผู้ดูแลระบบ",
+  "Couldn't relaunch Kiri as administrator.": "ไม่สามารถเปิด Kiri ใหม่ในฐานะผู้ดูแลระบบได้",
+  "Finish or cancel the current capture or recording before relaunching.": "โปรดจับภาพหรือบันทึกหน้าจอที่กำลังทำอยู่ให้เสร็จหรือยกเลิกก่อนเปิดใหม่"
 }

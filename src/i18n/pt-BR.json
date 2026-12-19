@@ -904,5 +904,11 @@
   "Deselect All": "Desmarcar tudo",
   "Couldn't move these records to Trash. Try again.": "Não foi possível mover estes registros para a lixeira. Tente novamente.",
   "Resume Download": "Retomar download",
-  "Download interrupted. %@ saved.": "Download interrompido. %@ salvos."
+  "Download interrupted. %@ saved.": "Download interrompido. %@ salvos.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Os atalhos ficam bloqueados enquanto uma janela de administrador está ativa. Reinicie o Kiri como administrador.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Os atalhos também funcionam enquanto uma janela de administrador, como o Gerenciador de Tarefas, está ativa.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "O Windows bloqueia os atalhos de aplicativos que não são executados como administrador enquanto uma janela de administrador, como o Gerenciador de Tarefas, está ativa. Ao reiniciar, o Windows pede permissão; se você recusar, o Kiri inicia novamente normalmente.",
+  "Relaunch as Administrator": "Reiniciar como administrador",
+  "Couldn't relaunch Kiri as administrator.": "Não foi possível reiniciar o Kiri como administrador.",
+  "Finish or cancel the current capture or recording before relaunching.": "Conclua ou cancele a captura ou gravação atual antes de reiniciar."
 }

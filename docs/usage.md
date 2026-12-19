@@ -106,6 +106,14 @@ that new action starts unassigned. A duplicate or unavailable replacement leaves
 the previous binding intact. Registration cannot detect every shortcut used inside
 other applications; choose a different combination if one interrupts your workflow.
 
+On Windows, shortcuts do not reach Kiri while a window that runs as administrator
+is in the foreground, such as Task Manager: Windows blocks input from apps that
+are not elevated. Kiri shows a short hint when this happens. To use shortcuts
+there, choose **Relaunch as Administrator** in the tray menu or Settings →
+Shortcuts. Windows asks for permission; if you decline, Kiri starts again
+normally. The elevated Kiri lasts until you quit it; the next launch, including
+start at login, starts Kiri normally again.
+
 Wayland keys remain desktop-managed. Assign `kiri --capture`, `kiri --record`,
 `kiri --ocr`, or `kiri --library` in your desktop keyboard settings. For recording
 controls, bind `kiri --toggle-recording-pause` and `kiri --stop-recording`. The
