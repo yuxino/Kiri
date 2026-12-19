@@ -23,6 +23,8 @@ mod macos_media;
 mod linux_media;
 #[cfg(target_os = "linux")]
 mod linux_audio;
+#[cfg(target_os = "linux")]
+mod linux_session;
 mod qr;
 mod qr_commands;
 mod qr_controller;
@@ -60,6 +62,8 @@ pub fn run() {
         return;
     }
     diagnostics::init();
+    #[cfg(target_os = "linux")]
+    linux_session::normalize_session_bus();
     log::info!(
         "[app] process starting version={} pid={} platform={}",
         env!("CARGO_PKG_VERSION"),
@@ -168,6 +172,13 @@ pub fn run() {
             #[cfg(windows)]
             windows_elevation::start_foreground_watch(app.handle());
             portal_shortcuts::init(app.handle());
+            // Linux tray registration depends on the session bus and desktop
+            // watcher. A missing AppIndicator host must not prevent capture.
+            #[cfg(target_os = "linux")]
+            if let Err(error) = install_tray(app.handle()) {
+                log::error!("[tray] install failed: {error}");
+            }
+            #[cfg(not(target_os = "linux"))]
             install_tray(app.handle())?;
             handle_desktop_action(app.handle(), &launch_args);
             log::info!("[app] setup complete");

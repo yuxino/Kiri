@@ -212,7 +212,29 @@ fn discover_sources() -> Result<(Vec<AudioSource>, Option<String>, Option<String
         });
     connection.complete(operation)?;
     let sources = sources.borrow().clone();
+    let (sink, input) = resolve_pulse_defaults(sink, input, &sources);
     Ok((sources, sink, input))
+}
+
+/// PipeWire can report the Pulse aliases `@DEFAULT_SINK@` / `@DEFAULT_SOURCE@`
+/// when WirePlumber has not published a concrete default device name.
+fn resolve_pulse_defaults(
+    sink: Option<String>,
+    input: Option<String>,
+    sources: &[AudioSource],
+) -> (Option<String>, Option<String>) {
+    let sink = match sink.as_deref() {
+        Some(name) if !name.is_empty() && name != "@DEFAULT_SINK@" => sink,
+        _ => sources.iter().find_map(|source| source.monitor_of.clone()),
+    };
+    let input = match input.as_deref() {
+        Some(name) if !name.is_empty() && name != "@DEFAULT_SOURCE@" => input,
+        _ => sources
+            .iter()
+            .find(|source| source.monitor_of.is_none())
+            .map(|source| source.name.clone()),
+    };
+    (sink, input)
 }
 
 pub fn microphone_devices() -> Result<Vec<crate::microphone::devices::MicrophoneDevice>> {
@@ -1191,6 +1213,26 @@ mod tests {
         )
         .is_ok());
         assert!(validate_audio_continuity(None, Duration::from_millis(10)).is_ok());
+    }
+
+    #[test]
+    fn pulse_default_aliases_resolve_to_a_monitor_and_microphone() {
+        let sources = [
+            source("kiri_qa.monitor", Some("kiri_qa")),
+            source("kiri_qa_mic", None),
+        ];
+        let (sink, input) = resolve_pulse_defaults(
+            Some("@DEFAULT_SINK@".into()),
+            Some("@DEFAULT_SOURCE@".into()),
+            &sources,
+        );
+        assert_eq!(sink.as_deref(), Some("kiri_qa"));
+        assert_eq!(input.as_deref(), Some("kiri_qa_mic"));
+        let selected = select_sources(&sources, sink.as_deref(), input.as_deref(), true, true).unwrap();
+        assert_eq!(
+            selected.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["kiri_qa.monitor", "kiri_qa_mic"]
+        );
     }
 
     #[test]
