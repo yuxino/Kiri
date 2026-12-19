@@ -37,7 +37,7 @@ test("the click ripple stays passive so recording hotkeys keep focus", () => {
 
 test("the keystroke overlay stays passive and is removed with its recording", () => {
   const commands = readFileSync(join(rustRoot, "commands.rs"), "utf8");
-  const keysBuilder = commands.match(/fn create_keys_window\([\s\S]*?\n}\n/)?.[0];
+  const keysBuilder = commands.match(/fn create_keys_window\([\s\S]*?\r?\n}\r?\n/)?.[0];
 
   assert.ok(keysBuilder, "create_keys_window must remain present");
   assert.match(keysBuilder, /\.focused\(false\)/);
@@ -66,7 +66,7 @@ test("the keystroke overlay stays passive and is removed with its recording", ()
 
 test("keystroke labels are never logged or persisted", () => {
   const app = readFileSync(join(rustRoot, "lib.rs"), "utf8");
-  const monitor = app.match(/pub fn ensure_key_monitor\([\s\S]*?\n}\n/)?.[0];
+  const monitor = app.match(/pub fn ensure_key_monitor\([\s\S]*?\r?\n}\r?\n/)?.[0];
   const formatter = readFileSync(join(rustRoot, "core", "key_combo.rs"), "utf8");
 
   assert.ok(monitor, "ensure_key_monitor must remain present");
