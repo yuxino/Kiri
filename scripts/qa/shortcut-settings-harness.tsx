@@ -14,6 +14,9 @@ import "../../src/styles/design-system.css";
 const params = new URLSearchParams(location.search);
 const platform = params.get("platform") || "macos";
 const mac = platform === "macos", wayland = platform === "wayland";
+const windows = platform === "windows" || platform === "portable";
+const elevated = params.get("elevated") === "1";
+const relaunchFails = params.get("relaunchFail") === "1";
 const language = params.get("lang") || "en";
 if (isLanguage(language)) await loadLanguage(language);
 const zoom = Number(params.get("zoom")) || 1;
@@ -82,8 +85,14 @@ mockIPC((command, payload) => {
     case "set_capture_shortcut_editing": qa.editing = !!data.editing; return;
     case "get_ocr_provider_settings": return {schemaVersion: 1, activeEngine: {kind: "local"}, profiles: []};
     case "get_dock_visibility": return {supported: mac, visible: true};
+    case "get_gif_quality": return "high";
     case "get_library_status": return {availability: "ready", isDefault: true, locationLabel: "QA library"};
     case "get_portal_shortcuts": case "update_portal_shortcuts": return {status: "unavailable", revision: 1, bindings: [], canConfigure: false};
+    case "get_elevation_status": return {supported: windows, elevated};
+    case "relaunch_as_administrator":
+      qa.calls.push({command, payload});
+      if (relaunchFails) throw "Couldn't relaunch Kiri as administrator.";
+      return;
     default:
       if (command.startsWith("plugin:event|") || command.startsWith("plugin:window|")) return;
       throw new Error(`Unexpected isolated settings command: ${command}`);

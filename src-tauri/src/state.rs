@@ -16,6 +16,7 @@ use crate::capture::{CapturedDisplay, PlatformRecorder};
 use crate::core::annotation::{AnnotationAppearance, AnnotationDocument};
 use crate::core::asset::CaptureAsset;
 use crate::core::geometry::Rect;
+use crate::core::gif_quality::GifQuality;
 use crate::core::library::AssetLibrary;
 use crate::core::library_location::LibraryContext;
 use crate::core::policy::RecordingOptions;
@@ -49,6 +50,11 @@ pub struct AppState {
     /// that explicitly enable click highlights and removed when they finish.
     pub click_monitor:
         std::sync::Mutex<Option<Box<dyn crate::platform::ClickMonitorHandle + Send>>>,
+    /// Active key monitor (keystroke overlay source), installed only for
+    /// recordings that explicitly enable keystroke display and removed when
+    /// they finish.
+    pub key_monitor:
+        std::sync::Mutex<Option<Box<dyn crate::platform::KeyMonitorHandle + Send>>>,
     pub ocr_providers: Arc<crate::ocr_controller::OcrProviderManager>,
     pub(crate) screenshot_ocr: crate::screenshot_ocr::ScreenshotOcrIndex,
     pub qr_requests: Arc<crate::qr_controller::QrRequests>,
@@ -494,6 +500,10 @@ pub struct NoticeDto {
     pub id: String,
     pub title: String,
     pub symbol: String,
+    /// Optional display time for the passive toast; short status notices
+    /// keep the renderer's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dwell_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -591,6 +601,7 @@ impl AppState {
             gif_controls: Default::default(),
             gif_conversions: Default::default(),
             click_monitor: std::sync::Mutex::new(None),
+            key_monitor: std::sync::Mutex::new(None),
             ocr_providers,
             screenshot_ocr: crate::screenshot_ocr::ScreenshotOcrIndex::open(&config_dir),
             qr_requests: Default::default(),
@@ -621,6 +632,7 @@ pub fn emit_notice(app: &AppHandle, title: String, symbol: String) {
         id: uuid::Uuid::new_v4().to_string(),
         title,
         symbol,
+        dwell_ms: None,
     };
     show_completion_toast(app, &notice, None);
 }
@@ -638,8 +650,31 @@ pub fn emit_notice_on_monitor(
         id: uuid::Uuid::new_v4().to_string(),
         title,
         symbol,
+        dwell_ms: None,
     };
     show_completion_toast(app, &notice, monitor);
+}
+
+/// Passive notice that stays long enough to be read. Used for full-sentence
+/// hints, which also get a taller card so wrapped translations are not clipped.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn emit_hint(app: &AppHandle, title: String, symbol: String, dwell_ms: u64) {
+    let notice = NoticeDto {
+        id: uuid::Uuid::new_v4().to_string(),
+        title,
+        symbol,
+        dwell_ms: Some(dwell_ms),
+    };
+    show_completion_toast(app, &notice, None);
+}
+
+/// True while Kiri's resident feedback window is on screen. A passive hint
+/// must not take that window from a completion card or an undo prompt.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn toast_is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("toast")
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
 }
 
 /// Library-scoped notice: shown only inside the library window, never as a
@@ -651,6 +686,7 @@ pub fn emit_notice_local(app: &AppHandle, title: String, symbol: String) {
         id: uuid::Uuid::new_v4().to_string(),
         title,
         symbol,
+        dwell_ms: None,
     };
     let _ = app.emit("notice", notice);
 }
@@ -793,6 +829,11 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
         }
     }
     let label = "toast";
+    let height = if notice.dwell_ms.is_some() { 72.0 } else { 60.0 };
+    let dwell = notice
+        .dwell_ms
+        .map(|dwell| format!("&dwellMs={dwell}"))
+        .unwrap_or_default();
     let window = match app.get_webview_window(label) {
         Some(window) => window,
         None => {
@@ -801,7 +842,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
                 label,
                 WebviewUrl::App(
                     format!(
-                        "index.html?window=toast&title={}&symbol={}",
+                        "index.html?window=toast&title={}&symbol={}{dwell}",
                         urlencode(&notice.title),
                         urlencode(&notice.symbol),
                     )
@@ -818,7 +859,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
             .resizable(false)
             .focused(false)
             .visible(false)
-            .inner_size(360.0, 60.0)
+            .inner_size(360.0, height)
             .position(0.0, 0.0);
             let window = match builder.build() {
                 Ok(window) => window,
@@ -839,7 +880,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
         })
         .or_else(|| app.primary_monitor().ok().flatten());
     if let Some(monitor) = target_monitor {
-        position_completion_toast(&window, &monitor, 60.0);
+        position_completion_toast(&window, &monitor, height);
     }
 
     // Content is delivered via event so the resident window can update in
@@ -972,7 +1013,7 @@ fn show_completion_preview_inner(
 fn focused_kiri_monitor(app: &AppHandle) -> Option<Monitor> {
     app.webview_windows()
         .into_iter()
-        .filter(|(label, _)| label != "toast" && label != "ripple" && label != "confirm")
+        .filter(|(label, _)| label != "toast" && label != "ripple" && label != "keys" && label != "confirm")
         .find_map(|(_, window)| {
             window
                 .is_focused()
@@ -1183,6 +1224,26 @@ pub fn save_recording_options(
     options: &RecordingOptions,
 ) -> std::io::Result<()> {
     save_preference_at(&recording_options_path(app), &options.normalized())
+}
+
+/// Access the GIF quality preference storage.
+pub fn gif_quality_path(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("gif-quality.json")
+}
+
+/// An unreadable or unknown preference keeps the historical GIF export.
+pub fn load_gif_quality(app: &AppHandle) -> GifQuality {
+    std::fs::read(gif_quality_path(app))
+        .ok()
+        .and_then(|data| serde_json::from_slice::<GifQuality>(&data).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_gif_quality(app: &AppHandle, quality: GifQuality) -> std::io::Result<()> {
+    save_preference_at(&gif_quality_path(app), &quality)
 }
 
 // Annotation appearance is shared by the capture overlay and editor. Keep it

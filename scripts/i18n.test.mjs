@@ -302,6 +302,21 @@ test("an open confirmation follows language changes without freezing the library
   library.unmount(); dialog.unmount();
 });
 
+test("the Windows administrator tray item matches each complete UI dictionary", () => {
+  const key = "Relaunch as Administrator";
+  const libSource = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const start = libSource.indexOf("fn windows_tray_relaunch_label(");
+  assert.ok(start > 0, "the Windows tray relaunch label must exist");
+  const block = libSource.slice(start, libSource.indexOf("#[cfg(test)]", start));
+  assert.equal(dictionaries.en[key], key);
+  for (const language of languages.filter(language => language !== "en")) {
+    const match = block.match(new RegExp(`"${language}" => "([^"]*)",`));
+    assert.ok(match, `tray relaunch label: ${language}`);
+    assert.equal(match[1], dictionaries[language][key], `tray relaunch label: ${language}`);
+  }
+  assert.match(block, /_ => "Relaunch as Administrator",/);
+});
+
 test("confirmation localizes the batch count while preserving caller-owned raw text", async () => {
   const locale = moduleAt("../src/i18n/index.ts");
   await locale.loadLanguage("fr");

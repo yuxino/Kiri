@@ -11,6 +11,7 @@ import "../../src/styles/design-system.css";
 
 const params = new URLSearchParams(location.search);
 const platform = params.get("platform") || "macos";
+let gifQuality = params.get("gifQuality") || "high";
 const isWindows = platform === "windows" || platform === "portable";
 const language = params.get("lang") || "zh-Hans";
 if (isLanguage(language)) await loadLanguage(language);
@@ -58,6 +59,10 @@ mockIPC((command, payload) => {
     case "get_ocr_provider_settings": return {schemaVersion: 1, activeEngine: {kind: "local"}, profiles: []};
     case "get_dock_visibility": return {supported: platform === "macos", visible: true};
     case "get_startup_settings": return {supported: true, enabled: false};
+    case "get_gif_quality": return gifQuality;
+    case "set_gif_quality":
+      gifQuality = (payload as {quality?: string} | undefined)?.quality ?? gifQuality;
+      qa.calls.push({command, payload}); return gifQuality;
     case "get_library_status": return {availability: "ready", isDefault: true, locationLabel: "QA library"};
     case "copy_support_info": case "open_support_folder": case "open_project_page":
       qa.calls.push({command, payload}); return;

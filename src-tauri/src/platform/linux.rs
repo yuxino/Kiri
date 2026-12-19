@@ -15,8 +15,9 @@ use tauri::Manager;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask};
 
-use super::{ClickMonitorHandle, MicrophoneAccess};
+use super::{ClickMonitorHandle, KeyMonitorHandle, MicrophoneAccess};
 use crate::core::geometry::Rect;
+use crate::core::key_combo::KeyStroke;
 
 #[derive(Clone, Copy)]
 struct X11FocusTarget {
@@ -510,6 +511,17 @@ pub fn start_click_monitor(
 ) -> Result<Box<dyn ClickMonitorHandle + Send>> {
     Err(anyhow!(
         "Global click highlights are not available on this Linux session yet."
+    ))
+}
+
+pub fn start_key_monitor(
+    _callback: Arc<dyn Fn(KeyStroke) + Send + Sync>,
+) -> Result<Box<dyn KeyMonitorHandle + Send>> {
+    // Neither X11 nor Wayland offers a portable way to observe another
+    // application's key presses without an extra daemon or compositor
+    // protocol, so the option stays off instead of shipping a partial path.
+    Err(anyhow!(
+        "Keystroke display is not available on this Linux session yet."
     ))
 }
 

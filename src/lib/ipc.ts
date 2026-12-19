@@ -104,6 +104,11 @@ export interface StartupSettingsDto {
   requiresApproval: boolean;
 }
 
+export interface ElevationStatusDto {
+  supported: boolean;
+  elevated: boolean;
+}
+
 export interface DockVisibilityDto {
   supported: boolean;
   visible: boolean;
@@ -140,6 +145,7 @@ export interface RecordingOptions {
   microphoneDeviceId?: string | null;
   showsCursor: boolean;
   highlightsClicks: boolean;
+  showsKeystrokes: boolean;
 }
 
 export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
@@ -150,6 +156,7 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   microphoneDeviceId: null,
   showsCursor: true,
   highlightsClicks: false,
+  showsKeystrokes: false,
 };
 
 export interface RecordingState {
@@ -175,6 +182,9 @@ export interface GifConversionStateDto {
   progress: number | null;
   error: string | null;
 }
+
+/** Saved GIF size/quality level; every GIF export reads it. */
+export type GifQuality = "high" | "medium" | "low";
 
 export interface ErrorDto {
   message: string;
@@ -218,6 +228,7 @@ export interface PlatformCapabilitiesDto {
   systemAudio: boolean;
   microphone: boolean;
   clickHighlights: boolean;
+  keystrokeDisplay: boolean;
   videoEditing: boolean;
   videoSpeedEditing: boolean;
   videoEffectsEditing: boolean;
@@ -339,6 +350,8 @@ export const api = {
   getStartupSettings: () => invoke<StartupSettingsDto>("get_startup_settings"),
   setStartupEnabled: (enabled: boolean) => invoke<StartupSettingsDto>("set_startup_enabled", { enabled }),
   openSystemStartupSettings: () => invoke<void>("open_system_startup_settings"),
+  getElevationStatus: () => invoke<ElevationStatusDto>("get_elevation_status"),
+  relaunchAsAdministrator: () => invoke<void>("relaunch_as_administrator"),
   getDockVisibility: () => invoke<DockVisibilityDto>("get_dock_visibility"),
   setDockVisibility: (visible: boolean) => invoke<void>("set_dock_visibility", { visible }),
   chooseLibraryLocation: () => invoke<LibraryStatusDto>("choose_library_location"),
@@ -399,6 +412,8 @@ export const api = {
   getGifConversionStates: () => invoke<GifConversionStateDto[]>("get_gif_conversion_states"),
   cancelGifConversion: (id: string) => invoke<boolean>("cancel_gif_conversion", { id }),
   convertToGif: (id: string) => invoke<void>("convert_to_gif", { id }),
+  getGifQuality: () => invoke<GifQuality>("get_gif_quality"),
+  setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
 
   startCapture: () => invoke<CaptureContextDto>("start_capture"),
   cancelCapture: () => invoke<void>("cancel_capture"),

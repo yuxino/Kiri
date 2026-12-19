@@ -204,6 +204,7 @@ cover MP4/GIF encoding and merging. Check the candidate's reports for results.
 | Saved videos | Playback, thumbnails, GIF conversion, normal-speed cuts/reordering and MP4 export with source audio | System GStreamer codecs required; no speed changes, effects, masks, annotations or stickers; installed-app acceptance remains separate |
 | Audio | Optional system audio, microphone or both in MP4; explicit microphone check | Requires local PulseAudio or PipeWire-Pulse and GStreamer audio plugins; real-device acceptance remains separate |
 | Click highlights | Unavailable | No click ripple |
+| Keystroke display | Unavailable | No on-screen keys |
 | Updates | Manual replacement `.deb` | No Linux in-app installation or signed updater feed |
 
 GTK retains clipboard ownership after capture closes while Kiri is running.

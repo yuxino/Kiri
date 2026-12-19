@@ -45,6 +45,7 @@ mod state;
 mod thumbnail;
 mod updates;
 mod window_tasks;
+mod windows_elevation;
 
 use tauri::{Emitter, Manager};
 
@@ -52,6 +53,12 @@ use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // A relaunch helper never becomes a Kiri instance, so it must not reach
+    // the single-instance plugin below.
+    #[cfg(windows)]
+    if windows_elevation::run_relaunch_helper() {
+        return;
+    }
     diagnostics::init();
     log::info!(
         "[app] process starting version={} pid={} platform={}",
@@ -158,6 +165,8 @@ pub fn run() {
             // opening. Settings surfaces the unavailable binding and lets the
             // user retry after releasing the conflict.
             shortcut_settings::register_all(app.handle());
+            #[cfg(windows)]
+            windows_elevation::start_foreground_watch(app.handle());
             portal_shortcuts::init(app.handle());
             install_tray(app.handle())?;
             handle_desktop_action(app.handle(), &launch_args);
@@ -253,6 +262,8 @@ pub fn run() {
             startup_settings::get_startup_settings,
             startup_settings::set_startup_enabled,
             startup_settings::open_system_startup_settings,
+            windows_elevation::get_elevation_status,
+            windows_elevation::relaunch_as_administrator,
             dock_settings::get_dock_visibility,
             dock_settings::set_dock_visibility,
             commands::get_asset_availability,
@@ -286,6 +297,8 @@ pub fn run() {
             commands::convert_to_gif,
             commands::cancel_gif_conversion,
             commands::get_gif_conversion_states,
+            commands::get_gif_quality,
+            commands::set_gif_quality,
             commands::export_video_copy,
             commands::cancel_video_export,
             video_project_commands::load_video_project,
@@ -535,6 +548,61 @@ pub fn ensure_click_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Installs the global key monitor for the keystroke overlay. Like the click
+/// monitor it is installed ON DEMAND (only while recording with keystrokes
+/// enabled) and needs the same macOS Input Monitoring permission.
+///
+/// Event contract with the overlay window (`index.html?window=keys`): event
+/// `keys-press`, payload `{ "combo": "<keycap label>" }`. It is emitted only
+/// while a recording is actively capturing, for the first key-down of a
+/// non-modifier key, and never for Kiri's own pause/stop shortcuts. The label
+/// is formatted here and exists only for the overlay: it is never logged or
+/// written anywhere.
+pub fn ensure_key_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use crate::core::key_combo::{format_key_combo, KeyPlatform, KeyStroke};
+    {
+        let state = app.state::<AppState>();
+        if state.key_monitor.lock().unwrap().is_some() {
+            return Ok(());
+        }
+    }
+    let handle = app.clone();
+    let callback: std::sync::Arc<dyn Fn(KeyStroke) + Send + Sync> =
+        std::sync::Arc::new(move |stroke| {
+            let active = {
+                let state = handle.state::<AppState>();
+                let recording = state.recording.lock().unwrap();
+                recording.is_recording
+                    && recording
+                        .configuration
+                        .as_ref()
+                        .map(|configuration| configuration.options.shows_keystrokes)
+                        .unwrap_or(false)
+            };
+            if !active || is_recording_control_shortcut(&handle, &stroke) {
+                return;
+            }
+            let combo = format_key_combo(&stroke, KeyPlatform::current());
+            let _ = handle.emit("keys-press", serde_json::json!({ "combo": combo }));
+        });
+    let monitor = platform::start_key_monitor(callback).map_err(tauri::Error::Anyhow)?;
+    let state = app.state::<AppState>();
+    *state.key_monitor.lock().unwrap() = Some(monitor);
+    Ok(())
+}
+
+/// Kiri's own recording controls must stay out of the exported video, so the
+/// keys that pause or stop the recording are never shown in the overlay.
+fn is_recording_control_shortcut(app: &tauri::AppHandle, stroke: &crate::core::key_combo::KeyStroke) -> bool {
+    [
+        shortcut_settings::ShortcutAction::RecordingPauseResume,
+        shortcut_settings::ShortcutAction::RecordingStop,
+    ]
+    .into_iter()
+    .filter_map(|action| shortcut_settings::current(app, action))
+    .any(|shortcut| stroke.matches_shortcut(shortcut))
+}
+
 /// Explicit local commands use the same guarded action dispatch as native
 /// shortcuts. This also permits desktop automation without synthesizing keys.
 fn handle_desktop_action(app: &tauri::AppHandle, args: &[String]) -> bool {
@@ -754,6 +822,21 @@ fn build_tray_menu(
     }
     #[cfg(not(target_os = "linux"))]
     let _ = phase;
+    #[cfg(windows)]
+    if !crate::windows_elevation::is_elevated() {
+        // Windows only: the explicit, UAC-gated way to make shortcuts work
+        // over elevated windows. Hidden once Kiri already runs elevated.
+        menu.insert(
+            &MenuItem::with_id(
+                app,
+                "relaunch-elevated",
+                windows_tray_relaunch_label(language),
+                true,
+                None::<&str>,
+            )?,
+            2,
+        )?;
+    }
     Ok(menu)
 }
 
@@ -943,6 +1026,14 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "pause-recording" => linux_recording_action(app, false),
             #[cfg(target_os = "linux")]
             "stop-recording" => linux_recording_action(app, true),
+            #[cfg(windows)]
+            "relaunch-elevated" => {
+                if let Err(error) = crate::windows_elevation::relaunch(app) {
+                    log::warn!("[tray] elevated relaunch failed: {error}");
+                    crate::state::emit_error(app, error.clone(), None);
+                    crate::state::emit_notice(app, error, "exclamationmark.triangle".into());
+                }
+            }
             "quit" => {
                 app.exit(0);
             }
@@ -1128,6 +1219,32 @@ fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
         "nl" => ("Bibliotheek openen", "Vastleggen", "Kiri afsluiten"),
         "uk" => ("Відкрити бібліотеку", "Захопити", "Вийти з Kiri"),
         _ => ("Open Library", "Capture", "Quit Kiri"),
+    }
+}
+
+/// Tray label for the Windows-only relaunch action. The frontend parity test
+/// checks it against the complete application dictionaries.
+#[cfg(windows)]
+fn windows_tray_relaunch_label(language: &str) -> &'static str {
+    match language {
+        "zh-Hans" => "以管理员身份重新启动",
+        "zh-Hant" => "以系統管理員身分重新啟動",
+        "ja" => "管理者として再起動",
+        "de" => "Als Administrator neu starten",
+        "ko" => "관리자 권한으로 다시 시작",
+        "fr" => "Relancer en tant qu’administrateur",
+        "ru" => "Перезапустить от имени администратора",
+        "es" => "Reiniciar como administrador",
+        "pt-BR" => "Reiniciar como administrador",
+        "it" => "Riavvia come amministratore",
+        "th" => "เปิดใหม่ในฐานะผู้ดูแลระบบ",
+        "vi" => "Khởi chạy lại với quyền quản trị",
+        "id" => "Jalankan Ulang sebagai Administrator",
+        "tr" => "Yönetici Olarak Yeniden Başlat",
+        "pl" => "Uruchom ponownie jako administrator",
+        "nl" => "Opnieuw starten als beheerder",
+        "uk" => "Перезапустити від імені адміністратора",
+        _ => "Relaunch as Administrator",
     }
 }
 

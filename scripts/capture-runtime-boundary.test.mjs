@@ -35,6 +35,49 @@ test("the click ripple stays passive so recording hotkeys keep focus", () => {
   assert.match(rippleBuilder, /set_window_click_through\(app, "ripple"\)/);
 });
 
+test("the keystroke overlay stays passive and is removed with its recording", () => {
+  const commands = readFileSync(join(rustRoot, "commands.rs"), "utf8");
+  const keysBuilder = commands.match(/fn create_keys_window\([\s\S]*?\r?\n}\r?\n/)?.[0];
+
+  assert.ok(keysBuilder, "create_keys_window must remain present");
+  assert.match(keysBuilder, /\.focused\(false\)/);
+  assert.match(keysBuilder, /\.focusable\(false\)/);
+  assert.match(keysBuilder, /set_window_click_through\(app, "keys"\)/);
+  // Unlike the recording controls, the overlay is meant to be captured.
+  assert.doesNotMatch(keysBuilder, /set_content_protected|set_window_capture_excluded/);
+
+  // The monitor and its window only live for the recording that asked for them.
+  assert.match(
+    commands,
+    /fn cleanup_abandoned_recording\([\s\S]*?stop_click_monitor\(app\);\s*stop_key_monitor\(app\);/,
+    "a cancelled recording must remove the key monitor",
+  );
+  assert.match(
+    commands,
+    /stop_click_monitor\(&app\);\s*stop_key_monitor\(&app\);\s*close_recording_windows\(&app\);/,
+    "a finished recording must remove the key monitor before closing its windows",
+  );
+  assert.match(commands, /\["countdown", "control-panel", "recording-region", "ripple", "keys"\]/);
+  const capabilities = JSON.parse(
+    readFileSync(join(repositoryRoot, "src-tauri", "capabilities", "default.json"), "utf8"),
+  );
+  assert.ok(capabilities.windows.includes("keys"), "the overlay window needs its event capability");
+});
+
+test("keystroke labels are never logged or persisted", () => {
+  const app = readFileSync(join(rustRoot, "lib.rs"), "utf8");
+  const monitor = app.match(/pub fn ensure_key_monitor\([\s\S]*?\r?\n}\r?\n/)?.[0];
+  const formatter = readFileSync(join(rustRoot, "core", "key_combo.rs"), "utf8");
+
+  assert.ok(monitor, "ensure_key_monitor must remain present");
+  assert.match(monitor, /emit\("keys-press"/);
+  // Kiri's own pause/stop shortcuts must stay out of the exported video.
+  assert.match(monitor, /is_recording_control_shortcut\(&handle, &stroke\)/);
+  for (const source of [monitor, formatter]) {
+    assert.doesNotMatch(source, /log::|println!|eprintln!|dbg!|append_error_log|save_preference/);
+  }
+});
+
 for (const name of ["start_capture_with_mode", "linux_capture_commit"]) {
   test(`${name} rechecks scrolling capture while holding the shared transition lock`, () => {
     const commands = readFileSync(join(rustRoot, "commands.rs"), "utf8");

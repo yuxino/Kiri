@@ -55,6 +55,17 @@ It serves only those video bytes to the local player, exposes no general file or
 application API, and stops when Kiri exits. It does not send media or metadata to
 another device or website.
 
+## Keystroke display
+
+Keystroke display is off by default. While a recording with this option on is
+running, Kiri listens for key presses and shows the pressed key combination in
+an on-screen overlay inside the recording region. The overlay is part of the
+recording, so the keys you press appear in the saved video. Kiri's own pause
+and stop shortcuts are not shown. Key labels are formatted in memory for the
+overlay only: they are never written to the library, logs, or configuration,
+and never sent over the network. The key monitor is removed when the recording
+ends or is cancelled. On macOS this needs the Input Monitoring permission.
+
 ## Update checks when opening Kiri
 
 On macOS and installed Windows builds, opening the main panel checks for

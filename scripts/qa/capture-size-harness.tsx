@@ -44,6 +44,7 @@ function Harness() {
       onUndo={() => {}} onRedo={() => {}} onDone={() => {}} onQr={() => {}} onCancel={() => {}} />
       : <RecordOptionsPanel anchor={rect} bounds={bounds} options={options} onChange={setOptions}
         micSupported={false} systemAudioSupported={false} clickHighlightsSupported={false}
+        keystrokeDisplaySupported={false} gifQuality="medium"
         trayRecordingControls={false} sizeControlsOpen={sizeOpen}
         onToggleSize={() => setSizeOpen(open => !open)} onStart={() => {}} onCancel={() => {}} />}
     <nav style={{ display: "flex", alignItems: "center", gap: 16, position: "absolute", bottom: 20, left: 24, fontSize: 11, color: "#777" }}>

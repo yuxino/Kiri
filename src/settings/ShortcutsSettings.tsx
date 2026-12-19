@@ -3,6 +3,7 @@ import { Info, RotateCcw, X } from "lucide-react";
 import { KiriIcon, type IconName } from "../components/KiriIcons";
 import { api, onShortcutRecorded, onShortcutSettingsChanged, type ShortcutAction, type ShortcutSettingDto } from "../lib/ipc";
 import { fmt, t } from "../i18n";
+import { AdministratorShortcutsAction } from "./AdministratorShortcutsAction";
 import { PortalShortcutsCard } from "./PortalShortcutsCard";
 
 // Native interception changes must remain ordered even if the page is left and
@@ -241,6 +242,7 @@ export function ShortcutsSettings() {
                 aria-describedby="shortcut-priority-help"><Info size={14} aria-hidden="true" /></button>
               <span id="shortcut-priority-help" role="tooltip">{t("Global shortcuts take priority over the same keys in other apps. Change or disable any you already use.")}</span>
             </span>}
+            <AdministratorShortcutsAction />
           </div>
           {systemManaged ? <p>{t("Your desktop manages global shortcuts on Wayland.")}</p> :
             <div className="kiri-shortcut-instruction" data-editing={editing !== null || undefined}>

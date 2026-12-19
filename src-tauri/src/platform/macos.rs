@@ -13,14 +13,15 @@ use objc2_core_foundation::CFRunLoop;
 use tauri::{AppHandle, Manager};
 
 use objc2_app_kit::{
-    NSAccessibility, NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSPanel, NSRunningApplication,
-    NSScreenSaverWindowLevel, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
-    NSWindowStyleMask, NSWorkspace,
+    NSAccessibility, NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSEventModifierFlags,
+    NSPanel, NSRunningApplication, NSScreenSaverWindowLevel, NSView, NSWindow,
+    NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::kCFRunLoopDefaultMode;
 use objc2_foundation::{MainThreadMarker, NSArray, NSRect, NSString, NSURL};
 
-use super::{ClickMonitorHandle, MicrophoneAccess, TransientWindowPolicy};
+use super::{ClickMonitorHandle, KeyMonitorHandle, MicrophoneAccess, TransientWindowPolicy};
+use crate::core::key_combo::{KeyModifiers, KeyStroke};
 
 pub fn activate_application(pid: u32) {
     // Focus restoration is also reached from async recording finalization.
@@ -338,7 +339,7 @@ pub fn set_window_capture_excluded(app: &AppHandle, label: &str, excluded: bool)
 }
 
 // ---------------------------------------------------------------------------
-// Global click monitor (for the recording ripple) — NSEvent global monitor
+// Global input monitors (click ripple, keystroke overlay) — NSEvent monitors
 // ---------------------------------------------------------------------------
 
 pub struct ClickMonitor {
@@ -372,9 +373,20 @@ impl Drop for ClickMonitor {
     }
 }
 
-pub fn start_click_monitor(
-    callback: Arc<dyn Fn(f64, f64) + Send + Sync>,
-) -> Result<Box<dyn ClickMonitorHandle + Send>> {
+/// The keystroke overlay shares the click monitor's lifecycle: the native
+/// monitor is removed when the handle is stopped or dropped.
+pub struct KeyMonitor(ClickMonitor);
+
+impl KeyMonitorHandle for KeyMonitor {
+    fn stop(mut self: Box<Self>) {
+        self.0.shutdown();
+    }
+}
+
+/// Both monitors observe other applications' events, which macOS only allows
+/// with the Input Monitoring permission. It is requested on demand, so an
+/// unused feature never prompts at launch.
+fn ensure_listen_event_access(purpose: &str) -> Result<()> {
     static INPUT_MONITORING_AUTHORIZED: std::sync::atomic::AtomicBool =
         std::sync::atomic::AtomicBool::new(false);
     if !INPUT_MONITORING_AUTHORIZED.load(std::sync::atomic::Ordering::Acquire) {
@@ -382,12 +394,20 @@ pub fn start_click_monitor(
         let authorized = CGPreflightListenEventAccess() || CGRequestListenEventAccess();
         if !authorized {
             return Err(anyhow::anyhow!(
-                "macOS Input Monitoring permission is required for click highlights"
+                "macOS Input Monitoring permission is required for {purpose}"
             ));
         }
         INPUT_MONITORING_AUTHORIZED.store(true, std::sync::atomic::Ordering::Release);
     }
+    Ok(())
+}
 
+/// Installs one global NSEvent monitor on its own run-loop thread and waits
+/// until the native monitor exists. The handler runs on that thread.
+fn start_global_monitor<F>(mask: NSEventMask, handler: F) -> Result<ClickMonitor>
+where
+    F: Fn(&NSEvent) + Send + 'static,
+{
     let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = stop_flag.clone();
     let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
@@ -400,12 +420,10 @@ pub fn start_click_monitor(
         };
         let block = RcBlock::new(move |event: std::ptr::NonNull<NSEvent>| {
             let event = unsafe { &*event.as_ptr() };
-            callback(event.locationInWindow().x, event.locationInWindow().y);
+            handler(event);
         });
-        let Some(monitor) = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
-            NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown,
-            &block,
-        ) else {
+        let Some(monitor) = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &block)
+        else {
             let _ = ready_tx.send(false);
             return;
         };
@@ -419,30 +437,111 @@ pub fn start_click_monitor(
         unsafe { NSEvent::removeMonitor(&monitor) };
     });
     match ready_rx.recv() {
-        Ok(true) => Ok(Box::new(ClickMonitor {
+        Ok(true) => Ok(ClickMonitor {
             stop_flag,
             thread: Some(thread),
-        })),
+        }),
         Ok(false) => {
             let _ = thread.join();
             Err(anyhow::anyhow!(
-                "macOS did not install the global click monitor"
+                "macOS did not install the global input monitor"
             ))
         }
         Err(error) => {
             let _ = thread.join();
             Err(anyhow::anyhow!(
-                "global click monitor setup ended before reporting readiness: {error}"
+                "global input monitor setup ended before reporting readiness: {error}"
             ))
         }
     }
 }
 
+pub fn start_click_monitor(
+    callback: Arc<dyn Fn(f64, f64) + Send + Sync>,
+) -> Result<Box<dyn ClickMonitorHandle + Send>> {
+    ensure_listen_event_access("click highlights")?;
+    let monitor = start_global_monitor(
+        NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown,
+        move |event| {
+            callback(event.locationInWindow().x, event.locationInWindow().y);
+        },
+    )?;
+    Ok(Box::new(monitor))
+}
+
+pub fn start_key_monitor(
+    callback: Arc<dyn Fn(KeyStroke) + Send + Sync>,
+) -> Result<Box<dyn KeyMonitorHandle + Send>> {
+    ensure_listen_event_access("keystroke display")?;
+    let monitor = start_global_monitor(NSEventMask::KeyDown, move |event| {
+        // Holding a key repeats the same key-down; only the first press is
+        // shown, so a held key does not flood the overlay.
+        if event.isARepeat() {
+            return;
+        }
+        let characters = event
+            .charactersIgnoringModifiers()
+            .map(|text| text.to_string());
+        let stroke = KeyStroke::from_macos(
+            event.keyCode(),
+            characters.as_deref(),
+            key_modifiers(event.modifierFlags()),
+        );
+        if let Some(stroke) = stroke {
+            callback(stroke);
+        }
+    })?;
+    Ok(Box::new(KeyMonitor(monitor)))
+}
+
+fn key_modifiers(flags: NSEventModifierFlags) -> KeyModifiers {
+    KeyModifiers {
+        control: flags.contains(NSEventModifierFlags::Control),
+        alt: flags.contains(NSEventModifierFlags::Option),
+        shift: flags.contains(NSEventModifierFlags::Shift),
+        meta: flags.contains(NSEventModifierFlags::Command),
+    }
+}
+
 #[cfg(test)]
 mod transient_window_tests {
-    use objc2_app_kit::NSWindowCollectionBehavior;
+    use objc2_app_kit::{NSEventModifierFlags, NSWindowCollectionBehavior};
 
-    use super::{transient_window_behavior, TransientWindowPolicy};
+    use super::{key_modifiers, transient_window_behavior, TransientWindowPolicy};
+    use crate::core::key_combo::KeyModifiers;
+
+    #[test]
+    fn event_flags_map_to_the_overlay_modifiers() {
+        let all = NSEventModifierFlags::Control
+            | NSEventModifierFlags::Option
+            | NSEventModifierFlags::Shift
+            | NSEventModifierFlags::Command;
+        assert_eq!(
+            key_modifiers(all),
+            KeyModifiers {
+                control: true,
+                alt: true,
+                shift: true,
+                meta: true,
+            }
+        );
+        // Caps Lock, Fn and the numeric-pad flag are not overlay modifiers.
+        assert_eq!(
+            key_modifiers(
+                NSEventModifierFlags::CapsLock
+                    | NSEventModifierFlags::Function
+                    | NSEventModifierFlags::NumericPad
+            ),
+            KeyModifiers::default()
+        );
+        assert_eq!(
+            key_modifiers(NSEventModifierFlags::Command),
+            KeyModifiers {
+                meta: true,
+                ..Default::default()
+            }
+        );
+    }
 
     #[test]
     fn fullscreen_policy_replaces_incompatible_space_flags() {

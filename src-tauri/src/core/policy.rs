@@ -23,6 +23,10 @@ pub struct RecordingOptions {
     pub microphone_device_id: Option<String>,
     pub shows_cursor: bool,
     pub highlights_clicks: bool,
+    /// Show the pressed key combinations on screen while recording. The
+    /// labels exist only in the live overlay; they are never stored.
+    #[serde(default)]
+    pub shows_keystrokes: bool,
 }
 
 impl Default for RecordingOptions {
@@ -35,6 +39,7 @@ impl Default for RecordingOptions {
             microphone_device_id: None,
             shows_cursor: true,
             highlights_clicks: false,
+            shows_keystrokes: false,
         }
     }
 }
@@ -203,7 +208,22 @@ mod tests {
         assert!(options.captures_system_audio);
         assert!(options.captures_microphone);
         assert_eq!(options.microphone_device_id, None);
+        assert!(!options.shows_keystrokes, "preferences saved before keystroke display stay off");
         assert!(options.normalized().uses_countdown);
+    }
+
+    #[test]
+    fn keystroke_display_is_opt_in_and_independent_of_the_pointer() {
+        assert!(!RecordingOptions::default().shows_keystrokes);
+        let options = RecordingOptions {
+            shows_cursor: false,
+            shows_keystrokes: true,
+            ..Default::default()
+        };
+        assert!(options.normalized().shows_keystrokes);
+        let encoded = serde_json::to_string(&options).unwrap();
+        assert!(encoded.contains("\"showsKeystrokes\":true"));
+        assert_eq!(serde_json::from_str::<RecordingOptions>(&encoded).unwrap(), options);
     }
 
     #[test]

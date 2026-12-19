@@ -14,9 +14,9 @@
 | Windows 11 · x64 | `.exe`-Installer ausführen oder Portable ZIP entpacken und `kiri.exe` starten. |
 | Ubuntu 24.04 · x64 · GNOME / X11 | `.deb` herunterladen und `sudo apt install ./kiri_VERSION_amd64.deb` mit dem tatsächlichen Dateinamen ausführen. |
 
-macOS benötigt die Berechtigung für Bildschirm- und Systemaudioaufnahme. Klickmarkierungen benötigen zusätzlich Eingabeüberwachung; Mikrofonaufnahme erfordert macOS 15+. Die App ist nicht von Apple notarisiert. Bei einer Blockierung verwenden Sie Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen. Windows-Pakete sind nicht Authenticode-signiert; SmartScreen kann warnen.
+macOS benötigt die Berechtigung für Bildschirm- und Systemaudioaufnahme. Klickmarkierungen und die Anzeige von Tastenanschlägen benötigen zusätzlich Eingabeüberwachung; Mikrofonaufnahme erfordert macOS 15+. Die App ist nicht von Apple notarisiert. Bei einer Blockierung verwenden Sie Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen. Windows-Pakete sind nicht Authenticode-signiert; SmartScreen kann warnen.
 
-Linux: Wayland-Aufnahme unterstützt einen angeschlossenen Bildschirm. MP4-Aufnahmen können Systemton und Mikrofon über den lokalen PulseAudio- oder PipeWire-Dienst enthalten. Klickmarkierungen sind noch nicht verfügbar. Gespeicherte Videos unterstützen einfache Schnitte und MP4-Export; erweiterte Videoeffekte sind nicht verfügbar. Einrichtung und Aufnahmesteuerung stehen im [Linux-Leitfaden](linux.md).
+Linux: Wayland-Aufnahme unterstützt einen angeschlossenen Bildschirm. MP4-Aufnahmen können Systemton und Mikrofon über den lokalen PulseAudio- oder PipeWire-Dienst enthalten. Klickmarkierungen und die Anzeige von Tastenanschlägen sind noch nicht verfügbar. Gespeicherte Videos unterstützen einfache Schnitte und MP4-Export; erweiterte Videoeffekte sind nicht verfügbar. Einrichtung und Aufnahmesteuerung stehen im [Linux-Leitfaden](linux.md).
 
 Updates: macOS und installierte Windows-Versionen prüfen beim Öffnen des Hauptfensters auf Updates. Das Label „Update“ neben Einstellungen weist auf eine neuere Version hin; laden und installieren Sie sie unter Einstellungen → Über Kiri. Sie können auch manuell prüfen. Bei unterbrochenen In-App-Downloads unter macOS und installierten Windows-Versionen bleiben bereits geladene Daten auch nach einem Neustart erhalten und lassen sich über **Download fortsetzen** weiterführen; fertige Pakete werden vor der Installation weiterhin signaturgeprüft. Linux und Windows Portable benötigen ein neues Paket von Releases. Einstellungen und Aufnahmen der Portable-Version bleiben im Windows-Benutzerprofil.
 
@@ -70,6 +70,8 @@ Kiri registriert diese beiden nativen Belegungen beim Start einer Aufnahme und g
 
 Aufnehmen und Text erkennen öffnen die Bereichswahl im jeweiligen Modus. Eine Aufnahme wartet weiterhin auf Start und Countdown; Remote-OCR verlangt weiterhin eine Bestätigung. Ihre vorhandene Screenshot-Kombination bleibt erhalten; stimmt sie mit einer neuen Vorgabe überein, startet die neue Aktion ohne Belegung. Eine doppelte oder nicht verfügbare Ersetzung lässt die bisherige Belegung unverändert. Die Registrierung erkennt nicht jedes interne Kürzel anderer Apps; wählen Sie bei Konflikten eine andere Kombination.
 
+Unter Windows erreichen Tastenkürzel Kiri nicht, solange ein als Administrator ausgeführtes Fenster wie der Task-Manager im Vordergrund ist: Windows blockiert die Eingabe von Apps, die nicht als Administrator laufen. Kiri zeigt dann einen kurzen Hinweis. Um die Tastenkürzel dort zu verwenden, wählen Sie im Tray-Menü oder unter Einstellungen → Tastenkürzel Als Administrator neu starten. Windows fragt um Erlaubnis; wenn Sie ablehnen, startet Kiri wieder normal. Der erhöhte Zustand gilt bis zum Beenden von Kiri; der nächste Start, auch die Anmeldestart-Option, startet Kiri wieder normal.
+
 Unter Wayland verwaltet weiterhin der Desktop die Tasten. Hinterlegen Sie `kiri --capture`, `kiri --record`, `kiri --ocr` oder `kiri --library` in den Tastatureinstellungen des Desktops und `kiri --toggle-recording-pause` sowie `kiri --stop-recording` für Aufnahmen. Die optionale Portal-Einrichtung behält ihre Aktionen für Aufnahme, Pause/Fortsetzen und Stopp. Die Aufnahmebefehle wirken nur auf eine laufende Aufnahme, doch kann der Desktop ihre Tasten im Leerlauf reserviert halten; Kiri kann desktopverwaltete Belegungen zwischen Aufnahmen nicht freigeben.
 
 Klicken Sie vor der Auswahl eines Zeichenwerkzeugs auf die Schieberegler der Screenshot-Leiste, um Breite und Höhe am Auswahlrand zu bearbeiten. Werte sind Ausgabepixel, auch bei Retina. Enter oder Verlassen eines Feldes übernimmt den Wert. Esc verwirft die Eingabe; ein zweites Esc bricht die Aufnahme ab. Pfeiltasten ändern um ein Pixel, mit Shift um zehn. Ein erneuter Klick verbirgt die Werte. Nach Beginn der Anmerkungen steuern die Schieberegler deren Aussehen.
@@ -80,7 +82,9 @@ Während der Texteingabe macht Ctrl/Cmd+Z Textänderungen rückgängig. Enter be
 
 Wenn bei der ersten Aufnahme auf GNOME Wayland kein Berechtigungsdialog erscheint, öffnen Sie die Bibliothek und fordern im Fehlerbanner Zugriff an. Erlauben Sie Screenshots im GNOME-Dialog und versuchen Sie die Aufnahme erneut. Kiri verwirft das Berechtigungsbild. Siehe [Linux-Leitfaden](linux.md).
 
-Die Aufnahmevorbereitung bietet MP4 / GIF, Start und vier nebeneinanderliegende Symbole: Systemton, Mikrofon, Mauszeiger und Klickmarkierungen. Start löst immer einen Countdown von drei Sekunden aus; GIF-Aufnahmen sind ohne Ton. Das Panel passt sich an Auswahl und Bildschirmränder an.
+Die Aufnahmevorbereitung bietet MP4 / GIF, Start und fünf nebeneinanderliegende Symbole: Systemton, Mikrofon, Mauszeiger, Klickmarkierungen und Tastenanschläge. Start löst immer einen Countdown von drei Sekunden aus; GIF-Aufnahmen sind ohne Ton. Das Panel passt sich an Auswahl und Bildschirmränder an.
+
+Die Anzeige von Tastenanschlägen ist standardmäßig aus. Ist sie eingeschaltet, erscheint jede gedrückte Tastenkombination am unteren Rand des Aufnahmebereichs und wird mit dem Video aufgenommen – praktisch für Kürzel-Erklärungen und Tutorials. Modifikatortasten erscheinen als Teil der nächsten gedrückten Taste, eine gehaltene Taste wird nur einmal gezeigt, und Kiris eigene Kürzel zum Pausieren und Stoppen werden nie gezeigt. Tastenbeschriftungen existieren nur im Bildschirm-Overlay: Sie werden weder gespeichert noch protokolliert oder versendet. Geben Sie bei eingeschalteter Anzeige keine Passwörter oder anderen Geheimnisse ein, da sie in der Aufnahme erscheinen würden.
 
 Der kleine Pfeil neben dem Mikrofon öffnet die Auswahl der verfügbaren Eingabegeräte, ohne das Standardgerät des Systems zu ändern. Ist das gewählte Gerät nicht verfügbar oder wird es getrennt, meldet Kiri einen Fehler, statt unbemerkt zu einem anderen Mikrofon zu wechseln.
 
@@ -135,6 +139,8 @@ Im Screenshot-Modus zeigt die Lupe beim Bewegen des Mauszeigers die ursprünglic
 ## GIF-Konvertierung
 
 Beim Konvertieren einer gespeicherten MP4-Datei prüft Kiri zuerst die Video-Dekodierung und beginnt dann mit der GIF-Kodierung. Prüfung und Konvertierung lassen sich abbrechen; mehrere Aufgaben können gemeinsam abgebrochen werden. Das Originalvideo bleibt erhalten. Sobald das abschließende Speichern in der Bibliothek beginnt, ist kein Abbruch mehr möglich.
+
+**Einstellungen → Allgemein → GIF-Qualität** legt die Größe neuer GIFs fest. Hohe Qualität (Standard) behält die längste Seite von 720 px bei 12 fps, Mittlere Qualität nutzt 540 px bei 10 fps und Niedrige Qualität 360 px bei 8 fps. Die Wahl gilt für GIF-Aufnahmen und für danach gestartete Konvertierungen; bereits gespeicherte GIFs bleiben unverändert.
 
 ## Textverlauf und Screenshot-Suche
 
