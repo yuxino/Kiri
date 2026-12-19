@@ -82,6 +82,7 @@ mockIPC((command, payload) => {
     case "set_capture_shortcut_editing": qa.editing = !!data.editing; return;
     case "get_ocr_provider_settings": return {schemaVersion: 1, activeEngine: {kind: "local"}, profiles: []};
     case "get_dock_visibility": return {supported: mac, visible: true};
+    case "get_gif_quality": return "high";
     case "get_library_status": return {availability: "ready", isDefault: true, locationLabel: "QA library"};
     case "get_portal_shortcuts": case "update_portal_shortcuts": return {status: "unavailable", revision: 1, bindings: [], canConfigure: false};
     default:
