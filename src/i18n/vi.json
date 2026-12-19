@@ -918,5 +918,11 @@
   "Balanced size and sharpness.": "Cân bằng giữa dung lượng và độ sắc nét.",
   "Smallest files for quick sharing.": "Tệp nhỏ nhất để chia sẻ nhanh.",
   "Couldn't load the GIF quality.": "Không thể tải cài đặt chất lượng GIF.",
-  "Couldn't save the GIF quality.": "Không thể lưu cài đặt chất lượng GIF."
+  "Couldn't save the GIF quality.": "Không thể lưu cài đặt chất lượng GIF.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Phím tắt bị chặn khi cửa sổ quản trị đang hoạt động. Hãy khởi chạy lại Kiri với quyền quản trị.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Phím tắt vẫn hoạt động khi cửa sổ quản trị như Trình quản lý tác vụ đang hoạt động.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows chặn phím tắt của ứng dụng không chạy với quyền quản trị khi cửa sổ quản trị như Trình quản lý tác vụ đang hoạt động. Khi khởi chạy lại, Windows sẽ hỏi quyền; nếu bạn từ chối, Kiri sẽ khởi động lại bình thường.",
+  "Relaunch as Administrator": "Khởi chạy lại với quyền quản trị",
+  "Couldn't relaunch Kiri as administrator.": "Không thể khởi chạy lại Kiri với quyền quản trị.",
+  "Finish or cancel the current capture or recording before relaunching.": "Hãy hoàn tất hoặc hủy ảnh chụp màn hình hay bản ghi hiện tại trước khi khởi chạy lại."
 }

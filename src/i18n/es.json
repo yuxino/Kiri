@@ -918,5 +918,11 @@
   "Balanced size and sharpness.": "Equilibrio entre tamaño y nitidez.",
   "Smallest files for quick sharing.": "Archivos más pequeños para compartir rápido.",
   "Couldn't load the GIF quality.": "No se pudo cargar la calidad de GIF.",
-  "Couldn't save the GIF quality.": "No se pudo guardar la calidad de GIF."
+  "Couldn't save the GIF quality.": "No se pudo guardar la calidad de GIF.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Los atajos se bloquean mientras hay una ventana de administrador activa. Reinicia Kiri como administrador.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Los atajos también funcionan mientras hay una ventana de administrador activa, como el Administrador de tareas.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows bloquea los atajos de las aplicaciones que no se ejecutan como administrador mientras hay una ventana de administrador activa, como el Administrador de tareas. Al reiniciar, Windows pide permiso; si lo deniegas, Kiri se inicia de nuevo con normalidad.",
+  "Relaunch as Administrator": "Reiniciar como administrador",
+  "Couldn't relaunch Kiri as administrator.": "No se pudo reiniciar Kiri como administrador.",
+  "Finish or cancel the current capture or recording before relaunching.": "Termina o cancela la captura o grabación actual antes de reiniciar."
 }

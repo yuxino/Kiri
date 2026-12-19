@@ -918,5 +918,11 @@
   "Balanced size and sharpness.": "兼顧檔案大小與清晰度。",
   "Smallest files for quick sharing.": "檔案最小，方便快速分享。",
   "Couldn't load the GIF quality.": "無法載入 GIF 畫質設定。",
-  "Couldn't save the GIF quality.": "無法儲存 GIF 畫質設定。"
+  "Couldn't save the GIF quality.": "無法儲存 GIF 畫質設定。",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "管理員視窗在前景時快捷鍵會被封鎖。請以系統管理員身分重新啟動 Kiri。",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "工作管理員等管理員視窗在前景時，快捷鍵同樣可用。",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "工作管理員等管理員視窗在前景時，Windows 會封鎖未以系統管理員身分執行的應用程式快捷鍵。重新啟動時 Windows 會先要求授權；若拒絕，Kiri 會正常重新啟動。",
+  "Relaunch as Administrator": "以系統管理員身分重新啟動",
+  "Couldn't relaunch Kiri as administrator.": "無法以系統管理員身分重新啟動 Kiri。",
+  "Finish or cancel the current capture or recording before relaunching.": "請先完成或取消目前的截圖或錄影，再重新啟動。"
 }

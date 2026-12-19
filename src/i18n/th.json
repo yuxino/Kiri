@@ -918,5 +918,11 @@
   "Balanced size and sharpness.": "สมดุลระหว่างขนาดไฟล์และความคมชัด",
   "Smallest files for quick sharing.": "ไฟล์เล็กที่สุดสำหรับการแชร์อย่างรวดเร็ว",
   "Couldn't load the GIF quality.": "ไม่สามารถโหลดการตั้งค่าคุณภาพ GIF ได้",
-  "Couldn't save the GIF quality.": "ไม่สามารถบันทึกการตั้งค่าคุณภาพ GIF ได้"
+  "Couldn't save the GIF quality.": "ไม่สามารถบันทึกการตั้งค่าคุณภาพ GIF ได้",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "แป้นพิมพ์ลัดถูกบล็อกขณะหน้าต่างผู้ดูแลระบบทำงานอยู่ โปรดเปิด Kiri ใหม่ในฐานะผู้ดูแลระบบ",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "แป้นพิมพ์ลัดใช้ได้แม้ขณะหน้าต่างผู้ดูแลระบบ เช่น ตัวจัดการงาน ทำงานอยู่",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows จะบล็อกแป้นพิมพ์ลัดของแอปที่ไม่ได้ทำงานในฐานะผู้ดูแลระบบ ขณะหน้าต่างผู้ดูแลระบบ เช่น ตัวจัดการงาน ทำงานอยู่ การเปิดใหม่จะให้ Windows ขออนุญาต หากคุณปฏิเสธ Kiri จะเริ่มใหม่ตามปกติ",
+  "Relaunch as Administrator": "เปิดใหม่ในฐานะผู้ดูแลระบบ",
+  "Couldn't relaunch Kiri as administrator.": "ไม่สามารถเปิด Kiri ใหม่ในฐานะผู้ดูแลระบบได้",
+  "Finish or cancel the current capture or recording before relaunching.": "โปรดจับภาพหรือบันทึกหน้าจอที่กำลังทำอยู่ให้เสร็จหรือยกเลิกก่อนเปิดใหม่"
 }

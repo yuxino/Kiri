@@ -45,6 +45,7 @@ mod state;
 mod thumbnail;
 mod updates;
 mod window_tasks;
+mod windows_elevation;
 
 use tauri::{Emitter, Manager};
 
@@ -52,6 +53,12 @@ use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // A relaunch helper never becomes a Kiri instance, so it must not reach
+    // the single-instance plugin below.
+    #[cfg(windows)]
+    if windows_elevation::run_relaunch_helper() {
+        return;
+    }
     diagnostics::init();
     log::info!(
         "[app] process starting version={} pid={} platform={}",
@@ -158,6 +165,8 @@ pub fn run() {
             // opening. Settings surfaces the unavailable binding and lets the
             // user retry after releasing the conflict.
             shortcut_settings::register_all(app.handle());
+            #[cfg(windows)]
+            windows_elevation::start_foreground_watch(app.handle());
             portal_shortcuts::init(app.handle());
             install_tray(app.handle())?;
             handle_desktop_action(app.handle(), &launch_args);
@@ -253,6 +262,8 @@ pub fn run() {
             startup_settings::get_startup_settings,
             startup_settings::set_startup_enabled,
             startup_settings::open_system_startup_settings,
+            windows_elevation::get_elevation_status,
+            windows_elevation::relaunch_as_administrator,
             dock_settings::get_dock_visibility,
             dock_settings::set_dock_visibility,
             commands::get_asset_availability,
@@ -811,6 +822,21 @@ fn build_tray_menu(
     }
     #[cfg(not(target_os = "linux"))]
     let _ = phase;
+    #[cfg(windows)]
+    if !crate::windows_elevation::is_elevated() {
+        // Windows only: the explicit, UAC-gated way to make shortcuts work
+        // over elevated windows. Hidden once Kiri already runs elevated.
+        menu.insert(
+            &MenuItem::with_id(
+                app,
+                "relaunch-elevated",
+                windows_tray_relaunch_label(language),
+                true,
+                None::<&str>,
+            )?,
+            2,
+        )?;
+    }
     Ok(menu)
 }
 
@@ -1000,6 +1026,14 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "pause-recording" => linux_recording_action(app, false),
             #[cfg(target_os = "linux")]
             "stop-recording" => linux_recording_action(app, true),
+            #[cfg(windows)]
+            "relaunch-elevated" => {
+                if let Err(error) = crate::windows_elevation::relaunch(app) {
+                    log::warn!("[tray] elevated relaunch failed: {error}");
+                    crate::state::emit_error(app, error.clone(), None);
+                    crate::state::emit_notice(app, error, "exclamationmark.triangle".into());
+                }
+            }
             "quit" => {
                 app.exit(0);
             }
@@ -1185,6 +1219,32 @@ fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
         "nl" => ("Bibliotheek openen", "Vastleggen", "Kiri afsluiten"),
         "uk" => ("Відкрити бібліотеку", "Захопити", "Вийти з Kiri"),
         _ => ("Open Library", "Capture", "Quit Kiri"),
+    }
+}
+
+/// Tray label for the Windows-only relaunch action. The frontend parity test
+/// checks it against the complete application dictionaries.
+#[cfg(windows)]
+fn windows_tray_relaunch_label(language: &str) -> &'static str {
+    match language {
+        "zh-Hans" => "以管理员身份重新启动",
+        "zh-Hant" => "以系統管理員身分重新啟動",
+        "ja" => "管理者として再起動",
+        "de" => "Als Administrator neu starten",
+        "ko" => "관리자 권한으로 다시 시작",
+        "fr" => "Relancer en tant qu’administrateur",
+        "ru" => "Перезапустить от имени администратора",
+        "es" => "Reiniciar como administrador",
+        "pt-BR" => "Reiniciar como administrador",
+        "it" => "Riavvia come amministratore",
+        "th" => "เปิดใหม่ในฐานะผู้ดูแลระบบ",
+        "vi" => "Khởi chạy lại với quyền quản trị",
+        "id" => "Jalankan Ulang sebagai Administrator",
+        "tr" => "Yönetici Olarak Yeniden Başlat",
+        "pl" => "Uruchom ponownie jako administrator",
+        "nl" => "Opnieuw starten als beheerder",
+        "uk" => "Перезапустити від імені адміністратора",
+        _ => "Relaunch as Administrator",
     }
 }
 

@@ -901,3 +901,13 @@
 @media (prefers-reduced-motion: reduce) {
   .kiri-shortcut-field { transition: none; }
 }
+
+/* Windows-only relaunch action beside the Global Shortcuts heading. It sits
+   on the existing title row so the shortcut rows and the in-app reference keep
+   their first-screen layout. */
+.kiri-shortcuts-title { flex-wrap: wrap; }
+.kiri-shortcuts-admin-action { flex: none; min-height: 24px; margin-left: auto; padding: 2px 8px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); color: var(--kiri-label); font: 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
+.kiri-shortcuts-admin-action:hover:not(:disabled) { border-color: var(--kiri-secondary-label); background: var(--kiri-group-fill); }
+.kiri-shortcuts-admin-action:disabled { opacity: .5; cursor: default; }
+.kiri-shortcuts-admin-status { display: inline-flex; align-items: center; margin-left: auto; color: var(--kiri-secondary-label); }
+.kiri-shortcuts-admin-error { flex-basis: 100%; color: var(--kiri-coral); }

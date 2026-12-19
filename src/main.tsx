@@ -126,6 +126,7 @@ function App() {
         <ToastWindow
           title={params.get("title") ?? undefined}
           symbol={params.get("symbol") ?? undefined}
+          dwellMs={params.get("dwellMs") ?? undefined}
         />
       );
     case "confirm":

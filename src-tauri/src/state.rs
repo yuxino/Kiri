@@ -500,6 +500,10 @@ pub struct NoticeDto {
     pub id: String,
     pub title: String,
     pub symbol: String,
+    /// Optional display time for the passive toast; short status notices
+    /// keep the renderer's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dwell_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -628,6 +632,7 @@ pub fn emit_notice(app: &AppHandle, title: String, symbol: String) {
         id: uuid::Uuid::new_v4().to_string(),
         title,
         symbol,
+        dwell_ms: None,
     };
     show_completion_toast(app, &notice, None);
 }
@@ -645,8 +650,31 @@ pub fn emit_notice_on_monitor(
         id: uuid::Uuid::new_v4().to_string(),
         title,
         symbol,
+        dwell_ms: None,
     };
     show_completion_toast(app, &notice, monitor);
+}
+
+/// Passive notice that stays long enough to be read. Used for full-sentence
+/// hints, which also get a taller card so wrapped translations are not clipped.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn emit_hint(app: &AppHandle, title: String, symbol: String, dwell_ms: u64) {
+    let notice = NoticeDto {
+        id: uuid::Uuid::new_v4().to_string(),
+        title,
+        symbol,
+        dwell_ms: Some(dwell_ms),
+    };
+    show_completion_toast(app, &notice, None);
+}
+
+/// True while Kiri's resident feedback window is on screen. A passive hint
+/// must not take that window from a completion card or an undo prompt.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn toast_is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("toast")
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
 }
 
 /// Library-scoped notice: shown only inside the library window, never as a
@@ -658,6 +686,7 @@ pub fn emit_notice_local(app: &AppHandle, title: String, symbol: String) {
         id: uuid::Uuid::new_v4().to_string(),
         title,
         symbol,
+        dwell_ms: None,
     };
     let _ = app.emit("notice", notice);
 }
@@ -800,6 +829,11 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
         }
     }
     let label = "toast";
+    let height = if notice.dwell_ms.is_some() { 72.0 } else { 60.0 };
+    let dwell = notice
+        .dwell_ms
+        .map(|dwell| format!("&dwellMs={dwell}"))
+        .unwrap_or_default();
     let window = match app.get_webview_window(label) {
         Some(window) => window,
         None => {
@@ -808,7 +842,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
                 label,
                 WebviewUrl::App(
                     format!(
-                        "index.html?window=toast&title={}&symbol={}",
+                        "index.html?window=toast&title={}&symbol={}{dwell}",
                         urlencode(&notice.title),
                         urlencode(&notice.symbol),
                     )
@@ -825,7 +859,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
             .resizable(false)
             .focused(false)
             .visible(false)
-            .inner_size(360.0, 60.0)
+            .inner_size(360.0, height)
             .position(0.0, 0.0);
             let window = match builder.build() {
                 Ok(window) => window,
@@ -846,7 +880,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
         })
         .or_else(|| app.primary_monitor().ok().flatten());
     if let Some(monitor) = target_monitor {
-        position_completion_toast(&window, &monitor, 60.0);
+        position_completion_toast(&window, &monitor, height);
     }
 
     // Content is delivered via event so the resident window can update in

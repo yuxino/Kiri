@@ -918,5 +918,11 @@
   "Balanced size and sharpness.": "Balans tussen grootte en scherpte.",
   "Smallest files for quick sharing.": "Kleinste bestanden om snel te delen.",
   "Couldn't load the GIF quality.": "De GIF-kwaliteit kon niet worden geladen.",
-  "Couldn't save the GIF quality.": "De GIF-kwaliteit kon niet worden opgeslagen."
+  "Couldn't save the GIF quality.": "De GIF-kwaliteit kon niet worden opgeslagen.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Sneltoetsen worden geblokkeerd zolang een beheerdersvenster actief is. Start Kiri opnieuw als beheerder.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Sneltoetsen werken ook zolang een beheerdersvenster zoals Taakbeheer actief is.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows blokkeert sneltoetsen van apps die niet als beheerder worden uitgevoerd zolang een beheerdersvenster zoals Taakbeheer actief is. Bij het opnieuw starten vraagt Windows om toestemming; als u weigert, start Kiri weer normaal.",
+  "Relaunch as Administrator": "Opnieuw starten als beheerder",
+  "Couldn't relaunch Kiri as administrator.": "Kiri kon niet opnieuw worden gestart als beheerder.",
+  "Finish or cancel the current capture or recording before relaunching.": "Voltooi of annuleer de huidige schermafbeelding of opname voordat u opnieuw start."
 }

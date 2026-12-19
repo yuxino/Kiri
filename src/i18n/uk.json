@@ -918,5 +918,11 @@
   "Balanced size and sharpness.": "Баланс розміру та чіткості.",
   "Smallest files for quick sharing.": "Найменші файли для швидкого обміну.",
   "Couldn't load the GIF quality.": "Не вдалося завантажити налаштування якості GIF.",
-  "Couldn't save the GIF quality.": "Не вдалося зберегти налаштування якості GIF."
+  "Couldn't save the GIF quality.": "Не вдалося зберегти налаштування якості GIF.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Сполучення клавіш заблоковано, доки активне вікно адміністратора. Перезапустіть Kiri від імені адміністратора.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Сполучення клавіш працюють і тоді, коли активне вікно адміністратора, наприклад диспетчер завдань.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Windows блокує сполучення клавіш програм, запущених не від імені адміністратора, доки активне вікно адміністратора, наприклад диспетчер завдань. Під час перезапуску Windows попросить дозволу; якщо відмовити, Kiri запуститься знову у звичайному режимі.",
+  "Relaunch as Administrator": "Перезапустити від імені адміністратора",
+  "Couldn't relaunch Kiri as administrator.": "Не вдалося перезапустити Kiri від імені адміністратора.",
+  "Finish or cancel the current capture or recording before relaunching.": "Завершіть або скасуйте поточний знімок екрана чи запис перед перезапуском."
 }

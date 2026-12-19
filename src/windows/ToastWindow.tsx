@@ -23,6 +23,7 @@ interface NoticePayload {
   id: string;
   title: string;
   symbol: string;
+  dwellMs?: number;
 }
 
 interface CompletionPreviewPayload {
@@ -49,6 +50,12 @@ const ACTION_COOLDOWN_MS = 450;
 const PASSIVE_DISMISS_MS = 1200;
 const UNDO_DISMISS_MS = 3000;
 const COMPLETION_DISMISS_MS = 8000;
+const MAX_NOTICE_DWELL_MS = 30000;
+
+function noticeDwellMs(value: unknown): number | undefined {
+  const dwell = Number(value);
+  return Number.isFinite(dwell) && dwell > 0 ? Math.min(dwell, MAX_NOTICE_DWELL_MS) : undefined;
+}
 
 function booleanParam(params: URLSearchParams, key: string): boolean {
   const value = params.get(key);
@@ -125,13 +132,13 @@ function ActionButton(props: {
   );
 }
 
-export function ToastWindow(props: { title?: string; symbol?: string }) {
+export function ToastWindow(props: { title?: string; symbol?: string; dwellMs?: string }) {
   const failureCard = useRef<HTMLElement | null>(null);
   const initialCompletion = useRef(initialCompletionFromUrl()).current;
   const [notice, setNotice] = useState<NoticePayload | null>(
     initialCompletion || !props.title
       ? null
-      : { id: "initial", title: props.title, symbol: props.symbol ?? "" },
+      : { id: "initial", title: props.title, symbol: props.symbol ?? "", dwellMs: noticeDwellMs(props.dwellMs) },
   );
   const [completion, setCompletion] = useState<CompletionPreviewPayload | null>(
     initialCompletion,
@@ -320,7 +327,7 @@ export function ToastWindow(props: { title?: string; symbol?: string }) {
   // stuck forever.
   useEffect(() => {
     if (notice && !completion && !undo) {
-      const timer = window.setTimeout(hideWindow, PASSIVE_DISMISS_MS);
+      const timer = window.setTimeout(hideWindow, notice.dwellMs ?? PASSIVE_DISMISS_MS);
       return () => window.clearTimeout(timer);
     }
     if (completion?.phase === "processing" || completion?.phase === "failed") return;
