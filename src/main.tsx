@@ -29,6 +29,9 @@ const ScrollCaptureRegionWindow = React.lazy(() =>
 const RippleWindow = React.lazy(() =>
   import("./windows/RippleWindow").then((module) => ({ default: module.RippleWindow })),
 );
+const KeysWindow = React.lazy(() =>
+  import("./windows/KeysWindow").then((module) => ({ default: module.KeysWindow })),
+);
 const RecordingRegionWindow = React.lazy(() =>
   import("./windows/RecordingRegionWindow").then((module) => ({ default: module.RecordingRegionWindow })),
 );
@@ -110,6 +113,8 @@ function App() {
       return <RecordingRegionWindow />;
     case "ripple":
       return <RippleWindow />;
+    case "keys":
+      return <KeysWindow />;
     case "editor":
       return <EditorWindow id={params.get("id") ?? ""} />;
     case "viewer":

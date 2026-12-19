@@ -12,6 +12,7 @@
     "scroll-capture-region",
     "recording-region",
     "ripple",
+    "keys",
     "viewer-*",
     "pin-*",
     "toast",

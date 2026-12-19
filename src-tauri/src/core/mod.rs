@@ -2,6 +2,7 @@ pub mod annotation;
 pub mod asset;
 pub mod geometry;
 pub mod gif_timing;
+pub mod key_combo;
 pub mod library;
 pub mod library_location;
 pub mod locale;

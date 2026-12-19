@@ -14,9 +14,9 @@
 | Windows 11 · x64 | Run the `.exe` installer, or extract the Portable ZIP and run `kiri.exe`. |
 | Ubuntu 24.04 · x64 · GNOME / X11 | Download the `.deb`, then run `sudo apt install ./kiri_VERSION_amd64.deb` with its actual filename. |
 
-macOS needs Screen & System Audio Recording permission; click highlights also need Input Monitoring, and microphone recording requires macOS 15+. The app is not Apple-notarized: if blocked, use System Settings → Privacy & Security → Open Anyway. Windows packages are not Authenticode-signed, so SmartScreen may warn.
+macOS needs Screen & System Audio Recording permission; click highlights and keystroke display also need Input Monitoring, and microphone recording requires macOS 15+. The app is not Apple-notarized: if blocked, use System Settings → Privacy & Security → Open Anyway. Windows packages are not Authenticode-signed, so SmartScreen may warn.
 
-Linux: Wayland capture supports one connected display. MP4 recording supports system audio and microphone through the local PulseAudio or PipeWire audio service. Click highlights remain unavailable. Saved videos support basic cuts and MP4 export; advanced video effects are unavailable. See the [Linux guide](linux.md) for setup and recording controls.
+Linux: Wayland capture supports one connected display. MP4 recording supports system audio and microphone through the local PulseAudio or PipeWire audio service. Click highlights and keystroke display remain unavailable. Saved videos support basic cuts and MP4 export; advanced video effects are unavailable. See the [Linux guide](linux.md) for setup and recording controls.
 
 Updates: macOS and Windows installer builds check when you open the main panel. A New update label beside Settings indicates a newer version; use Settings → About to download and install it. You can also check manually. Interrupted in-app downloads on macOS and installed Windows builds retain their downloaded data across restarts and offer **Resume Download**; completed packages remain signature-verified before installation. Linux and Windows Portable users download a new package from Releases. Portable settings and captures stay in the Windows user profile.
 
@@ -122,7 +122,9 @@ While typing, Ctrl/Cmd+Z undoes text. Enter finishes ordinary text, labels, and 
 
 On GNOME Wayland, if the first capture shows no permission dialog, open Kiri's Library and choose Request Access in the error banner. Allow screenshot access in GNOME's dialog, then retry Capture. Kiri discards the authorization image. See the [Linux guide](linux.md).
 
-Recording preparation offers MP4 / GIF, Start, and four inline icons: system audio, microphone, pointer, and click highlights. Start always runs a three-second countdown; GIF recordings are silent. The panel adapts to the selection and display edges.
+Recording preparation offers MP4 / GIF, Start, and five inline icons: system audio, microphone, pointer, click highlights, and keystrokes. Start always runs a three-second countdown; GIF recordings are silent. The panel adapts to the selection and display edges.
+
+Keystrokes is off by default. When it is on, each key combination you press appears at the bottom of the recording region and is recorded with the video, which is useful for shortcut walkthroughs and tutorials. Modifier keys are shown as part of the next key you press, a held key is shown once, and Kiri's own pause and stop shortcuts are never shown. Key labels exist only in the on-screen overlay: they are never saved, logged, or sent anywhere. Do not type passwords or other secrets while it is on, because they would appear in the recording.
 
 Use the small arrow beside the microphone to select an actual input device without changing the system default. If the selected device is unavailable or disconnects, Kiri reports an error instead of silently switching microphones.
 

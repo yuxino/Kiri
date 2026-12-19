@@ -16,7 +16,7 @@ new Function("exports", ts.transpileModule(
 ).outputText)(geometry.exports);
 
 const recordingOptions = { outputFormat: "mp4", usesCountdown: true, capturesSystemAudio: false,
-  capturesMicrophone: false, microphoneDeviceId: null, showsCursor: true, highlightsClicks: false };
+  capturesMicrophone: false, microphoneDeviceId: null, showsCursor: true, highlightsClicks: false, showsKeystrokes: false };
 const colorPicker = { sample: null, feedback: null, clear() {}, onPointerMove() {}, onCopyKeyDown() { return false; } };
 const background = { x: 60, y: 80, width: 1320, height: 830 };
 const normal = { x: 200, y: 100, width: 800, height: 680 };
@@ -64,7 +64,7 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
         startCapture: async () => context,
         getRecordingOptions: async () => recordingOptions,
         micSupported: async () => true,
-        platformCapabilities: async () => ({ scrollingCapture, recording: true, microphone: true, systemAudio: true, clickHighlights: true }),
+        platformCapabilities: async () => ({ scrollingCapture, recording: true, microphone: true, systemAudio: true, clickHighlights: true, keystrokeDisplay: true }),
         startScrollCapture: async (captureId, selection) => { scrollStarts.push({ captureId, selection }); },
         confirmCapture: async (...args) => { confirmations.push(args); },
         cancelCapture: async () => { cancelled++; },

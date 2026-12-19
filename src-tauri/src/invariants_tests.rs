@@ -122,25 +122,29 @@ fn prop_recording_policy_math_and_counterexample_invariants() {
         for uses_countdown in [false, true] {
             for shows_cursor in [false, true] {
                 for highlights_clicks in [false, true] {
-                    for mic in [None, Some(String::new()), Some("mic-1".to_string())] {
-                        let opts = RecordingOptions {
-                            output_format: format,
-                            uses_countdown,
-                            captures_system_audio: true,
-                            captures_microphone: mic.is_some(),
-                            microphone_device_id: mic,
-                            shows_cursor,
-                            highlights_clicks,
-                        };
-                        let norm = opts.normalized();
-                        assert!(norm.uses_countdown);
-                        if !norm.shows_cursor {
-                            assert!(!norm.highlights_clicks);
+                    for shows_keystrokes in [false, true] {
+                        for mic in [None, Some(String::new()), Some("mic-1".to_string())] {
+                            let opts = RecordingOptions {
+                                output_format: format,
+                                uses_countdown,
+                                captures_system_audio: true,
+                                captures_microphone: mic.is_some(),
+                                microphone_device_id: mic,
+                                shows_cursor,
+                                highlights_clicks,
+                                shows_keystrokes,
+                            };
+                            let norm = opts.normalized();
+                            assert!(norm.uses_countdown);
+                            if !norm.shows_cursor {
+                                assert!(!norm.highlights_clicks);
+                            }
+                            assert_eq!(norm.shows_keystrokes, shows_keystrokes);
+                            if let Some(id) = &norm.microphone_device_id {
+                                assert!(!id.is_empty());
+                            }
+                            assert_eq!(norm.normalized(), norm, "normalization must be idempotent");
                         }
-                        if let Some(id) = &norm.microphone_device_id {
-                            assert!(!id.is_empty());
-                        }
-                        assert_eq!(norm.normalized(), norm, "normalization must be idempotent");
                     }
                 }
             }

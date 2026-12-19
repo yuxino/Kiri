@@ -273,7 +273,7 @@ function recordingSetup() {
     get clientHeight() { return style.maxHeight < 168 ? naturalHeight - 64 : Math.max(0, Math.min(naturalHeight, style.maxHeight) - 64); }, firstElementChild: {} };
   const harness = createLibraryHarness({}, `import React,{useState,useRef,useEffect,useLayoutEffect} from "react";
     import {t} from "../i18n"; import {KiriIcon} from "../components/KiriIcons";
-    const Mic="mic", Volume2="volume", MousePointer2="pointer", MousePointerClick="clicks", RecordingMicrophoneSelect="mic-select";
+    const Mic="mic", Volume2="volume", MousePointer2="pointer", MousePointerClick="clicks", Keyboard="keys", RecordingMicrophoneSelect="mic-select";
     const FLOATING_CONTROL_MARGIN=8,minX=r=>r.x,minY=r=>r.y,maxX=r=>r.x+r.width,maxY=r=>r.y+r.height;
     ${clamp} const recordingPanelLayout=${recordingPanelLayout.toString()}; ${panel}; export {RecordInput};`, {
     attachRef(node) {
@@ -284,8 +284,8 @@ function recordingSetup() {
   });
   const props = { anchor: { x: 100, y: 140, width: 600, height: 350 }, bounds: { x: 0, y: 0, width: 1280, height: 800 },
     modeSelectorBounds: { x: 492, y: 44, width: 296, height: 44 }, options: { outputFormat: "mp4", usesCountdown: true,
-      capturesSystemAudio: true, capturesMicrophone: false, showsCursor: true, highlightsClicks: true }, sizeControlsOpen: false,
-    systemAudioSupported: true, micSupported: true, clickHighlightsSupported: true, trayRecordingControls: false,
+      capturesSystemAudio: true, capturesMicrophone: false, showsCursor: true, highlightsClicks: true, showsKeystrokes: false }, sizeControlsOpen: false,
+    systemAudioSupported: true, micSupported: true, clickHighlightsSupported: true, keystrokeDisplaySupported: true, trayRecordingControls: false,
     onChange: value => changes.push(value), onStart: () => starts++, onCancel: () => cancels++, onToggleSize() {} };
   const component = harness.mount("RecordOptionsPanel", props);
   return { component, props, harness, changes, counts: () => ({ starts, cancels }),
@@ -359,14 +359,14 @@ test("recording setup stays still during selection gestures and always follows i
   fresh.component.unmount();
 });
 
-test("recording setup keeps four direct controls without a second settings panel", () => {
+test("recording setup keeps five direct controls without a second settings panel", () => {
   const h = recordingSetup();
   let tree = h.component.render();
   const header = nodes(tree).find(node => node?.props?.className === "kiri-record-options__header");
   const start = nodes(header).find(node => node?.props?.className === "kiri-record-options__start");
   start.props.onClick(); assert.equal(h.counts().starts, 1);
   assert.deepEqual(nodes(tree).filter(node => node?.props?.onToggle).map(node => node.props.label),
-    ["System audio", "Microphone", "Pointer", "Click highlight"]);
+    ["System audio", "Microphone", "Pointer", "Click highlight", "Keystrokes"]);
   assert.ok(!nodes(tree).some(node => node?.props?.["aria-label"] === "More Actions"));
   assert.ok(!nodes(tree).some(node => node?.props?.label === "3-second countdown"));
   const microphone = nodes(tree).find(node => node?.props?.label === "Microphone");
@@ -451,6 +451,28 @@ test("format and device controls preserve silent GIF, platform limits, and point
   root.props.onPointerDown(setupPointer(200, 200, false, false));
   root.props.onPointerMove(setupPointer(600, 600));
   assert.deepEqual(recordingRoot(h.component.render()).props.style, previous, "scrollable settings remain available to touch scrolling");
+  h.component.unmount();
+});
+
+test("keystroke display is an independent opt-in toggle that follows platform support", () => {
+  const h = recordingSetup();
+  const input = (tree) => nodes(tree).find(node => node?.props?.label === "Keystrokes");
+  let tree = h.component.render();
+  assert.equal(input(tree).props.checked, false, "keystroke display is off by default");
+  input(tree).props.onToggle();
+  assert.equal(h.changes.at(-1).showsKeystrokes, true);
+  assert.equal(h.changes.at(-1).highlightsClicks, true, "toggling keystrokes leaves click highlights untouched");
+  assert.equal(h.changes.at(-1).showsCursor, true);
+  tree = h.component.render({ ...h.props, options: { ...h.props.options, showsKeystrokes: true } });
+  assert.equal(input(tree).props.checked, true);
+  // Hiding the pointer must not disable keystrokes.
+  tree = h.component.render({ ...h.props, options: { ...h.props.options, showsCursor: false, showsKeystrokes: true } });
+  assert.equal(input(tree).props.disabled, false);
+  assert.equal(input(tree).props.checked, true);
+  tree = h.component.render({ ...h.props, keystrokeDisplaySupported: false, options: { ...h.props.options, showsKeystrokes: true } });
+  assert.equal(input(tree).props.disabled, true);
+  assert.equal(input(tree).props.checked, false);
+  assert.equal(input(tree).props.title, "Unavailable on this platform");
   h.component.unmount();
 });
 

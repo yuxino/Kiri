@@ -1,5 +1,5 @@
 //! Cross-platform helpers: clipboard, focus, file reveal, global click
-//! monitoring, and capture-exclusion of Kiri's own windows.
+//! and key monitoring, and capture-exclusion of Kiri's own windows.
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -46,6 +46,7 @@ pub enum TransientWindowRole {
     ScrollCaptureRegion,
     CompletionFeedback,
     ClickRipple,
+    KeystrokeOverlay,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,11 +63,18 @@ impl TransientWindowRole {
         TransientWindowPolicy {
             can_join_all_spaces: true,
             full_screen_auxiliary: true,
-            stationary: matches!(self, Self::ClickRipple | Self::RecordingRegion | Self::ScrollCaptureRegion),
+            stationary: matches!(
+                self,
+                Self::ClickRipple | Self::KeystrokeOverlay | Self::RecordingRegion | Self::ScrollCaptureRegion
+            ),
             // Preserve the existing native levels: capture UI and completion
-            // feedback use the screen-saver level, while the click ripple
-            // continues to rely on its always-on-top window configuration.
-            screen_saver_level: !matches!(self, Self::ClickRipple | Self::RecordingRegion),
+            // feedback use the screen-saver level, while the click ripple and
+            // the keystroke overlay continue to rely on their always-on-top
+            // window configuration.
+            screen_saver_level: !matches!(
+                self,
+                Self::ClickRipple | Self::KeystrokeOverlay | Self::RecordingRegion
+            ),
             // Only the passive scrolling mask is decorative; its sibling
             // controls and every other existing role retain their AX behavior.
             accessibility_hidden: matches!(self, Self::ScrollCaptureRegion),
@@ -282,6 +290,19 @@ pub trait ClickMonitorHandle: Send + Sync {
     fn stop(self: Box<Self>);
 }
 
+/// Starts a global key listener (key down anywhere on the system). The
+/// callback receives one non-modifier key press; its label exists only for
+/// the on-screen overlay and is never logged or stored.
+pub fn start_key_monitor(
+    callback: Arc<dyn Fn(crate::core::key_combo::KeyStroke) + Send + Sync>,
+) -> Result<Box<dyn KeyMonitorHandle + Send>> {
+    current::start_key_monitor(callback)
+}
+
+pub trait KeyMonitorHandle: Send + Sync {
+    fn stop(self: Box<Self>);
+}
+
 /// Excludes (or re-includes) one of Kiri's windows from screen capture.
 pub fn set_window_capture_excluded(app: &tauri::AppHandle, label: &str, excluded: bool) {
     current::set_window_capture_excluded(app, label, excluded);
@@ -352,6 +373,7 @@ mod tests {
             TransientWindowRole::ScrollCaptureRegion,
             TransientWindowRole::CompletionFeedback,
             TransientWindowRole::ClickRipple,
+            TransientWindowRole::KeystrokeOverlay,
         ] {
             let policy = role.policy();
             assert!(policy.can_join_all_spaces, "{role:?}");
@@ -360,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn ripple_is_stationary_without_changing_existing_window_levels() {
+    fn recording_feedback_is_stationary_without_changing_existing_window_levels() {
         for role in [
             TransientWindowRole::CaptureOverlay,
             TransientWindowRole::RecordingCountdown,
@@ -375,6 +397,9 @@ mod tests {
         let ripple = TransientWindowRole::ClickRipple.policy();
         assert!(ripple.stationary);
         assert!(!ripple.screen_saver_level);
+        let keys = TransientWindowRole::KeystrokeOverlay.policy();
+        assert!(keys.stationary);
+        assert!(!keys.screen_saver_level);
     }
 
     #[test]
@@ -387,6 +412,7 @@ mod tests {
             TransientWindowRole::ScrollCaptureRegion,
             TransientWindowRole::CompletionFeedback,
             TransientWindowRole::ClickRipple,
+            TransientWindowRole::KeystrokeOverlay,
         ] {
             assert_eq!(role.policy().accessibility_hidden,
                 role == TransientWindowRole::ScrollCaptureRegion, "{role:?}");

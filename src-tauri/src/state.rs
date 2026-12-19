@@ -49,6 +49,11 @@ pub struct AppState {
     /// that explicitly enable click highlights and removed when they finish.
     pub click_monitor:
         std::sync::Mutex<Option<Box<dyn crate::platform::ClickMonitorHandle + Send>>>,
+    /// Active key monitor (keystroke overlay source), installed only for
+    /// recordings that explicitly enable keystroke display and removed when
+    /// they finish.
+    pub key_monitor:
+        std::sync::Mutex<Option<Box<dyn crate::platform::KeyMonitorHandle + Send>>>,
     pub ocr_providers: Arc<crate::ocr_controller::OcrProviderManager>,
     pub(crate) screenshot_ocr: crate::screenshot_ocr::ScreenshotOcrIndex,
     pub qr_requests: Arc<crate::qr_controller::QrRequests>,
@@ -591,6 +596,7 @@ impl AppState {
             gif_controls: Default::default(),
             gif_conversions: Default::default(),
             click_monitor: std::sync::Mutex::new(None),
+            key_monitor: std::sync::Mutex::new(None),
             ocr_providers,
             screenshot_ocr: crate::screenshot_ocr::ScreenshotOcrIndex::open(&config_dir),
             qr_requests: Default::default(),
@@ -972,7 +978,7 @@ fn show_completion_preview_inner(
 fn focused_kiri_monitor(app: &AppHandle) -> Option<Monitor> {
     app.webview_windows()
         .into_iter()
-        .filter(|(label, _)| label != "toast" && label != "ripple" && label != "confirm")
+        .filter(|(label, _)| label != "toast" && label != "ripple" && label != "keys" && label != "confirm")
         .find_map(|(_, window)| {
             window
                 .is_focused()

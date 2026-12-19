@@ -140,6 +140,7 @@ export interface RecordingOptions {
   microphoneDeviceId?: string | null;
   showsCursor: boolean;
   highlightsClicks: boolean;
+  showsKeystrokes: boolean;
 }
 
 export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
@@ -150,6 +151,7 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   microphoneDeviceId: null,
   showsCursor: true,
   highlightsClicks: false,
+  showsKeystrokes: false,
 };
 
 export interface RecordingState {
@@ -218,6 +220,7 @@ export interface PlatformCapabilitiesDto {
   systemAudio: boolean;
   microphone: boolean;
   clickHighlights: boolean;
+  keystrokeDisplay: boolean;
   videoEditing: boolean;
   videoSpeedEditing: boolean;
   videoEffectsEditing: boolean;

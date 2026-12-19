@@ -4118,8 +4118,10 @@ pub async fn start_recording_flow(
     }
     #[cfg(target_os = "linux")]
     {
-        // Click monitoring is separate from the shared-clock Linux audio pipeline.
+        // Global input monitoring is separate from the shared-clock Linux
+        // audio pipeline.
         options.highlights_clicks = false;
+        options.shows_keystrokes = false;
     }
     #[cfg(target_os = "macos")]
     if options.captures_microphone {
@@ -4400,7 +4402,7 @@ pub async fn cancel_recording_flow(app: AppHandle, session_id: uuid::Uuid) -> Re
 }
 
 fn close_recording_windows(app: &AppHandle) {
-    for label in ["countdown", "control-panel", "recording-region", "ripple"] {
+    for label in ["countdown", "control-panel", "recording-region", "ripple", "keys"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.close();
         }
@@ -4420,6 +4422,17 @@ fn stop_click_monitor(app: &AppHandle) {
     }
 }
 
+fn stop_key_monitor(app: &AppHandle) {
+    let monitor = {
+        let state = app.state::<AppState>();
+        let monitor = state.key_monitor.lock().unwrap().take();
+        monitor
+    };
+    if let Some(monitor) = monitor {
+        monitor.stop();
+    }
+}
+
 fn discard_active_recording(mut active: ActiveRecording) {
     if let Some(mut recorder) = active.recorder.take() {
         let _ = recorder.stop();
@@ -4431,6 +4444,7 @@ fn discard_active_recording(mut active: ActiveRecording) {
 
 fn cleanup_abandoned_recording(app: &AppHandle, abandoned: RecordingFlow) {
     stop_click_monitor(app);
+    stop_key_monitor(app);
     close_recording_windows(app);
     if let Some(active) = abandoned.active {
         discard_active_recording(active);
@@ -4773,6 +4787,48 @@ fn create_ripple_window(
     Ok(())
 }
 
+/// Passive keystroke overlay over the recording region. Like the ripple it
+/// is not excluded from capture, so the keys shown on screen are recorded.
+fn create_keys_window(
+    app: &AppHandle,
+    configuration: &RecordingConfiguration,
+) -> Result<(), String> {
+    let region = configuration.region;
+    let frame = configuration.screen_frame;
+    let keys = WebviewWindowBuilder::new(
+        app,
+        "keys".to_string(),
+        WebviewUrl::App("index.html?window=keys".into()),
+    )
+    .title("kiri")
+    .inner_size(region.width, region.height)
+    .position(frame.x + region.x, frame.y + region.y)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .focused(false)
+    .focusable(false)
+    .skip_taskbar(true)
+    .shadow(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+    let keys_frame = Rect::new(
+        frame.x + region.x,
+        frame.y + region.y,
+        region.width,
+        region.height,
+    );
+    if let Err(error) =
+        platform::place_transient_window(&keys, keys_frame, configuration.backing_scale)
+    {
+        let _ = keys.close();
+        return Err(error.to_string());
+    }
+    platform::configure_transient_window(&keys, platform::TransientWindowRole::KeystrokeOverlay);
+    platform::set_window_click_through(app, "keys");
+    Ok(())
+}
+
 struct StartedRecorder {
     recorder: Box<dyn crate::capture::PlatformRecorder + Send>,
     system_audio_spec: Option<crate::record::AudioSpec>,
@@ -4876,8 +4932,9 @@ fn start_recorder(
     #[cfg(any(windows, target_os = "linux"))]
     let _ = app;
     #[cfg(target_os = "macos")]
-    let ripple_excepted = platform::window_capture_id(app, "ripple")
+    let ripple_excepted = ["ripple", "keys"]
         .into_iter()
+        .filter_map(|label| platform::window_capture_id(app, label))
         .collect::<Vec<_>>();
     #[cfg(target_os = "macos")]
     {
@@ -5186,6 +5243,9 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
             if configuration.options.highlights_clicks {
                 create_ripple_window(&app, &configuration)?;
             }
+            if configuration.options.shows_keystrokes {
+                create_keys_window(&app, &configuration)?;
+            }
             Ok(())
         }
     };
@@ -5232,6 +5292,28 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
             let recovery = Some(RecoveryAction::OpenInputMonitoringSettings);
             #[cfg(any(windows, target_os = "linux"))]
             let recovery = None;
+            if show_recording_startup_failure(&app, startup_token, message.into(), recovery) {
+                return Err(error.to_string());
+            }
+            return Ok(());
+        }
+    }
+    if configuration.options.shows_keystrokes {
+        // The key monitor needs the Input Monitoring permission; install it
+        // only while showing keystrokes (avoids a permission prompt at every
+        // launch).
+        if let Err(error) = crate::ensure_key_monitor(&app) {
+            log::error!("recording: global key monitor unavailable: {error}");
+            #[cfg(target_os = "macos")]
+            let (message, recovery) = (
+                "Input Monitoring is off. Enable Kiri in System Settings to show keystrokes while recording.",
+                Some(RecoveryAction::OpenInputMonitoringSettings),
+            );
+            #[cfg(not(target_os = "macos"))]
+            let (message, recovery) = (
+                "Keystrokes could not be shown while recording.",
+                None,
+            );
             if show_recording_startup_failure(&app, startup_token, message.into(), recovery) {
                 return Err(error.to_string());
             }
@@ -5705,6 +5787,7 @@ fn stop_recording_session(
     };
 
     stop_click_monitor(&app);
+    stop_key_monitor(&app);
     close_recording_windows(&app);
 
     let completion_id = uuid::Uuid::new_v4().to_string();
@@ -6210,6 +6293,7 @@ fn require_known_frontend_window(window: &WebviewWindow) -> Result<(), String> {
     if matches!(
         label,
         "library" | "overlay" | "countdown" | "control-panel" | "recording-region" | "ripple" | "confirm" | "toast"
+            | "keys"
     ) || ["viewer-", "editor-"]
         .iter()
         .any(|prefix| label.starts_with(prefix))
@@ -6297,6 +6381,7 @@ pub struct PlatformCapabilitiesDto {
     pub system_audio: bool,
     pub microphone: bool,
     pub click_highlights: bool,
+    pub keystroke_display: bool,
     pub video_editing: bool,
     pub video_speed_editing: bool,
     pub video_effects_editing: bool,
@@ -6329,6 +6414,10 @@ pub fn platform_capabilities() -> PlatformCapabilitiesDto {
         click_highlights: true,
         #[cfg(not(any(windows, target_os = "macos")))]
         click_highlights: false,
+        #[cfg(any(windows, target_os = "macos"))]
+        keystroke_display: true,
+        #[cfg(not(any(windows, target_os = "macos")))]
+        keystroke_display: false,
     }
 }
 

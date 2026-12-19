@@ -16,7 +16,7 @@ import {
 } from "../lib/ipc";
 import { t } from "../i18n";
 import RecordingMicrophoneSelect from "./RecordingMicrophoneSelect";
-import { Mic, MousePointer2, MousePointerClick, Volume2 } from "lucide-react";
+import { Keyboard, Mic, MousePointer2, MousePointerClick, Volume2 } from "lucide-react";
 import { isTextComposition } from "../annotation/text-composition.js";
 import type { Point, Rect } from "../annotation/geom";
 import {
@@ -192,6 +192,7 @@ export function OverlayWindow() {
     systemAudio: true,
     microphone: true,
     clickHighlights: true,
+    keystrokeDisplay: true,
     videoEditing: true,
     videoSpeedEditing: false,
     videoEffectsEditing: false,
@@ -1369,6 +1370,7 @@ export function OverlayWindow() {
           micSupported={micSupported && platformCaps.microphone}
           systemAudioSupported={platformCaps.systemAudio}
           clickHighlightsSupported={platformCaps.clickHighlights}
+          keystrokeDisplaySupported={platformCaps.keystrokeDisplay}
           trayRecordingControls={platformCaps.manualUpdates}
           sizeControlsOpen={sizeControlsOpen}
           onChange={(next) => {
@@ -1596,6 +1598,7 @@ export function RecordOptionsPanel(props: {
   micSupported: boolean;
   systemAudioSupported: boolean;
   clickHighlightsSupported: boolean;
+  keystrokeDisplaySupported: boolean;
   trayRecordingControls: boolean;
   sizeControlsOpen: boolean;
   onChange(options: RecordingOptions): void;
@@ -1603,7 +1606,7 @@ export function RecordOptionsPanel(props: {
   onCancel(): void;
 }) {
   const { anchor, bounds, modeSelectorBounds, selectionAdjusting, options, micSupported,
-    systemAudioSupported, clickHighlightsSupported, trayRecordingControls,
+    systemAudioSupported, clickHighlightsSupported, keystrokeDisplaySupported, trayRecordingControls,
     sizeControlsOpen, onChange, onStart, onCancel } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1632,7 +1635,7 @@ export function RecordOptionsPanel(props: {
     return () => observer.disconnect();
   }, []);
   const gifOutput = options.outputFormat === "gif";
-  const toggle = (key: "capturesSystemAudio" | "capturesMicrophone" | "showsCursor" | "highlightsClicks") => {
+  const toggle = (key: "capturesSystemAudio" | "capturesMicrophone" | "showsCursor" | "highlightsClicks" | "showsKeystrokes") => {
     const next = { ...options, usesCountdown: true, [key]: !options[key] };
     if (key === "showsCursor" && !next.showsCursor) next.highlightsClicks = false;
     onChange(next);
@@ -1688,6 +1691,10 @@ export function RecordOptionsPanel(props: {
               disabled={!options.showsCursor || !clickHighlightsSupported}
               title={!clickHighlightsSupported ? unavailable : !options.showsCursor ? t("Enable pointer to highlight clicks") : undefined}
               onToggle={() => toggle("highlightsClicks")} icon={<MousePointerClick size={17} />} />
+            <RecordInput label={t("Keystrokes")} checked={keystrokeDisplaySupported && options.showsKeystrokes}
+              disabled={!keystrokeDisplaySupported}
+              title={!keystrokeDisplaySupported ? unavailable : undefined}
+              onToggle={() => toggle("showsKeystrokes")} icon={<Keyboard size={17} />} />
           </div>
           {trayRecordingControls && <p className="kiri-record-options__tray">{t("Use the tray menu to pause, resume, or stop recording.")}</p>}
         </div>
