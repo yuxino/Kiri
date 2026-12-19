@@ -907,5 +907,14 @@
   "Deselect All": "모두 선택 해제",
   "Couldn't move these records to Trash. Try again.": "기록을 휴지통으로 이동하지 못했습니다. 다시 시도해 주세요.",
   "Resume Download": "다운로드 계속",
-  "Download interrupted. %@ saved.": "다운로드가 중단되었습니다. %@ 저장됨."
+  "Download interrupted. %@ saved.": "다운로드가 중단되었습니다. %@ 저장됨.",
+  "GIF quality": "GIF 품질",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "품질이 낮을수록 녹화와 변환으로 만든 GIF 파일이 작아집니다.",
+  "Medium quality": "중간 품질",
+  "Low quality": "낮은 품질",
+  "Sharpest frames, largest files.": "가장 선명한 화면, 가장 큰 파일.",
+  "Balanced size and sharpness.": "크기와 선명도의 균형.",
+  "Smallest files for quick sharing.": "가장 작은 파일로 빠르게 공유.",
+  "Couldn't load the GIF quality.": "GIF 품질 설정을 불러오지 못했습니다.",
+  "Couldn't save the GIF quality.": "GIF 품질 설정을 저장하지 못했습니다."
 }

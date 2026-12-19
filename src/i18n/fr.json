@@ -907,5 +907,14 @@
   "Deselect All": "Tout désélectionner",
   "Couldn't move these records to Trash. Try again.": "Impossible de déplacer ces entrées vers la corbeille. Réessayez.",
   "Resume Download": "Reprendre le téléchargement",
-  "Download interrupted. %@ saved.": "Téléchargement interrompu. %@ conservés."
+  "Download interrupted. %@ saved.": "Téléchargement interrompu. %@ conservés.",
+  "GIF quality": "Qualité GIF",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Une qualité inférieure produit des GIF plus légers pour les enregistrements et les conversions.",
+  "Medium quality": "Qualité moyenne",
+  "Low quality": "Basse qualité",
+  "Sharpest frames, largest files.": "Images les plus nettes, fichiers les plus lourds.",
+  "Balanced size and sharpness.": "Équilibre entre taille et netteté.",
+  "Smallest files for quick sharing.": "Fichiers les plus légers pour un partage rapide.",
+  "Couldn't load the GIF quality.": "Impossible de charger la qualité GIF.",
+  "Couldn't save the GIF quality.": "Impossible d’enregistrer la qualité GIF."
 }

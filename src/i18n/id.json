@@ -907,5 +907,14 @@
   "Deselect All": "Batalkan Semua Pilihan",
   "Couldn't move these records to Trash. Try again.": "Tidak dapat memindahkan entri ini ke Sampah. Coba lagi.",
   "Resume Download": "Lanjutkan Unduhan",
-  "Download interrupted. %@ saved.": "Unduhan terhenti. %@ tersimpan."
+  "Download interrupted. %@ saved.": "Unduhan terhenti. %@ tersimpan.",
+  "GIF quality": "Kualitas GIF",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Kualitas lebih rendah menghasilkan GIF lebih kecil untuk rekaman dan konversi.",
+  "Medium quality": "Kualitas sedang",
+  "Low quality": "Kualitas rendah",
+  "Sharpest frames, largest files.": "Frame paling tajam, file paling besar.",
+  "Balanced size and sharpness.": "Keseimbangan ukuran dan ketajaman.",
+  "Smallest files for quick sharing.": "File paling kecil untuk berbagi dengan cepat.",
+  "Couldn't load the GIF quality.": "Tidak dapat memuat kualitas GIF.",
+  "Couldn't save the GIF quality.": "Tidak dapat menyimpan kualitas GIF."
 }

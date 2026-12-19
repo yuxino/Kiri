@@ -907,5 +907,14 @@
   "Deselect All": "Auswahl aufheben",
   "Couldn't move these records to Trash. Try again.": "Diese Einträge konnten nicht in den Papierkorb verschoben werden. Versuche es erneut.",
   "Resume Download": "Download fortsetzen",
-  "Download interrupted. %@ saved.": "Download unterbrochen. %@ gespeichert."
+  "Download interrupted. %@ saved.": "Download unterbrochen. %@ gespeichert.",
+  "GIF quality": "GIF-Qualität",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Eine niedrigere Qualität erzeugt kleinere GIFs für Aufnahmen und Umwandlungen.",
+  "Medium quality": "Mittlere Qualität",
+  "Low quality": "Niedrige Qualität",
+  "Sharpest frames, largest files.": "Schärfste Bilder, größte Dateien.",
+  "Balanced size and sharpness.": "Ausgewogene Größe und Schärfe.",
+  "Smallest files for quick sharing.": "Kleinste Dateien zum schnellen Teilen.",
+  "Couldn't load the GIF quality.": "Die GIF-Qualität konnte nicht geladen werden.",
+  "Couldn't save the GIF quality.": "Die GIF-Qualität konnte nicht gespeichert werden."
 }

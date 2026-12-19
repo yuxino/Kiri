@@ -674,4 +674,62 @@ mod tests {
             std::fs::metadata(&gif).unwrap().len()
         );
     }
+
+    #[test]
+    fn gif_quality_levels_shrink_resolution_frames_and_bytes() {
+        use crate::core::gif_quality::GifQuality;
+        use image::AnimationDecoder;
+
+        let directory = tempfile::tempdir().unwrap();
+        let video = directory.path().join("quality.mp4");
+        let (width, height) = (1280u32, 720u32);
+        let mut encoder = MacosSegmentEncoder::new(&video, width, height, 30, 8_000_000, false).unwrap();
+        for frame_index in 0..60u32 {
+            // A moving gradient keeps the encoded size tied to pixels and frames.
+            let mut frame = vec![0u8; (width * height * 4) as usize];
+            for (index, pixel) in frame.chunks_exact_mut(4).enumerate() {
+                let x = index as u32 % width;
+                let y = index as u32 / width;
+                pixel.copy_from_slice(&[
+                    ((x + frame_index * 5) % 256) as u8,
+                    ((y * 2 + frame_index * 3) % 256) as u8,
+                    ((x / 4 + y / 4) % 256) as u8,
+                    255,
+                ]);
+            }
+            assert!(encoder.append_video(&frame, i64::from(frame_index)).unwrap());
+        }
+        encoder.finish().unwrap();
+        let seconds = probe_media(&video).unwrap().2.unwrap();
+
+        let mut previous_bytes = u64::MAX;
+        for quality in [GifQuality::High, GifQuality::Medium, GifQuality::Low] {
+            let settings = quality.export_settings();
+            let (path, gif_width, gif_height, duration) =
+                export_gif(&video, settings.max_long_edge, settings.frames_per_second).unwrap();
+            let output = tempfile::TempPath::try_from_path(path).unwrap();
+            let bytes = std::fs::metadata(&output).unwrap().len();
+            assert_eq!(gif_width.max(gif_height) as u32, settings.max_long_edge, "{quality:?}");
+            let frames = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
+                std::fs::File::open(&output).unwrap(),
+            ))
+            .unwrap()
+            .into_frames()
+            .collect_frames()
+            .unwrap();
+            assert_eq!(
+                frames.len() as f64,
+                (seconds * f64::from(settings.frames_per_second)).ceil(),
+                "{quality:?}"
+            );
+            assert!((duration.unwrap() - seconds).abs() <= 1.0 / f64::from(settings.frames_per_second) + 0.01);
+            assert!(bytes < previous_bytes, "{quality:?}: {bytes} bytes is not smaller than {previous_bytes}");
+            println!(
+                "{quality:?}: {gif_width}x{gif_height}, {} frames, {} bytes",
+                frames.len(),
+                bytes
+            );
+            previous_bytes = bytes;
+        }
+    }
 }

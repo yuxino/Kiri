@@ -178,6 +178,9 @@ export interface GifConversionStateDto {
   error: string | null;
 }
 
+/** Saved GIF size/quality level; every GIF export reads it. */
+export type GifQuality = "high" | "medium" | "low";
+
 export interface ErrorDto {
   message: string;
   recovery: string | null;
@@ -402,6 +405,8 @@ export const api = {
   getGifConversionStates: () => invoke<GifConversionStateDto[]>("get_gif_conversion_states"),
   cancelGifConversion: (id: string) => invoke<boolean>("cancel_gif_conversion", { id }),
   convertToGif: (id: string) => invoke<void>("convert_to_gif", { id }),
+  getGifQuality: () => invoke<GifQuality>("get_gif_quality"),
+  setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
 
   startCapture: () => invoke<CaptureContextDto>("start_capture"),
   cancelCapture: () => invoke<void>("cancel_capture"),

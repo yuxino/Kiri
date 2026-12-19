@@ -907,5 +907,14 @@
   "Deselect All": "Снять выделение",
   "Couldn't move these records to Trash. Try again.": "Не удалось переместить эти записи в корзину. Повторите попытку.",
   "Resume Download": "Продолжить загрузку",
-  "Download interrupted. %@ saved.": "Загрузка прервана. Сохранено %@."
+  "Download interrupted. %@ saved.": "Загрузка прервана. Сохранено %@.",
+  "GIF quality": "Качество GIF",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Чем ниже качество, тем меньше размер GIF при записи и преобразовании.",
+  "Medium quality": "Среднее качество",
+  "Low quality": "Низкое качество",
+  "Sharpest frames, largest files.": "Самые чёткие кадры, самые большие файлы.",
+  "Balanced size and sharpness.": "Баланс размера и чёткости.",
+  "Smallest files for quick sharing.": "Минимальный размер файлов для быстрого обмена.",
+  "Couldn't load the GIF quality.": "Не удалось загрузить настройку качества GIF.",
+  "Couldn't save the GIF quality.": "Не удалось сохранить настройку качества GIF."
 }

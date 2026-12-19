@@ -16,6 +16,7 @@ use crate::capture::{CapturedDisplay, PlatformRecorder};
 use crate::core::annotation::{AnnotationAppearance, AnnotationDocument};
 use crate::core::asset::CaptureAsset;
 use crate::core::geometry::Rect;
+use crate::core::gif_quality::GifQuality;
 use crate::core::library::AssetLibrary;
 use crate::core::library_location::LibraryContext;
 use crate::core::policy::RecordingOptions;
@@ -1189,6 +1190,26 @@ pub fn save_recording_options(
     options: &RecordingOptions,
 ) -> std::io::Result<()> {
     save_preference_at(&recording_options_path(app), &options.normalized())
+}
+
+/// Access the GIF quality preference storage.
+pub fn gif_quality_path(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("gif-quality.json")
+}
+
+/// An unreadable or unknown preference keeps the historical GIF export.
+pub fn load_gif_quality(app: &AppHandle) -> GifQuality {
+    std::fs::read(gif_quality_path(app))
+        .ok()
+        .and_then(|data| serde_json::from_slice::<GifQuality>(&data).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_gif_quality(app: &AppHandle, quality: GifQuality) -> std::io::Result<()> {
+    save_preference_at(&gif_quality_path(app), &quality)
 }
 
 // Annotation appearance is shared by the capture overlay and editor. Keep it

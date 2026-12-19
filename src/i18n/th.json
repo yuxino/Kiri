@@ -907,5 +907,14 @@
   "Deselect All": "ยกเลิกการเลือกทั้งหมด",
   "Couldn't move these records to Trash. Try again.": "ไม่สามารถย้ายรายการบันทึกเหล่านี้ไปที่ถังขยะได้ กรุณาลองอีกครั้ง",
   "Resume Download": "ดาวน์โหลดต่อ",
-  "Download interrupted. %@ saved.": "การดาวน์โหลดขัดข้อง บันทึกไว้แล้ว %@"
+  "Download interrupted. %@ saved.": "การดาวน์โหลดขัดข้อง บันทึกไว้แล้ว %@",
+  "GIF quality": "คุณภาพ GIF",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "คุณภาพยิ่งต่ำ ไฟล์ GIF จากการบันทึกและการแปลงก็ยิ่งเล็กลง",
+  "Medium quality": "คุณภาพปานกลาง",
+  "Low quality": "คุณภาพต่ำ",
+  "Sharpest frames, largest files.": "ภาพคมชัดที่สุด ไฟล์ใหญ่ที่สุด",
+  "Balanced size and sharpness.": "สมดุลระหว่างขนาดไฟล์และความคมชัด",
+  "Smallest files for quick sharing.": "ไฟล์เล็กที่สุดสำหรับการแชร์อย่างรวดเร็ว",
+  "Couldn't load the GIF quality.": "ไม่สามารถโหลดการตั้งค่าคุณภาพ GIF ได้",
+  "Couldn't save the GIF quality.": "ไม่สามารถบันทึกการตั้งค่าคุณภาพ GIF ได้"
 }

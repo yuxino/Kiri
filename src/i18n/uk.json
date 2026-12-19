@@ -907,5 +907,14 @@
   "Deselect All": "Зняти все виділення",
   "Couldn't move these records to Trash. Try again.": "Не вдалося перемістити ці записи в кошик. Повторіть спробу.",
   "Resume Download": "Відновити завантаження",
-  "Download interrupted. %@ saved.": "Завантаження перервано. Збережено %@."
+  "Download interrupted. %@ saved.": "Завантаження перервано. Збережено %@.",
+  "GIF quality": "Якість GIF",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Чим нижча якість, тим менші GIF-файли під час запису та конвертації.",
+  "Medium quality": "Середня якість",
+  "Low quality": "Низька якість",
+  "Sharpest frames, largest files.": "Найчіткіші кадри, найбільші файли.",
+  "Balanced size and sharpness.": "Баланс розміру та чіткості.",
+  "Smallest files for quick sharing.": "Найменші файли для швидкого обміну.",
+  "Couldn't load the GIF quality.": "Не вдалося завантажити налаштування якості GIF.",
+  "Couldn't save the GIF quality.": "Не вдалося зберегти налаштування якості GIF."
 }

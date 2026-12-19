@@ -180,6 +180,8 @@ In Screenshot mode, hover to magnify the original pixels and see their coordinat
 
 Converting a library MP4 to GIF checks video decoding before encoding. Use Cancel during checking or conversion; Cancel all stops multiple jobs. The original video remains. Cancellation is unavailable once the final library save begins.
 
+**Settings → General → GIF quality** sets the size of new GIFs. High quality (the default) keeps the 720 px long edge at 12 fps, Medium quality uses 540 px at 10 fps, and Low quality uses 360 px at 8 fps. The choice applies to GIF recordings and to conversions started afterwards; GIFs already saved stay as they are.
+
 ## Text History and screenshot search
 
 Select a record in Text History to **Move to Trash** or **Recognize Again**.

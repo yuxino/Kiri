@@ -138,6 +138,8 @@ Im Screenshot-Modus zeigt die Lupe beim Bewegen des Mauszeigers die ursprünglic
 
 Beim Konvertieren einer gespeicherten MP4-Datei prüft Kiri zuerst die Video-Dekodierung und beginnt dann mit der GIF-Kodierung. Prüfung und Konvertierung lassen sich abbrechen; mehrere Aufgaben können gemeinsam abgebrochen werden. Das Originalvideo bleibt erhalten. Sobald das abschließende Speichern in der Bibliothek beginnt, ist kein Abbruch mehr möglich.
 
+**Einstellungen → Allgemein → GIF-Qualität** legt die Größe neuer GIFs fest. Hohe Qualität (Standard) behält die längste Seite von 720 px bei 12 fps, Mittlere Qualität nutzt 540 px bei 10 fps und Niedrige Qualität 360 px bei 8 fps. Die Wahl gilt für GIF-Aufnahmen und für danach gestartete Konvertierungen; bereits gespeicherte GIFs bleiben unverändert.
+
 ## Textverlauf und Screenshot-Suche
 
 Wählen Sie im Textverlauf einen Eintrag für **In den Papierkorb** oder **Erneut erkennen**. Letzteres nutzt das Quellbild des Eintrags und das aktuelle OCR-Verfahren. Kiri fragt nach, bevor eine Korrektur ersetzt oder das Bild an einen Remote-Anbieter gesendet wird. Findet OCR keinen Text oder schlägt fehl, bleibt der bisherige Text erhalten.

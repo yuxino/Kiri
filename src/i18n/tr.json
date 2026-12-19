@@ -907,5 +907,14 @@
   "Deselect All": "Tüm Seçimi Kaldır",
   "Couldn't move these records to Trash. Try again.": "Bu girdiler çöp kutusuna taşınamadı. Yeniden deneyin.",
   "Resume Download": "İndirmeyi Sürdür",
-  "Download interrupted. %@ saved.": "İndirme kesildi. %@ kaydedildi."
+  "Download interrupted. %@ saved.": "İndirme kesildi. %@ kaydedildi.",
+  "GIF quality": "GIF kalitesi",
+  "Lower quality makes smaller GIFs for recordings and conversions.": "Kalite düştükçe kayıt ve dönüştürmelerden çıkan GIF dosyaları küçülür.",
+  "Medium quality": "Orta kalite",
+  "Low quality": "Düşük kalite",
+  "Sharpest frames, largest files.": "En net kareler, en büyük dosyalar.",
+  "Balanced size and sharpness.": "Boyut ve netlik dengesi.",
+  "Smallest files for quick sharing.": "Hızlı paylaşım için en küçük dosyalar.",
+  "Couldn't load the GIF quality.": "GIF kalitesi yüklenemedi.",
+  "Couldn't save the GIF quality.": "GIF kalitesi kaydedilemedi."
 }
