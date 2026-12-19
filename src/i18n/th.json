@@ -33,6 +33,7 @@
   "Trash Emptied": "ล้างถังขยะแล้ว",
   "Copy": "คัดลอก",
   "Couldn't copy this capture.": "ไม่สามารถคัดลอกรายการจับภาพนี้ได้",
+  "The clipboard is busy. Try copying again.": "คลิปบอร์ดไม่ว่าง ลองคัดลอกอีกครั้ง",
   "Saving Recording…": "กำลังบันทึกวิดีโอ…",
   "Open": "เปิด",
   "Edit": "แก้ไข",

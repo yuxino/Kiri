@@ -33,6 +33,7 @@
   "Trash Emptied": "ゴミ箱を空にしました",
   "Copy": "コピー",
   "Couldn't copy this capture.": "このキャプチャをコピーできませんでした。",
+  "The clipboard is busy. Try copying again.": "クリップボードが使用中です。もう一度コピーをお試しください。",
   "Saving Recording…": "録画を保存中…",
   "Open": "開く",
   "Edit": "編集",
