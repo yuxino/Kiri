@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 fps · ローカルに保存",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 fps · 長辺720 px · 音声なし",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 fps · 長辺540 px · 音声なし",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 fps · 長辺360 px · 音声なし",
   "System audio": "システム音声",
   "Microphone": "マイク",
   "Unavailable on this platform": "このプラットフォームでは利用できません",

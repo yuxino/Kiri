@@ -285,7 +285,7 @@ function recordingSetup() {
   const props = { anchor: { x: 100, y: 140, width: 600, height: 350 }, bounds: { x: 0, y: 0, width: 1280, height: 800 },
     modeSelectorBounds: { x: 492, y: 44, width: 296, height: 44 }, options: { outputFormat: "mp4", usesCountdown: true,
       capturesSystemAudio: true, capturesMicrophone: false, showsCursor: true, highlightsClicks: true, showsKeystrokes: false }, sizeControlsOpen: false,
-    systemAudioSupported: true, micSupported: true, clickHighlightsSupported: true, keystrokeDisplaySupported: true, trayRecordingControls: false,
+    systemAudioSupported: true, micSupported: true, clickHighlightsSupported: true, keystrokeDisplaySupported: true, gifQuality: "high", trayRecordingControls: false,
     onChange: value => changes.push(value), onStart: () => starts++, onCancel: () => cancels++, onToggleSize() {} };
   const component = harness.mount("RecordOptionsPanel", props);
   return { component, props, harness, changes, counts: () => ({ starts, cancels }),
@@ -431,6 +431,14 @@ test("format and device controls preserve silent GIF, platform limits, and point
   assert.equal(nodes(tree).find(node => node?.props?.label === "System audio").props.disabled, true);
   assert.equal(nodes(tree).find(node => node?.props?.label === "Microphone").props.disabled, true);
   assert.equal(nodes(tree).find(node => node?.props?.label === "System audio").props.checked, false);
+  // The GIF tooltip names the size and frame rate the saved quality exports.
+  const gifTitle = quality => nodes(h.component.render({ ...h.props, gifQuality: quality,
+    options: { ...h.props.options, outputFormat: "gif" } }))
+    .find(node => node?.props?.className === "kiri-record-options__format" && node.props.children.includes("GIF")).props.title;
+  assert.equal(gifTitle("high"), "GIF · 12 fps · 720 px long edge · No audio");
+  assert.equal(gifTitle("medium"), "GIF · 10 fps · 540 px long edge · No audio");
+  assert.equal(gifTitle("low"), "GIF · 8 fps · 360 px long edge · No audio");
+  tree = h.component.render({ ...h.props, options: { ...h.props.options, outputFormat: "gif" } });
   const mp4 = nodes(tree).find(node => node?.props?.className === "kiri-record-options__format" && node.props.children.includes("MP4"));
   mp4.props.onClick();
   assert.equal(h.changes.at(-1).capturesSystemAudio, true, "returning from GIF preserves the MP4 audio preference");

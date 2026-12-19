@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 fps · Yerel olarak kaydedilir",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 fps · uzun kenar 720 px · Ses yok",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 fps · uzun kenar 540 px · Ses yok",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 fps · uzun kenar 360 px · Ses yok",
   "System audio": "Sistem sesi",
   "Microphone": "Mikrofon",
   "Unavailable on this platform": "Bu platformda kullanılamıyor",

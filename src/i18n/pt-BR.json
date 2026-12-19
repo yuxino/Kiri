@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 fps · Salvo localmente",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 fps · 720 px no lado maior · Sem áudio",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 fps · 540 px no lado maior · Sem áudio",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 fps · 360 px no lado maior · Sem áudio",
   "System audio": "Áudio do sistema",
   "Microphone": "Microfone",
   "Unavailable on this platform": "Indisponível nesta plataforma",

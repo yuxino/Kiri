@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 fps · 기기에 저장",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 fps · 긴 변 720 px · 소리 없음",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 fps · 긴 변 540 px · 소리 없음",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 fps · 긴 변 360 px · 소리 없음",
   "System audio": "시스템 오디오",
   "Microphone": "마이크",
   "Unavailable on this platform": "이 플랫폼에서는 사용할 수 없음",

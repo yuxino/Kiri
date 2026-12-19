@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 幀/秒 · 儲存在本地",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 幀/秒 · 最長邊 720 像素 · 無聲音",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 幀/秒 · 最長邊 540 像素 · 無聲音",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 幀/秒 · 最長邊 360 像素 · 無聲音",
   "System audio": "系統聲音",
   "Microphone": "麥克風",
   "Unavailable on this platform": "目前平台不可用",

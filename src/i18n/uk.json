@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 кадр/с · локальне збереження",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 кадр/с · довга сторона 720 px · без звуку",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 кадр/с · довга сторона 540 px · без звуку",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 кадр/с · довга сторона 360 px · без звуку",
   "System audio": "Системний звук",
   "Microphone": "Мікрофон",
   "Unavailable on this platform": "Недоступно на цій платформі",

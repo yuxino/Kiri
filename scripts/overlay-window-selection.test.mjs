@@ -65,6 +65,7 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
         getRecordingOptions: async () => recordingOptions,
         micSupported: async () => true,
         platformCapabilities: async () => ({ scrollingCapture, recording: true, microphone: true, systemAudio: true, clickHighlights: true, keystrokeDisplay: true }),
+        getGifQuality: async () => "high",
         startScrollCapture: async (captureId, selection) => { scrollStarts.push({ captureId, selection }); },
         confirmCapture: async (...args) => { confirmations.push(args); },
         cancelCapture: async () => { cancelled++; },

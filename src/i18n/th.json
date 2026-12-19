@@ -66,6 +66,8 @@
   "GIF": "GIF",
   "MP4 · 30 fps · Saved locally": "MP4 · 30 fps · บันทึกในเครื่อง",
   "GIF · 12 fps · 720 px long edge · No audio": "GIF · 12 fps · ด้านยาว 720 px · ไม่มีเสียง",
+  "GIF · 10 fps · 540 px long edge · No audio": "GIF · 10 fps · ด้านยาว 540 px · ไม่มีเสียง",
+  "GIF · 8 fps · 360 px long edge · No audio": "GIF · 8 fps · ด้านยาว 360 px · ไม่มีเสียง",
   "System audio": "เสียงของระบบ",
   "Microphone": "ไมโครโฟน",
   "Unavailable on this platform": "ไม่พร้อมใช้งานบนแพลตฟอร์มนี้",
