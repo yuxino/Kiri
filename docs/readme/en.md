@@ -48,7 +48,7 @@ PRs and AI-assisted contributions are welcome. Please understand and verify the 
 
 Thank you to everyone who writes code, reports issues, tries Kiri, or shares it.
 
-Special thanks to [@kerwin2046](https://github.com/kerwin2046) for [initial Linux support](https://github.com/yuxino/kiri/pull/20), [@LLLin000](https://github.com/LLLin000) for [Windows text-scaling capture alignment](https://github.com/yuxino/kiri/pull/61), [@AlexZander85](https://github.com/AlexZander85) for [Russian UI translation](https://github.com/yuxino/kiri/pull/204), and [@tiger8888](https://github.com/tiger8888) for reporting the [Windows Print Screen shortcut issue](https://github.com/yuxino/kiri/issues/209).
+Special thanks to [@kerwin2046](https://github.com/kerwin2046) for [initial Linux support](https://github.com/yuxino/kiri/pull/20), [@LLLin000](https://github.com/LLLin000) for [Windows text-scaling capture alignment](https://github.com/yuxino/kiri/pull/61), [@AlexZander85](https://github.com/AlexZander85) for [Russian UI translation](https://github.com/yuxino/kiri/pull/204), and [@tiger8888](https://github.com/tiger8888) for reporting the [Windows Print Screen shortcut issue](https://github.com/yuxino/kiri/issues/209), and [@SealinRepo](https://github.com/SealinRepo) for reporting the [administrator-window shortcut](https://github.com/yuxino/kiri/issues/255), [keystroke display and GIF quality](https://github.com/yuxino/kiri/issues/256) and [large-image copy](https://github.com/yuxino/kiri/issues/257) issues.
 
 Thanks also to the [V2EX](https://www.v2ex.com/), [LINUX DO](https://linux.do/), [Appinn](https://www.appinn.com/), [NodeLoc](https://www.nodeloc.com/) communities for their feedback and sharing.
 
