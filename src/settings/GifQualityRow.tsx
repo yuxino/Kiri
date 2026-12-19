@@ -4,9 +4,9 @@ import { api, type GifQuality } from "../lib/ipc";
 import { t } from "../i18n";
 
 const OPTIONS: { value: GifQuality; label: string; description: string }[] = [
-  { value: "high", label: "High quality", description: "Sharpest frames, largest files." },
-  { value: "medium", label: "Medium quality", description: "Balanced size and sharpness." },
-  { value: "low", label: "Low quality", description: "Smallest files for quick sharing." },
+  { value: "high", label: "High quality", description: "12 fps · 720 px long edge" },
+  { value: "medium", label: "Medium quality", description: "10 fps · 540 px long edge" },
+  { value: "low", label: "Low quality", description: "8 fps · 360 px long edge" },
 ];
 
 /** Saved GIF size/quality level. Exports read the saved value, not this row. */

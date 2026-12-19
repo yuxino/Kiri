@@ -1686,17 +1686,19 @@ export function RecordOptionsPanel(props: {
       <div ref={scrollRef} className="kiri-record-options__scroll">
         <div className="kiri-record-options__body">
           <div className="kiri-record-options__inputs">
-            <RecordInput label={t("System audio")} checked={!gifOutput && systemAudioSupported && options.capturesSystemAudio}
-              disabled={gifOutput || !systemAudioSupported}
-              title={gifOutput ? gifTitle : !systemAudioSupported ? unavailable : undefined}
-              onToggle={() => toggle("capturesSystemAudio")}
-              icon={<Volume2 size={17} />} />
-            <RecordInput label={t("Microphone")} checked={!gifOutput && micSupported && options.capturesMicrophone}
-              disabled={gifOutput || !micSupported}
-              title={gifOutput ? gifTitle : !micSupported ? unavailable : undefined}
-              onToggle={() => toggle("capturesMicrophone")}
-              icon={<Mic size={17} />}
-              accessory={<RecordingMicrophoneSelect options={options} disabled={gifOutput || !micSupported} onChange={onChange} />} />
+            {gifOutput ? (
+              <div className="kiri-record-options__gif" role="status">{gifTitle}</div>
+            ) : (
+              <>
+                <RecordInput label={t("System audio")} checked={systemAudioSupported && options.capturesSystemAudio}
+                  disabled={!systemAudioSupported} title={!systemAudioSupported ? unavailable : undefined}
+                  onToggle={() => toggle("capturesSystemAudio")} icon={<Volume2 size={17} />} />
+                <RecordInput label={t("Microphone")} checked={micSupported && options.capturesMicrophone}
+                  disabled={!micSupported} title={!micSupported ? unavailable : undefined}
+                  onToggle={() => toggle("capturesMicrophone")} icon={<Mic size={17} />}
+                  accessory={<RecordingMicrophoneSelect options={options} disabled={!micSupported} onChange={onChange} />} />
+              </>
+            )}
             <RecordInput label={t("Pointer")} checked={options.showsCursor}
               onToggle={() => toggle("showsCursor")} icon={<MousePointer2 size={17} />} />
             <RecordInput label={t("Click highlight")} checked={options.showsCursor && clickHighlightsSupported && options.highlightsClicks}
@@ -1704,6 +1706,8 @@ export function RecordOptionsPanel(props: {
               title={!clickHighlightsSupported ? unavailable : !options.showsCursor ? t("Enable pointer to highlight clicks") : undefined}
               onToggle={() => toggle("highlightsClicks")} icon={<MousePointerClick size={17} />} />
             <RecordInput label={t("Keystrokes")} checked={keystrokeDisplaySupported && options.showsKeystrokes}
+              wide
+              detail={keystrokeDisplaySupported && options.showsKeystrokes ? t("Keys will appear in the recording.") : undefined}
               disabled={!keystrokeDisplaySupported}
               title={!keystrokeDisplaySupported ? unavailable : undefined}
               onToggle={() => toggle("showsKeystrokes")} icon={<Keyboard size={17} />} />
@@ -1715,13 +1719,14 @@ export function RecordOptionsPanel(props: {
   );
 }
 
-function RecordInput(props: { label: string; checked: boolean; disabled?: boolean; title?: string;
+function RecordInput(props: { label: string; wide?: boolean; detail?: string; checked: boolean; disabled?: boolean; title?: string;
   onToggle(): void; icon: React.ReactNode; accessory?: React.ReactNode }) {
-  return <div className="kiri-record-options__input-group" data-accessory={!!props.accessory || undefined}>
+  return <div className="kiri-record-options__input-group" data-wide={props.wide || undefined} data-accessory={!!props.accessory || undefined}>
     <button type="button" className="kiri-record-options__input" role="switch" aria-checked={props.checked}
       disabled={props.disabled} title={props.title ?? props.label} onClick={props.onToggle}>
       <span className="kiri-record-options__input-icon" aria-hidden="true">{props.icon}</span>
       <span className="kiri-record-options__input-label">{props.label}</span>
+      {props.detail && <span className="kiri-record-options__detail">{props.detail}</span>}
       <span className="kiri-record-options__input-toggle" aria-hidden="true" />
     </button>
     {props.accessory}

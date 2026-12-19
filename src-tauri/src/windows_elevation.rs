@@ -8,8 +8,7 @@
 //! * "Relaunch as Administrator" is an explicit action. It hands the
 //!   single-instance lock to a new elevated process through a short-lived
 //!   helper mode of this executable, and Windows still asks for consent.
-//! * A foreground watcher reports, at most once per cooldown, that shortcuts
-//!   are blocked while an elevated window is active.
+//! * An elevated foreground window can trigger a troubleshooting hint.
 
 use std::time::{Duration, Instant};
 
@@ -24,7 +23,7 @@ pub const HINT_COOLDOWN: Duration = Duration::from_secs(300);
 pub const HINT_DWELL_MS: u64 = 6_000;
 #[cfg(windows)]
 pub const HINT: &str =
-    "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.";
+    "If shortcuts fail in this window, try relaunching Kiri as administrator.";
 #[cfg(windows)]
 pub const RELAUNCH_FAILED: &str = "Couldn't relaunch Kiri as administrator.";
 #[cfg(windows)]
@@ -471,7 +470,7 @@ mod native {
             watcher.gate.observe(Instant::now(), state).then(|| watcher.app.clone())
         };
         if let Some(app) = app {
-            log::info!("[elevation] foreground window blocks shortcuts; showing hint");
+            log::info!("[elevation] elevated foreground window detected; showing hint");
             crate::state::emit_hint(
                 &app,
                 HINT.into(),

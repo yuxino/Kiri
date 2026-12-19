@@ -428,9 +428,12 @@ test("format and device controls preserve silent GIF, platform limits, and point
   const gif = nodes(tree).find(node => node?.props?.className === "kiri-record-options__format" && node.props.children.includes("GIF"));
   gif.props.onClick(); assert.equal(h.changes[1].outputFormat, "gif");
   tree = h.component.render({ ...h.props, options: { ...h.props.options, outputFormat: "gif" } });
-  assert.equal(nodes(tree).find(node => node?.props?.label === "System audio").props.disabled, true);
-  assert.equal(nodes(tree).find(node => node?.props?.label === "Microphone").props.disabled, true);
-  assert.equal(nodes(tree).find(node => node?.props?.label === "System audio").props.checked, false);
+  assert.ok(!nodes(tree).some(node => ["System audio", "Microphone"].includes(node?.props?.label)));
+  assert.ok(nodes(tree).includes("GIF · 12 fps · 720 px long edge · No audio"));
+  for (const [gifQuality, rate] of [["low", "8 fps · 360 px"], ["medium", "10 fps · 540 px"]]) {
+    tree = h.component.render({ ...h.props, gifQuality, options: { ...h.props.options, outputFormat: "gif" } });
+    assert.ok(nodes(tree).includes(`GIF · ${rate} long edge · No audio`));
+  }
   // The GIF tooltip names the size and frame rate the saved quality exports.
   const gifTitle = quality => nodes(h.component.render({ ...h.props, gifQuality: quality,
     options: { ...h.props.options, outputFormat: "gif" } }))
@@ -473,6 +476,7 @@ test("keystroke display is an independent opt-in toggle that follows platform su
   assert.equal(h.changes.at(-1).showsCursor, true);
   tree = h.component.render({ ...h.props, options: { ...h.props.options, showsKeystrokes: true } });
   assert.equal(input(tree).props.checked, true);
+  assert.equal(input(tree).props.detail, "Keys will appear in the recording.");
   // Hiding the pointer must not disable keystrokes.
   tree = h.component.render({ ...h.props, options: { ...h.props.options, showsCursor: false, showsKeystrokes: true } });
   assert.equal(input(tree).props.disabled, false);

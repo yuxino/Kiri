@@ -4112,8 +4112,8 @@ pub async fn start_recording_flow(
     }
 
     crate::microphone::stop();
-    let saved_options = request.options.normalized();
-    let mut options = saved_options.clone();
+    let mut options = request.options.normalized();
+    let saved_options = options.preferences();
     let gif_quality = if options.output_format == RecordingOutputFormat::Gif {
         // GIF has no audio channel. Keep the saved MP4 preferences intact and
         // disable audio only for this capture session.
@@ -7372,7 +7372,7 @@ pub fn set_annotation_appearance(
 
 #[tauri::command]
 pub fn set_recording_options(app: AppHandle, options: RecordingOptions) -> Result<(), String> {
-    let normalized = options.normalized();
+    let normalized = options.preferences();
     let state = app.state::<AppState>();
     let mut saved = state.saved_recording_options.lock().unwrap();
     crate::state::save_recording_options(&app, &normalized)

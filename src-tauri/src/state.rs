@@ -1223,14 +1223,14 @@ pub fn load_recording_options(app: &AppHandle) -> RecordingOptions {
         .ok()
         .and_then(|data| serde_json::from_slice::<RecordingOptions>(&data).ok())
         .unwrap_or_default()
-        .normalized()
+        .preferences()
 }
 
 pub fn save_recording_options(
     app: &AppHandle,
     options: &RecordingOptions,
 ) -> std::io::Result<()> {
-    save_preference_at(&recording_options_path(app), &options.normalized())
+    save_preference_at(&recording_options_path(app), &options.preferences())
 }
 
 /// Access the GIF quality preference storage.

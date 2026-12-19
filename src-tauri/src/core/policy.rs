@@ -45,6 +45,14 @@ impl Default for RecordingOptions {
 }
 
 impl RecordingOptions {
+    /// Key labels become part of the saved pixels. Require a fresh opt-in
+    /// for each recording, including after loading a preference from 1.7.2.
+    pub fn preferences(&self) -> Self {
+        let mut saved = self.normalized();
+        saved.shows_keystrokes = false;
+        saved
+    }
+
     /// Keep a fixed preparation countdown and disable click highlighting when
     /// the cursor is hidden, including preferences saved by older versions.
     pub fn normalized(&self) -> Self {
@@ -221,6 +229,9 @@ mod tests {
             ..Default::default()
         };
         assert!(options.normalized().shows_keystrokes);
+        let saved = options.preferences();
+        assert!(!saved.shows_keystrokes);
+        assert_eq!(saved, RecordingOptions { shows_keystrokes: false, ..options.normalized() });
         let encoded = serde_json::to_string(&options).unwrap();
         assert!(encoded.contains("\"showsKeystrokes\":true"));
         assert_eq!(serde_json::from_str::<RecordingOptions>(&encoded).unwrap(), options);

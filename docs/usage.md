@@ -106,13 +106,7 @@ that new action starts unassigned. A duplicate or unavailable replacement leaves
 the previous binding intact. Registration cannot detect every shortcut used inside
 other applications; choose a different combination if one interrupts your workflow.
 
-On Windows, shortcuts do not reach Kiri while a window that runs as administrator
-is in the foreground, such as Task Manager: Windows blocks input from apps that
-are not elevated. Kiri shows a short hint when this happens. To use shortcuts
-there, choose **Relaunch as Administrator** in the tray menu or Settings →
-Shortcuts. Windows asks for permission; if you decline, Kiri starts again
-normally. The elevated Kiri lasts until you quit it; the next launch, including
-start at login, starts Kiri normally again.
+If shortcuts fail when an administrator window such as Task Manager is active, finish any captures and wait for recordings to save. Then try **Relaunch as Administrator** in the tray menu or Settings → Shortcuts. If you decline the Windows prompt, Kiri restarts normally. Administrator privileges last until you quit Kiri.
 
 Wayland keys remain desktop-managed. Assign `kiri --capture`, `kiri --record`,
 `kiri --ocr`, or `kiri --library` in your desktop keyboard settings. For recording
@@ -130,7 +124,7 @@ While typing, Ctrl/Cmd+Z undoes text. Enter finishes ordinary text, labels, and 
 
 On GNOME Wayland, if the first capture shows no permission dialog, open Kiri's Library and choose Request Access in the error banner. Allow screenshot access in GNOME's dialog, then retry Capture. Kiri discards the authorization image. See the [Linux guide](linux.md).
 
-Recording preparation offers MP4 / GIF, Start, and five inline icons: system audio, microphone, pointer, click highlights, and keystrokes. Start always runs a three-second countdown; GIF recordings are silent. The panel adapts to the selection and display edges.
+Choose MP4 to configure system audio and microphone recording. For silent GIFs the panel shows the selected frame rate and maximum long edge. Start begins a three-second countdown. Enable Keystrokes separately for each recording.
 
 Keystrokes is off by default. When it is on, each key combination you press appears at the bottom of the recording region and is recorded with the video, which is useful for shortcut walkthroughs and tutorials. Modifier keys are shown as part of the next key you press, a held key is shown once, and Kiri's own pause and stop shortcuts are never shown. Key labels exist only in the on-screen overlay: they are never saved, logged, or sent anywhere. Do not type passwords or other secrets while it is on, because they would appear in the recording.
 
