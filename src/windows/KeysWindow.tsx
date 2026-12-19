@@ -39,7 +39,7 @@ export function KeysWindow() {
       // shortcuts stays readable instead of flickering out between keys.
       if (timer !== undefined) clearTimeout(timer);
       timer = setTimeout(() => setShown(null), VISIBLE_MS);
-    });
+    }, { target: "keys" });
     return () => {
       void unlisten.then((fn) => fn());
       if (timer !== undefined) clearTimeout(timer);

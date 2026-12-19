@@ -21,11 +21,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG,
     MSLLHOOKSTRUCT, PM_NOREMOVE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE,
     WDA_NONE, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_KEYDOWN, WM_LBUTTONDOWN, WM_QUIT,
-    WM_RBUTTONDOWN, WM_SYSKEYDOWN,
+    WM_KEYUP, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use super::{ClickMonitorHandle, KeyMonitorHandle, MicrophoneAccess};
-use crate::core::key_combo::{KeyModifiers, KeyStroke};
+use crate::core::key_combo::{HeldKeys, KeyModifiers, KeyStroke};
 
 // ---------------------------------------------------------------------------
 // Focus / reveal
@@ -948,10 +948,10 @@ type KeyCallback = Arc<dyn Fn(KeyStroke) + Send + Sync>;
 static CLICK_CALLBACK: Mutex<Option<ClickCallback>> = Mutex::new(None);
 static KEY_CALLBACK: Mutex<Option<KeyCallback>> = Mutex::new(None);
 
-/// A held key repeats its key-down event. The low-level keyboard hook marks
-/// the repeats with this flag (documented as `LLKHF_REPEAT`); the Windows
-/// crate does not expose the constant.
-const LLKHF_REPEAT: u32 = 0x0000_0002;
+thread_local! {
+    static HELD_KEYS: std::cell::RefCell<HeldKeys> =
+        const { std::cell::RefCell::new(HeldKeys::new()) };
+}
 
 struct MessageLoopWorker {
     thread_id: Option<u32>,
@@ -1235,11 +1235,12 @@ unsafe fn held_modifiers() -> KeyModifiers {
 unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         let message = wparam.0 as u32;
-        if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
+        let down = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+        if down || matches!(message, WM_KEYUP | WM_SYSKEYUP) {
             let data = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-            // Only the first press is shown, so a held key does not flood
-            // the overlay.
-            if data.flags.0 & LLKHF_REPEAT == 0 {
+            // KBDLLHOOKSTRUCT has no repeat bit. Track transitions on this
+            // monitor's message-loop thread, including Alt combinations.
+            if HELD_KEYS.with_borrow_mut(|keys| keys.first_press(data.vkCode, down)) {
                 let stroke = KeyStroke::from_windows(data.vkCode, unsafe { held_modifiers() });
                 let callback = KEY_CALLBACK
                     .lock()

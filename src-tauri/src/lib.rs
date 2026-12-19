@@ -583,7 +583,7 @@ pub fn ensure_key_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
                 return;
             }
             let combo = format_key_combo(&stroke, KeyPlatform::current());
-            let _ = handle.emit("keys-press", serde_json::json!({ "combo": combo }));
+            let _ = handle.emit_to("keys", "keys-press", serde_json::json!({ "combo": combo }));
         });
     let monitor = platform::start_key_monitor(callback).map_err(tauri::Error::Anyhow)?;
     let state = app.state::<AppState>();
