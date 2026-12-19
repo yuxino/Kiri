@@ -33,6 +33,7 @@
   "Trash Emptied": "垃圾桶已清空",
   "Copy": "複製",
   "Couldn't copy this capture.": "未能複製此素材。",
+  "The clipboard is busy. Try copying again.": "剪貼簿正被佔用，請重試複製。",
   "Saving Recording…": "儲存中…",
   "Open": "打開",
   "Edit": "編輯",

@@ -33,6 +33,7 @@
   "Trash Emptied": "휴지통을 비웠습니다",
   "Copy": "복사",
   "Couldn't copy this capture.": "이 캡처를 복사하지 못했습니다.",
+  "The clipboard is busy. Try copying again.": "클립보드가 사용 중입니다. 다시 복사하세요.",
   "Saving Recording…": "녹화 저장 중…",
   "Open": "열기",
   "Edit": "편집",

@@ -25,6 +25,9 @@ pub use linux as current;
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(any(windows, test))]
+use std::time::Duration;
+
 use anyhow::Result;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +152,11 @@ pub fn write_image_to_clipboard(png: &[u8]) -> Result<()> {
     {
         linux::write_image_to_clipboard(png)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        windows::write_image_to_clipboard(png)
+    }
+    #[cfg(target_os = "macos")]
     {
         let image = image::load_from_memory(png).map_err(|error| anyhow::anyhow!(error))?;
         let rgba = image.into_rgba8();
@@ -163,6 +170,79 @@ pub fn write_image_to_clipboard(png: &[u8]) -> Result<()> {
                 bytes: std::borrow::Cow::Owned(data),
             })
             .map_err(|error| anyhow::anyhow!(error))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Clipboard contention and failure reporting (Windows)
+// ---------------------------------------------------------------------------
+
+/// How a clipboard write failed, as far as Kiri can tell. Copy commands return
+/// their error text to the renderer, which shows it through `t()`, so every
+/// failure maps to a dictionary key and never to native or crate text.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ClipboardFailure {
+    /// Another application or thread holds the clipboard open.
+    Busy,
+    /// The payload could not be prepared or placed on the clipboard.
+    Failed,
+}
+
+#[cfg(any(windows, test))]
+impl ClipboardFailure {
+    /// The user-facing message key for this failure.
+    const fn message(self) -> &'static str {
+        match self {
+            Self::Busy => "The clipboard is busy. Try copying again.",
+            Self::Failed => "Couldn't copy this capture.",
+        }
+    }
+
+    fn from_arboard(error: arboard::Error) -> Self {
+        if matches!(error, arboard::Error::ClipboardOccupied) {
+            return Self::Busy;
+        }
+        // The native reason (for example a Win32 message) belongs in the log
+        // for diagnosis; it must never reach the user interface.
+        log::error!("Clipboard write failed: {error}");
+        Self::Failed
+    }
+}
+
+/// A copy command returns its error text to the renderer, so the `anyhow`
+/// error carries only the dictionary key.
+#[cfg(windows)]
+impl From<ClipboardFailure> for anyhow::Error {
+    fn from(failure: ClipboardFailure) -> Self {
+        anyhow::anyhow!(failure.message())
+    }
+}
+
+/// Total attempts for a clipboard another application is holding open. arboard
+/// gives up after about 25 ms (six opens, 5 ms apart), which a clipboard
+/// manager or an application reading a large payload can outlast.
+#[cfg(any(windows, test))]
+const CLIPBOARD_BUSY_ATTEMPTS: usize = 8;
+#[cfg(any(windows, test))]
+const CLIPBOARD_BUSY_RETRY_DELAY: Duration = Duration::from_millis(50);
+
+/// Runs `operation` until it stops reporting a busy clipboard, at most
+/// `CLIPBOARD_BUSY_ATTEMPTS` times. A busy clipboard is always reported before
+/// anything is written, so every attempt starts from the untouched clipboard.
+#[cfg(any(windows, test))]
+fn retry_clipboard_busy<T>(
+    mut operation: impl FnMut() -> Result<T, ClipboardFailure>,
+    mut wait: impl FnMut(Duration),
+) -> Result<T, ClipboardFailure> {
+    let mut attempts = CLIPBOARD_BUSY_ATTEMPTS;
+    loop {
+        let outcome = operation();
+        if !matches!(outcome, Err(ClipboardFailure::Busy)) || attempts == 1 {
+            return outcome;
+        }
+        attempts -= 1;
+        wait(CLIPBOARD_BUSY_RETRY_DELAY);
     }
 }
 
@@ -344,7 +424,101 @@ pub fn set_window_click_through(app: &tauri::AppHandle, label: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{physical_transient_frame, TransientWindowRole};
+    use std::time::Duration;
+
+    use super::{
+        physical_transient_frame, retry_clipboard_busy, ClipboardFailure, TransientWindowRole,
+        CLIPBOARD_BUSY_ATTEMPTS, CLIPBOARD_BUSY_RETRY_DELAY,
+    };
+
+    #[test]
+    fn a_busy_clipboard_is_retried_until_the_write_succeeds() {
+        let mut waits = Vec::new();
+        let mut calls = 0;
+        let outcome = retry_clipboard_busy(
+            || {
+                calls += 1;
+                if calls < 4 {
+                    Err(ClipboardFailure::Busy)
+                } else {
+                    Ok(calls)
+                }
+            },
+            |delay| waits.push(delay),
+        );
+
+        assert_eq!(outcome, Ok(4));
+        assert_eq!(waits, vec![CLIPBOARD_BUSY_RETRY_DELAY; 3]);
+    }
+
+    #[test]
+    fn a_persistently_busy_clipboard_stops_after_the_bounded_attempts() {
+        let mut waits = Vec::new();
+        let mut calls = 0;
+        let outcome = retry_clipboard_busy(
+            || {
+                calls += 1;
+                Err::<(), _>(ClipboardFailure::Busy)
+            },
+            |delay| waits.push(delay),
+        );
+
+        assert_eq!(outcome, Err(ClipboardFailure::Busy));
+        assert_eq!(calls, CLIPBOARD_BUSY_ATTEMPTS);
+        assert_eq!(waits.len(), CLIPBOARD_BUSY_ATTEMPTS - 1);
+        assert!(waits.iter().all(|delay| *delay == CLIPBOARD_BUSY_RETRY_DELAY));
+        assert!(waits.iter().sum::<Duration>() <= Duration::from_millis(500));
+    }
+
+    #[test]
+    fn only_a_busy_clipboard_is_retried() {
+        let mut waits = Vec::new();
+        let mut calls = 0;
+        let failed = retry_clipboard_busy(
+            || {
+                calls += 1;
+                Err::<(), _>(ClipboardFailure::Failed)
+            },
+            |delay| waits.push(delay),
+        );
+        assert_eq!(failed, Err(ClipboardFailure::Failed));
+        assert_eq!((calls, waits.len()), (1, 0));
+
+        let mut calls = 0;
+        let copied = retry_clipboard_busy(
+            || {
+                calls += 1;
+                Ok::<_, ClipboardFailure>(())
+            },
+            |_| waits.push(CLIPBOARD_BUSY_RETRY_DELAY),
+        );
+        assert_eq!(copied, Ok(()));
+        assert_eq!((calls, waits.len()), (1, 0));
+    }
+
+    #[test]
+    fn clipboard_failures_report_dictionary_keys_without_native_text() {
+        assert_eq!(
+            ClipboardFailure::Busy.message(),
+            "The clipboard is busy. Try copying again."
+        );
+        assert_eq!(
+            ClipboardFailure::Failed.message(),
+            "Couldn't copy this capture."
+        );
+        assert_eq!(
+            ClipboardFailure::from_arboard(arboard::Error::ClipboardOccupied),
+            ClipboardFailure::Busy
+        );
+        // The reported Win32 failure ("Thread does not have a clipboard open")
+        // must never become the message the user sees.
+        let native = arboard::Error::Unknown {
+            description: "SetClipboardData failed with error: 线程没有打开的剪贴板".into(),
+        };
+        let failure = ClipboardFailure::from_arboard(native);
+        assert_eq!(failure, ClipboardFailure::Failed);
+        assert!(!failure.message().contains("剪贴板"));
+    }
 
     #[test]
     fn clipboard_images_allow_long_captures_within_the_rgba_budget() {

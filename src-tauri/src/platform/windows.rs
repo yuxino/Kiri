@@ -697,7 +697,55 @@ fn shell_encoded_path(path: &Path) -> Result<Vec<u16>> {
     Ok(encoded)
 }
 
+/// Classifies a raw Win32 clipboard failure. ERROR_CLIPBOARD_NOT_OPEN means
+/// this thread does not hold the clipboard, which in Kiri only happens when
+/// arboard's own open lost to another application.
+fn clipboard_failure(error: windows::core::Error) -> super::ClipboardFailure {
+    use windows::Win32::Foundation::ERROR_CLIPBOARD_NOT_OPEN;
+    if error.code() == windows::core::HRESULT::from_win32(ERROR_CLIPBOARD_NOT_OPEN.0) {
+        super::ClipboardFailure::Busy
+    } else {
+        log::error!("Clipboard write failed: {error}");
+        super::ClipboardFailure::Failed
+    }
+}
+
+fn clipboard_image(png: &[u8]) -> Result<arboard::ImageData<'static>, super::ClipboardFailure> {
+    let image = image::load_from_memory(png).map_err(|error| {
+        log::error!("Clipboard image could not be decoded: {error}");
+        super::ClipboardFailure::Failed
+    })?;
+    let rgba = image.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok(arboard::ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: std::borrow::Cow::Owned(rgba.into_raw()),
+    })
+}
+
+pub fn write_image_to_clipboard(png: &[u8]) -> Result<()> {
+    let mut clipboard = arboard::Clipboard::new().map_err(super::ClipboardFailure::from_arboard)?;
+    // arboard reports a busy clipboard before it writes anything, so a retry
+    // decodes the capture again instead of keeping a second copy of its pixels
+    // alive for every attempt.
+    super::retry_clipboard_busy(
+        || {
+            clipboard
+                .set_image(clipboard_image(png)?)
+                .map_err(super::ClipboardFailure::from_arboard)
+        },
+        thread::sleep,
+    )?;
+    Ok(())
+}
+
 pub fn write_file_to_clipboard(path: &Path) -> Result<()> {
+    super::retry_clipboard_busy(|| offer_file_to_clipboard(path), thread::sleep)?;
+    Ok(())
+}
+
+fn offer_file_to_clipboard(path: &Path) -> Result<(), super::ClipboardFailure> {
     use windows::core::w;
     use windows::Win32::Foundation::{GlobalFree, HANDLE};
     use windows::Win32::System::DataExchange::{
@@ -705,22 +753,26 @@ pub fn write_file_to_clipboard(path: &Path) -> Result<()> {
     };
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows::Win32::System::Ole::DROPEFFECT_COPY;
-    let mut clipboard = arboard::Clipboard::new()?;
-    // The Set builder holds one OpenClipboard lock until file_list completes.
+    let mut clipboard = arboard::Clipboard::new().map_err(super::ClipboardFailure::from_arboard)?;
+    // The Set builder holds the clipboard only when its own open won the race
+    // against other applications. A raw call that reports
+    // ERROR_CLIPBOARD_NOT_OPEN therefore means the clipboard is busy: report
+    // that so the whole offer is retried, never the raw Win32 text.
     // arboard's file_list does not clear old text or a previous Explorer cut
     // offer. Replace both formats under that same lock and request COPY.
     let offer = clipboard.set();
     unsafe {
         let format = RegisterClipboardFormatW(w!("Preferred DropEffect"));
         if format == 0 {
-            return Err(windows::core::Error::from_thread().into());
+            return Err(clipboard_failure(windows::core::Error::from_thread()));
         }
-        let memory = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of::<u32>())?;
+        let memory = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of::<u32>())
+            .map_err(clipboard_failure)?;
         let pointer = GlobalLock(memory);
         if pointer.is_null() {
             let error = windows::core::Error::from_thread();
             let _ = GlobalFree(Some(memory));
-            return Err(error.into());
+            return Err(clipboard_failure(error));
         }
         pointer.cast::<u32>().write(DROPEFFECT_COPY.0);
         let _ = GlobalUnlock(memory);
@@ -728,10 +780,10 @@ pub fn write_file_to_clipboard(path: &Path) -> Result<()> {
             EmptyClipboard().and_then(|_| SetClipboardData(format, Some(HANDLE(memory.0))));
         if let Err(error) = result {
             let _ = GlobalFree(Some(memory));
-            return Err(error.into());
+            return Err(clipboard_failure(error));
         }
     }
-    offer.file_list(&[path]).map_err(anyhow::Error::from)
+    offer.file_list(&[path]).map_err(super::ClipboardFailure::from_arboard)
 }
 
 pub fn frontmost_application() -> Option<(u32, Option<String>)> {
