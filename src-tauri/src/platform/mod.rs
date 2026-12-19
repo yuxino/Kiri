@@ -199,10 +199,7 @@ impl ClipboardFailure {
         }
     }
 
-    fn from_arboard(error: arboard::Error) -> Self {
-        if matches!(error, arboard::Error::ClipboardOccupied) {
-            return Self::Busy;
-        }
+    fn failed(error: impl std::fmt::Display) -> Self {
         // The native reason (for example a Win32 message) belongs in the log
         // for diagnosis; it must never reach the user interface.
         log::error!("Clipboard write failed: {error}");
@@ -219,9 +216,20 @@ impl From<ClipboardFailure> for anyhow::Error {
     }
 }
 
-/// Total attempts for a clipboard another application is holding open. arboard
-/// gives up after about 25 ms (six opens, 5 ms apart), which a clipboard
-/// manager or an application reading a large payload can outlast.
+/// A positive DIB height keeps compatibility with apps that cannot paste
+/// top-down bitmaps. Preserve the original straight alpha channel.
+#[cfg(any(windows, test))]
+fn write_bottom_up_bgra(rgba: &image::RgbaImage, out: &mut [u8]) {
+    let stride = rgba.width() as usize * 4;
+    for (dest, src) in out.chunks_exact_mut(stride).zip(rgba.chunks_exact(stride).rev()) {
+        for (dst, pixel) in dest.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            dst.copy_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+        }
+    }
+}
+
+/// Bound contention with clipboard managers and other applications. Only
+/// opening the clipboard is retried; payload preparation runs once.
 #[cfg(any(windows, test))]
 const CLIPBOARD_BUSY_ATTEMPTS: usize = 8;
 #[cfg(any(windows, test))]
@@ -432,6 +440,16 @@ mod tests {
     };
 
     #[test]
+    fn clipboard_dib_rows_are_bottom_up_bgra_with_straight_alpha() {
+        let rgba = image::RgbaImage::from_raw(
+            2, 2, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 13, 14, 15, 255],
+        ).unwrap();
+        let mut pixels = [0; 16];
+        super::write_bottom_up_bgra(&rgba, &mut pixels);
+        assert_eq!(pixels, [11, 10, 9, 0, 15, 14, 13, 255, 3, 2, 1, 4, 7, 6, 5, 8]);
+    }
+
+    #[test]
     fn a_busy_clipboard_is_retried_until_the_write_succeeds() {
         let mut waits = Vec::new();
         let mut calls = 0;
@@ -506,16 +524,9 @@ mod tests {
             ClipboardFailure::Failed.message(),
             "Couldn't copy this capture."
         );
-        assert_eq!(
-            ClipboardFailure::from_arboard(arboard::Error::ClipboardOccupied),
-            ClipboardFailure::Busy
-        );
         // The reported Win32 failure ("Thread does not have a clipboard open")
         // must never become the message the user sees.
-        let native = arboard::Error::Unknown {
-            description: "SetClipboardData failed with error: 线程没有打开的剪贴板".into(),
-        };
-        let failure = ClipboardFailure::from_arboard(native);
+        let failure = ClipboardFailure::failed("SetClipboardData failed: 线程没有打开的剪贴板");
         assert_eq!(failure, ClipboardFailure::Failed);
         assert!(!failure.message().contains("剪贴板"));
     }
