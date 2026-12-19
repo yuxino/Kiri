@@ -78,7 +78,7 @@ pub struct AppState {
 pub(crate) struct CaptureScheduleGate(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
 impl CaptureScheduleGate {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn is_active(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::Acquire)
     }
@@ -112,7 +112,7 @@ impl Drop for CaptureSchedulePermit {
 pub(crate) struct CaptureStartGate(std::sync::atomic::AtomicBool);
 
 impl CaptureStartGate {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn is_active(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::Acquire)
     }
@@ -447,6 +447,11 @@ pub struct RecordingSaveJobs {
 }
 
 impl RecordingSaveJobs {
+    #[cfg(any(windows, test))]
+    pub(crate) fn is_active(&self) -> bool {
+        !self.jobs.is_empty()
+    }
+
     pub fn begin(&mut self, job: RecordingSaveJobDto) {
         self.jobs.insert(job.id.clone(), job);
     }
@@ -1446,7 +1451,10 @@ mod tests {
         };
         let _ = recording.take_and_reset();
         assert!(!recording.is_finalizing);
+        assert!(jobs.is_active(), "relaunch must wait for the background save");
         assert_eq!(jobs.snapshot()[0].id, "long-video");
+        jobs.finish("long-video");
+        assert!(!jobs.is_active());
     }
 
     #[test]
