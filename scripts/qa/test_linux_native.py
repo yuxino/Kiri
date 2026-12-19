@@ -154,6 +154,34 @@ class LibraryRestorationTests(unittest.TestCase):
             self.wait()
         self.assertEqual(self.report["library_restore"]["samples"], [])
 
+    def test_recording_hold_allows_only_outside_controls_and_thin_outline(self):
+        windows = {
+            "outline": {"X": "300", "Y": "8", "WIDTH": "680", "HEIGHT": "2"},
+            "controls": {"X": "685", "Y": "398", "WIDTH": "295", "HEIGHT": "52"},
+        }
+        namespace = functions(
+            "window_size", "intersects_recording_region", "is_thin_recording_indicator",
+            "is_outside_recording_controls", "classify_recording_windows",
+            recording_region=(300, 10, 980, 390),
+            windows=lambda: list(windows),
+            geometry=lambda window: windows[window],
+        )
+        self.assertEqual(namespace["classify_recording_windows"](), (["controls"], []))
+
+    def test_recording_hold_rejects_library_or_controls_inside_the_selection(self):
+        windows = {
+            "library": {"X": "161", "Y": "100", "WIDTH": "960", "HEIGHT": "640"},
+            "inside": {"X": "400", "Y": "200", "WIDTH": "295", "HEIGHT": "52"},
+        }
+        namespace = functions(
+            "window_size", "intersects_recording_region", "is_thin_recording_indicator",
+            "is_outside_recording_controls", "classify_recording_windows",
+            recording_region=(300, 10, 980, 390),
+            windows=lambda: list(windows),
+            geometry=lambda window: windows[window],
+        )
+        self.assertEqual(namespace["classify_recording_windows"](), ([], ["library", "inside"]))
+
     def test_ordinary_control_visibility_still_fails_immediately_on_overflow(self):
         self.scenes = [observation(settings_bounds=[230, 810, 405, 850])]
         desktop = Mock(width=1280, height=800, size=(1280, 800))

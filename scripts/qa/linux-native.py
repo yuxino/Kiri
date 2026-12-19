@@ -641,17 +641,56 @@ def recording_files(pattern):
     return set(temporary.glob(pattern))
 
 
+def window_size(bounds):
+    return int(bounds.get("WIDTH", 0)), int(bounds.get("HEIGHT", 0))
+
+
+def intersects_recording_region(bounds):
+    left, top, right, bottom = recording_region
+    x = int(bounds.get("X", 0))
+    y = int(bounds.get("Y", 0))
+    width, height = window_size(bounds)
+    return x < right and x + width > left and y < bottom and y + height > top
+
+
+def is_thin_recording_indicator(bounds):
+    width, height = window_size(bounds)
+    # GTK can own tiny input-only/selection windows, and X11 draws the
+    # recording outline as a thin stroke outside the encoded rectangle.
+    return width <= 16 or height <= 16
+
+
+def is_outside_recording_controls(bounds):
+    width, height = window_size(bounds)
+    # Linux X11 shows the timer and pause/stop bar only outside the selection.
+    return 180 <= width <= 420 and 40 <= height <= 96 and not intersects_recording_region(bounds)
+
+
+def classify_recording_windows():
+    controls = []
+    unexpected = []
+    for window in windows():
+        bounds = geometry(window)
+        if is_thin_recording_indicator(bounds):
+            continue
+        if is_outside_recording_controls(bounds):
+            controls.append(window)
+            continue
+        unexpected.append(window)
+    return controls, unexpected
+
+
 def hold_without_controls(seconds):
+    wait_for("recording controls sit outside the selection", lambda: (
+        (state := classify_recording_windows())[0] and not state[1] and state
+    ), timeout=10)
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        visible = []
-        for window in windows():
-            bounds = geometry(window)
-            # GTK can own tiny input-only/selection windows; these are not UI.
-            if int(bounds.get("WIDTH", 0)) > 16 and int(bounds.get("HEIGHT", 0)) > 16:
-                visible.append(window)
-        if visible:
-            raise RuntimeError(f"Kiri windows are visible while recording or paused: {visible}")
+        controls, unexpected = classify_recording_windows()
+        if unexpected:
+            raise RuntimeError(f"Kiri windows are visible while recording or paused: {unexpected}")
+        if len(controls) != 1:
+            raise RuntimeError(f"Linux recording controls must stay outside the selection: {controls}")
         pause(0.1)
 
 
@@ -1081,6 +1120,7 @@ try:
     if abs(video.get("duration", 0) - report["recording"]["duration_seconds"]) > 0.2:
         raise RuntimeError("Saved video duration metadata does not match the actual MP4")
     report["checks"].append("native Record shortcut opens region selection; MP4 starts explicitly in the GUI and recording-only global shortcuts pause, resume, and stop")
+    report["checks"].append("Linux recording controls stay outside the selection while recording, paused, and resumed")
     report["checks"].append("system GStreamer fully decodes the 680x380 MP4 and verifies requested audio; active frames match the desktop, with no paused frames or Kiri controls")
     saved = assets()
 
