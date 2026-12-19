@@ -904,5 +904,11 @@
   "Deselect All": "Tüm Seçimi Kaldır",
   "Couldn't move these records to Trash. Try again.": "Bu girdiler çöp kutusuna taşınamadı. Yeniden deneyin.",
   "Resume Download": "İndirmeyi Sürdür",
-  "Download interrupted. %@ saved.": "İndirme kesildi. %@ kaydedildi."
+  "Download interrupted. %@ saved.": "İndirme kesildi. %@ kaydedildi.",
+  "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.": "Bir yönetici penceresi etkinken kısayollar engellenir. Kiri'yi yönetici olarak yeniden başlatın.",
+  "Shortcuts also work while an administrator window such as Task Manager is active.": "Görev Yöneticisi gibi bir yönetici penceresi etkinken de kısayollar çalışır.",
+  "Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.": "Görev Yöneticisi gibi bir yönetici penceresi etkinken Windows, yönetici olarak çalışmayan uygulamaların kısayollarını engeller. Yeniden başlatma sırasında Windows izin ister; reddederseniz Kiri normal şekilde yeniden başlar.",
+  "Relaunch as Administrator": "Yönetici Olarak Yeniden Başlat",
+  "Couldn't relaunch Kiri as administrator.": "Kiri yönetici olarak yeniden başlatılamadı.",
+  "Finish or cancel the current capture or recording before relaunching.": "Yeniden başlatmadan önce mevcut ekran görüntüsünü veya kaydı tamamlayın ya da iptal edin."
 }
