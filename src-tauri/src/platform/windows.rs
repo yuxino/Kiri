@@ -11,16 +11,21 @@ use anyhow::{anyhow, bail, Result};
 use tauri::Manager;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, EnumWindows, GetForegroundWindow, GetMessageW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    PeekMessageW, PostThreadMessageW, SetForegroundWindow, SetWindowDisplayAffinity, SetWindowsHookExW,
-    ShowWindow, TranslateMessage, UnhookWindowsHookEx, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
-    SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WH_MOUSE_LL, WM_LBUTTONDOWN,
-    WM_QUIT, WM_RBUTTONDOWN,
+    PeekMessageW, PostThreadMessageW, SetForegroundWindow, SetWindowDisplayAffinity,
+    SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG,
+    MSLLHOOKSTRUCT, PM_NOREMOVE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE,
+    WDA_NONE, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_KEYDOWN, WM_LBUTTONDOWN, WM_QUIT,
+    WM_RBUTTONDOWN, WM_SYSKEYDOWN,
 };
 
-use super::{ClickMonitorHandle, MicrophoneAccess};
+use super::{ClickMonitorHandle, KeyMonitorHandle, MicrophoneAccess};
+use crate::core::key_combo::{KeyModifiers, KeyStroke};
 
 // ---------------------------------------------------------------------------
 // Focus / reveal
@@ -882,12 +887,19 @@ pub fn set_window_capture_excluded(app: &tauri::AppHandle, label: &str, excluded
 }
 
 // ---------------------------------------------------------------------------
-// Global click monitor (WH_MOUSE_LL)
+// Global input monitors (WH_MOUSE_LL, WH_KEYBOARD_LL)
 // ---------------------------------------------------------------------------
 
 type ClickCallback = Arc<dyn Fn(f64, f64) + Send + Sync>;
+type KeyCallback = Arc<dyn Fn(KeyStroke) + Send + Sync>;
 
 static CLICK_CALLBACK: Mutex<Option<ClickCallback>> = Mutex::new(None);
+static KEY_CALLBACK: Mutex<Option<KeyCallback>> = Mutex::new(None);
+
+/// A held key repeats its key-down event. The low-level keyboard hook marks
+/// the repeats with this flag (documented as `LLKHF_REPEAT`); the Windows
+/// crate does not expose the constant.
+const LLKHF_REPEAT: u32 = 0x0000_0002;
 
 struct MessageLoopWorker {
     thread_id: Option<u32>,
@@ -907,7 +919,7 @@ impl MessageLoopWorker {
                 // harmless when the worker already exited. Joining below
                 // still reaps it and makes shutdown deterministic.
                 if !thread.is_finished() {
-                    log::warn!("Windows click monitor could not request shutdown: {error}");
+                    log::warn!("Windows input monitor could not request shutdown: {error}");
                 }
             }
         }
@@ -915,12 +927,36 @@ impl MessageLoopWorker {
         // A callback could theoretically own the final handle. Never join the
         // current thread; WM_QUIT will be consumed after that callback returns.
         if thread.thread().id() != thread::current().id() && thread.join().is_err() {
-            log::warn!("Windows click monitor thread panicked during shutdown");
+            log::warn!("Windows input monitor thread panicked during shutdown");
         }
     }
 }
 
 impl Drop for MessageLoopWorker {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// The keystroke overlay shares the click monitor's message-loop lifecycle:
+/// the hook is removed before the worker is considered stopped.
+pub struct KeyMonitor {
+    worker: MessageLoopWorker,
+}
+
+impl KeyMonitor {
+    fn shutdown(&mut self) {
+        self.worker.shutdown();
+    }
+}
+
+impl KeyMonitorHandle for KeyMonitor {
+    fn stop(mut self: Box<Self>) {
+        self.shutdown();
+    }
+}
+
+impl Drop for KeyMonitor {
     fn drop(&mut self) {
         self.shutdown();
     }
@@ -948,17 +984,25 @@ impl Drop for ClickMonitor {
     }
 }
 
-pub fn start_click_monitor(
-    callback: Arc<dyn Fn(f64, f64) + Send + Sync>,
-) -> Result<Box<dyn ClickMonitorHandle + Send>> {
+/// Installs one low-level hook on a dedicated message-loop thread and waits
+/// until the hook exists. `slot` holds the callback the hook procedure reads;
+/// it is cleared before the worker returns.
+fn start_hook_monitor<C>(
+    name: &str,
+    hook_id: WINDOWS_HOOK_ID,
+    procedure: unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT,
+    callback: C,
+    slot: &'static Mutex<Option<C>>,
+) -> Result<MessageLoopWorker>
+where
+    C: Send + Sync + Clone + 'static,
+{
     {
-        let mut slot = CLICK_CALLBACK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if slot.is_some() {
-            bail!("The Windows click monitor is already running.");
+        let mut guard = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.is_some() {
+            bail!("The Windows input monitor is already running.");
         }
-        *slot = Some(callback);
+        *guard = Some(callback);
     }
 
     let (ready_tx, ready_rx) = mpsc::sync_channel::<std::result::Result<u32, String>>(1);
@@ -966,13 +1010,19 @@ pub fn start_click_monitor(
     let thread_id_slot = Arc::clone(&installing_thread_id);
     let installation_cancelled = Arc::new(AtomicBool::new(false));
     let cancelled_slot = Arc::clone(&installation_cancelled);
-    let thread = match thread::Builder::new()
-        .name("kiri-click-monitor".into())
-        .spawn(move || run_click_monitor_loop(ready_tx, &thread_id_slot, &cancelled_slot))
-    {
+    let thread = match thread::Builder::new().name(name.into()).spawn(move || {
+        run_hook_loop(
+            hook_id,
+            procedure,
+            slot,
+            ready_tx,
+            &thread_id_slot,
+            &cancelled_slot,
+        )
+    }) {
         Ok(thread) => thread,
         Err(error) => {
-            clear_click_callback();
+            clear_slot(slot);
             return Err(error.into());
         }
     };
@@ -991,22 +1041,23 @@ pub fn start_click_monitor(
                 thread: Some(thread),
             };
             worker.shutdown();
-            clear_click_callback();
+            clear_slot(slot);
             return Err(anyhow!(
-                "Windows click monitor did not become ready: {error}"
+                "Windows input monitor did not become ready: {error}"
             ));
         }
     };
 
-    Ok(Box::new(ClickMonitor {
-        worker: MessageLoopWorker {
-            thread_id: Some(thread_id),
-            thread: Some(thread),
-        },
-    }))
+    Ok(MessageLoopWorker {
+        thread_id: Some(thread_id),
+        thread: Some(thread),
+    })
 }
 
-fn run_click_monitor_loop(
+fn run_hook_loop<C>(
+    hook_id: WINDOWS_HOOK_ID,
+    procedure: unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT,
+    slot: &Mutex<Option<C>>,
     ready_tx: mpsc::SyncSender<std::result::Result<u32, String>>,
     installing_thread_id: &AtomicU32,
     installation_cancelled: &AtomicBool,
@@ -1020,26 +1071,26 @@ fn run_click_monitor_loop(
         let thread_id = GetCurrentThreadId();
         installing_thread_id.store(thread_id, Ordering::Release);
 
-        let hook = match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), None, 0) {
+        let hook = match SetWindowsHookExW(hook_id, Some(procedure), None, 0) {
             Ok(hook) => hook,
             Err(error) => {
                 let _ = ready_tx.send(Err(format!(
-                    "The Windows click monitor hook could not be installed: {error}"
+                    "The Windows input monitor hook could not be installed: {error}"
                 )));
-                clear_click_callback();
+                clear_slot(slot);
                 return;
             }
         };
 
         if installation_cancelled.load(Ordering::Acquire) {
             let _ = UnhookWindowsHookEx(hook);
-            clear_click_callback();
+            clear_slot(slot);
             return;
         }
 
         if ready_tx.send(Ok(thread_id)).is_err() {
             let _ = UnhookWindowsHookEx(hook);
-            clear_click_callback();
+            clear_slot(slot);
             return;
         }
 
@@ -1049,7 +1100,7 @@ fn run_click_monitor_loop(
                 break;
             }
             if status == -1 {
-                log::error!("Windows click monitor message loop failed");
+                log::error!("Windows input monitor message loop failed");
                 break;
             }
             let _ = TranslateMessage(&message);
@@ -1057,20 +1108,18 @@ fn run_click_monitor_loop(
         }
 
         if let Err(error) = UnhookWindowsHookEx(hook) {
-            log::warn!("Windows click monitor hook could not be removed: {error}");
+            log::warn!("Windows input monitor hook could not be removed: {error}");
         }
-        clear_click_callback();
+        clear_slot(slot);
     }
+}
+
+fn clear_slot<C>(slot: &Mutex<Option<C>>) {
+    *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
 
 fn post_thread_quit(thread_id: u32) -> windows::core::Result<()> {
     unsafe { PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) }
-}
-
-fn clear_click_callback() {
-    *CLICK_CALLBACK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
 
 unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -1084,6 +1133,69 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
                 .clone();
             if let Some(callback) = callback {
                 callback(data.pt.x as f64, data.pt.y as f64);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+pub fn start_click_monitor(
+    callback: Arc<dyn Fn(f64, f64) + Send + Sync>,
+) -> Result<Box<dyn ClickMonitorHandle + Send>> {
+    let worker = start_hook_monitor(
+        "kiri-click-monitor",
+        WH_MOUSE_LL,
+        mouse_hook_proc,
+        callback,
+        &CLICK_CALLBACK,
+    )?;
+    Ok(Box::new(ClickMonitor { worker }))
+}
+
+pub fn start_key_monitor(
+    callback: Arc<dyn Fn(KeyStroke) + Send + Sync>,
+) -> Result<Box<dyn KeyMonitorHandle + Send>> {
+    let worker = start_hook_monitor(
+        "kiri-key-monitor",
+        WH_KEYBOARD_LL,
+        keyboard_hook_proc,
+        callback,
+        &KEY_CALLBACK,
+    )?;
+    Ok(Box::new(KeyMonitor { worker }))
+}
+
+/// The modifier keys physically held right now. Reading the live state keeps
+/// the label correct even when a key was pressed before the hook was
+/// installed, or when a key-up happened while another application was hung.
+unsafe fn held_modifiers() -> KeyModifiers {
+    let down = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| {
+        (GetAsyncKeyState(key.0 as i32) as u16 & 0x8000) != 0
+    };
+    KeyModifiers {
+        control: down(VK_CONTROL),
+        alt: down(VK_MENU),
+        shift: down(VK_SHIFT),
+        meta: down(VK_LWIN) || down(VK_RWIN),
+    }
+}
+
+unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        let message = wparam.0 as u32;
+        if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
+            let data = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+            // Only the first press is shown, so a held key does not flood
+            // the overlay.
+            if data.flags.0 & LLKHF_REPEAT == 0 {
+                let stroke = KeyStroke::from_windows(data.vkCode, unsafe { held_modifiers() });
+                let callback = KEY_CALLBACK
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone();
+                if let (Some(stroke), Some(callback)) = (stroke, callback) {
+                    callback(stroke);
+                }
             }
         }
     }

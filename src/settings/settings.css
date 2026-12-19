@@ -59,6 +59,7 @@
 }
 
 .kiri-language-row,
+.kiri-gif-quality-row,
 .kiri-dock-row,
 .kiri-screenshot-ocr-row,
 .kiri-shortcut-row,
@@ -73,6 +74,7 @@
 }
 
 .kiri-language-row > div:first-child,
+.kiri-gif-quality-row > div:first-child,
 .kiri-dock-copy,
 .kiri-screenshot-ocr-copy,
 .kiri-shortcut-copy,
@@ -83,6 +85,7 @@
 }
 
 .kiri-language-row strong,
+.kiri-gif-quality-row strong,
 .kiri-dock-row strong,
 .kiri-screenshot-ocr-row strong,
 .kiri-shortcut-row strong,
@@ -94,6 +97,7 @@
 }
 
 .kiri-language-row span,
+.kiri-gif-quality-row span,
 .kiri-dock-copy > span,
 .kiri-screenshot-ocr-copy > span,
 .kiri-shortcut-copy > span,
@@ -576,6 +580,7 @@
 @media (max-width: 560px) {
   .kiri-settings-section__heading,
   .kiri-language-row,
+  .kiri-gif-quality-row,
   .kiri-shortcut-row,
   .kiri-storage-row {
     align-items: stretch;

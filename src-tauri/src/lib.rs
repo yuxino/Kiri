@@ -297,6 +297,8 @@ pub fn run() {
             commands::convert_to_gif,
             commands::cancel_gif_conversion,
             commands::get_gif_conversion_states,
+            commands::get_gif_quality,
+            commands::set_gif_quality,
             commands::export_video_copy,
             commands::cancel_video_export,
             video_project_commands::load_video_project,
@@ -544,6 +546,61 @@ pub fn ensure_click_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
     let state = app.state::<AppState>();
     *state.click_monitor.lock().unwrap() = Some(monitor);
     Ok(())
+}
+
+/// Installs the global key monitor for the keystroke overlay. Like the click
+/// monitor it is installed ON DEMAND (only while recording with keystrokes
+/// enabled) and needs the same macOS Input Monitoring permission.
+///
+/// Event contract with the overlay window (`index.html?window=keys`): event
+/// `keys-press`, payload `{ "combo": "<keycap label>" }`. It is emitted only
+/// while a recording is actively capturing, for the first key-down of a
+/// non-modifier key, and never for Kiri's own pause/stop shortcuts. The label
+/// is formatted here and exists only for the overlay: it is never logged or
+/// written anywhere.
+pub fn ensure_key_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use crate::core::key_combo::{format_key_combo, KeyPlatform, KeyStroke};
+    {
+        let state = app.state::<AppState>();
+        if state.key_monitor.lock().unwrap().is_some() {
+            return Ok(());
+        }
+    }
+    let handle = app.clone();
+    let callback: std::sync::Arc<dyn Fn(KeyStroke) + Send + Sync> =
+        std::sync::Arc::new(move |stroke| {
+            let active = {
+                let state = handle.state::<AppState>();
+                let recording = state.recording.lock().unwrap();
+                recording.is_recording
+                    && recording
+                        .configuration
+                        .as_ref()
+                        .map(|configuration| configuration.options.shows_keystrokes)
+                        .unwrap_or(false)
+            };
+            if !active || is_recording_control_shortcut(&handle, &stroke) {
+                return;
+            }
+            let combo = format_key_combo(&stroke, KeyPlatform::current());
+            let _ = handle.emit("keys-press", serde_json::json!({ "combo": combo }));
+        });
+    let monitor = platform::start_key_monitor(callback).map_err(tauri::Error::Anyhow)?;
+    let state = app.state::<AppState>();
+    *state.key_monitor.lock().unwrap() = Some(monitor);
+    Ok(())
+}
+
+/// Kiri's own recording controls must stay out of the exported video, so the
+/// keys that pause or stop the recording are never shown in the overlay.
+fn is_recording_control_shortcut(app: &tauri::AppHandle, stroke: &crate::core::key_combo::KeyStroke) -> bool {
+    [
+        shortcut_settings::ShortcutAction::RecordingPauseResume,
+        shortcut_settings::ShortcutAction::RecordingStop,
+    ]
+    .into_iter()
+    .filter_map(|action| shortcut_settings::current(app, action))
+    .any(|shortcut| stroke.matches_shortcut(shortcut))
 }
 
 /// Explicit local commands use the same guarded action dispatch as native

@@ -145,6 +145,7 @@ export interface RecordingOptions {
   microphoneDeviceId?: string | null;
   showsCursor: boolean;
   highlightsClicks: boolean;
+  showsKeystrokes: boolean;
 }
 
 export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
@@ -155,6 +156,7 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   microphoneDeviceId: null,
   showsCursor: true,
   highlightsClicks: false,
+  showsKeystrokes: false,
 };
 
 export interface RecordingState {
@@ -180,6 +182,9 @@ export interface GifConversionStateDto {
   progress: number | null;
   error: string | null;
 }
+
+/** Saved GIF size/quality level; every GIF export reads it. */
+export type GifQuality = "high" | "medium" | "low";
 
 export interface ErrorDto {
   message: string;
@@ -223,6 +228,7 @@ export interface PlatformCapabilitiesDto {
   systemAudio: boolean;
   microphone: boolean;
   clickHighlights: boolean;
+  keystrokeDisplay: boolean;
   videoEditing: boolean;
   videoSpeedEditing: boolean;
   videoEffectsEditing: boolean;
@@ -406,6 +412,8 @@ export const api = {
   getGifConversionStates: () => invoke<GifConversionStateDto[]>("get_gif_conversion_states"),
   cancelGifConversion: (id: string) => invoke<boolean>("cancel_gif_conversion", { id }),
   convertToGif: (id: string) => invoke<void>("convert_to_gif", { id }),
+  getGifQuality: () => invoke<GifQuality>("get_gif_quality"),
+  setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
 
   startCapture: () => invoke<CaptureContextDto>("start_capture"),
   cancelCapture: () => invoke<void>("cancel_capture"),

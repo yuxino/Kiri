@@ -9,6 +9,7 @@ import {
   api,
   DEFAULT_RECORDING_OPTIONS,
   type CaptureContextDto,
+  type GifQuality,
   type PlatformCapabilitiesDto,
   type PreparedOcrRequestDto,
   type QrScanDto,
@@ -16,7 +17,7 @@ import {
 } from "../lib/ipc";
 import { t } from "../i18n";
 import RecordingMicrophoneSelect from "./RecordingMicrophoneSelect";
-import { Mic, MousePointer2, MousePointerClick, Volume2 } from "lucide-react";
+import { Keyboard, Mic, MousePointer2, MousePointerClick, Volume2 } from "lucide-react";
 import { isTextComposition } from "../annotation/text-composition.js";
 import type { Point, Rect } from "../annotation/geom";
 import {
@@ -192,6 +193,7 @@ export function OverlayWindow() {
     systemAudio: true,
     microphone: true,
     clickHighlights: true,
+    keystrokeDisplay: true,
     videoEditing: true,
     videoSpeedEditing: false,
     videoEffectsEditing: false,
@@ -199,6 +201,8 @@ export function OverlayWindow() {
     videoExportPresets: false,
     manualUpdates: false,
   });
+  // Saved GIF quality: only used to describe what the GIF mode will record.
+  const [gifQuality, setGifQuality] = useState<GifQuality>("high");
   const [modeSelectorPosition, setModeSelectorPosition] = useState<Point | null>(null);
   const [modeSelectorDragging, setModeSelectorDragging] = useState(false);
   const [modeSelectorBounds, setModeSelectorBounds] = useState<Rect | null>(null);
@@ -258,6 +262,9 @@ export function OverlayWindow() {
     api.platformCapabilities().then((caps) => {
       setPlatformCaps(caps);
       setMicSupported(caps.microphone);
+    }).catch(() => {});
+    api.getGifQuality().then((quality) => {
+      if (!disposed) setGifQuality(quality);
     }).catch(() => {});
     // Load the frozen capture through a blob URL: canvas operations on the
     // custom-scheme image would taint the canvas and break PNG export.
@@ -1369,6 +1376,8 @@ export function OverlayWindow() {
           micSupported={micSupported && platformCaps.microphone}
           systemAudioSupported={platformCaps.systemAudio}
           clickHighlightsSupported={platformCaps.clickHighlights}
+          keystrokeDisplaySupported={platformCaps.keystrokeDisplay}
+          gifQuality={gifQuality}
           trayRecordingControls={platformCaps.manualUpdates}
           sizeControlsOpen={sizeControlsOpen}
           onChange={(next) => {
@@ -1596,6 +1605,8 @@ export function RecordOptionsPanel(props: {
   micSupported: boolean;
   systemAudioSupported: boolean;
   clickHighlightsSupported: boolean;
+  keystrokeDisplaySupported: boolean;
+  gifQuality: GifQuality;
   trayRecordingControls: boolean;
   sizeControlsOpen: boolean;
   onChange(options: RecordingOptions): void;
@@ -1603,7 +1614,7 @@ export function RecordOptionsPanel(props: {
   onCancel(): void;
 }) {
   const { anchor, bounds, modeSelectorBounds, selectionAdjusting, options, micSupported,
-    systemAudioSupported, clickHighlightsSupported, trayRecordingControls,
+    systemAudioSupported, clickHighlightsSupported, keystrokeDisplaySupported, gifQuality, trayRecordingControls,
     sizeControlsOpen, onChange, onStart, onCancel } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1632,7 +1643,11 @@ export function RecordOptionsPanel(props: {
     return () => observer.disconnect();
   }, []);
   const gifOutput = options.outputFormat === "gif";
-  const toggle = (key: "capturesSystemAudio" | "capturesMicrophone" | "showsCursor" | "highlightsClicks") => {
+  // The GIF mode tooltip describes the saved quality, which the export reads.
+  const gifTitle = t(gifQuality === "low" ? "GIF · 8 fps · 360 px long edge · No audio"
+    : gifQuality === "medium" ? "GIF · 10 fps · 540 px long edge · No audio"
+    : "GIF · 12 fps · 720 px long edge · No audio");
+  const toggle = (key: "capturesSystemAudio" | "capturesMicrophone" | "showsCursor" | "highlightsClicks" | "showsKeystrokes") => {
     const next = { ...options, usesCountdown: true, [key]: !options[key] };
     if (key === "showsCursor" && !next.showsCursor) next.highlightsClicks = false;
     onChange(next);
@@ -1654,7 +1669,7 @@ export function RecordOptionsPanel(props: {
             {(["mp4", "gif"] as const).map(format => (
               <button key={format} type="button" className="kiri-record-options__format"
                 aria-pressed={options.outputFormat === format}
-                title={format === "gif" ? t("GIF · 12 fps · 720 px long edge · No audio") : t("MP4 · 30 fps · Saved locally")}
+                title={format === "gif" ? gifTitle : t("MP4 · 30 fps · Saved locally")}
                 onClick={() => onChange({ ...options, usesCountdown: true, outputFormat: format })}>
                 {t(format === "mp4" ? "MP4" : "GIF")}
               </button>
@@ -1673,12 +1688,12 @@ export function RecordOptionsPanel(props: {
           <div className="kiri-record-options__inputs">
             <RecordInput label={t("System audio")} checked={!gifOutput && systemAudioSupported && options.capturesSystemAudio}
               disabled={gifOutput || !systemAudioSupported}
-              title={gifOutput ? t("GIF · 12 fps · 720 px long edge · No audio") : !systemAudioSupported ? unavailable : undefined}
+              title={gifOutput ? gifTitle : !systemAudioSupported ? unavailable : undefined}
               onToggle={() => toggle("capturesSystemAudio")}
               icon={<Volume2 size={17} />} />
             <RecordInput label={t("Microphone")} checked={!gifOutput && micSupported && options.capturesMicrophone}
               disabled={gifOutput || !micSupported}
-              title={gifOutput ? t("GIF · 12 fps · 720 px long edge · No audio") : !micSupported ? unavailable : undefined}
+              title={gifOutput ? gifTitle : !micSupported ? unavailable : undefined}
               onToggle={() => toggle("capturesMicrophone")}
               icon={<Mic size={17} />}
               accessory={<RecordingMicrophoneSelect options={options} disabled={gifOutput || !micSupported} onChange={onChange} />} />
@@ -1688,6 +1703,10 @@ export function RecordOptionsPanel(props: {
               disabled={!options.showsCursor || !clickHighlightsSupported}
               title={!clickHighlightsSupported ? unavailable : !options.showsCursor ? t("Enable pointer to highlight clicks") : undefined}
               onToggle={() => toggle("highlightsClicks")} icon={<MousePointerClick size={17} />} />
+            <RecordInput label={t("Keystrokes")} checked={keystrokeDisplaySupported && options.showsKeystrokes}
+              disabled={!keystrokeDisplaySupported}
+              title={!keystrokeDisplaySupported ? unavailable : undefined}
+              onToggle={() => toggle("showsKeystrokes")} icon={<Keyboard size={17} />} />
           </div>
           {trayRecordingControls && <p className="kiri-record-options__tray">{t("Use the tray menu to pause, resume, or stop recording.")}</p>}
         </div>

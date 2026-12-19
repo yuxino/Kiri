@@ -15,6 +15,7 @@ function settingsHarness(api, hasUpdate = false) {
       "./OcrProfileDialog": { OcrProfileDialog: "ocr-profile-dialog" },
       "./ShortcutsSettings": { ShortcutsSettings: "shortcuts-settings" },
       "./DockVisibilityRow": { DockVisibilityRow: "dock-row" },
+      "./GifQualityRow": { GifQualityRow: "gif-quality-row" },
       "./StartupSettingsRow": { StartupSettingsRow: "startup-row" },
       "./SupportLinks": { SupportLinks: "support-links" },
       "./ReleaseNotes": { ReleaseNotes: "release-notes" },
