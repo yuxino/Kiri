@@ -49,6 +49,8 @@
   "GIF Failed — Recording Saved as MP4": "Échec du GIF — Enregistrement sauvegardé en MP4",
   "Could not save the recording": "Impossible de sauvegarder l’enregistrement",
   "12 fps · 720 px long edge": "12 fps · côté le plus long de 720 px",
+  "10 fps · 540 px long edge": "10 fps · côté le plus long de 540 px",
+  "8 fps · 360 px long edge": "8 fps · côté le plus long de 360 px",
   "Open recording preview": "Ouvrir l’aperçu de l’enregistrement",
   "Open GIF preview": "Ouvrir l’aperçu du GIF",
   "The action could not be completed.": "Impossible de terminer l’action.",

@@ -408,6 +408,8 @@ pub struct RecordingConfiguration {
     pub screen_frame: crate::core::geometry::Rect,
     pub backing_scale: f64,
     pub options: RecordingOptions,
+    /// Fixed at the start, even if preferences change while recording.
+    pub gif_quality: GifQuality,
 }
 
 #[derive(Default)]
@@ -1327,7 +1329,7 @@ pub(crate) fn save_preference_at(
 mod tests {
     use super::{
         mark_error_seen, toast_position, urlencode, ActiveRecording, CaptureFlow,
-        CaptureScheduleGate, CaptureSession, CaptureStartGate, RecordingConfiguration,
+        CaptureScheduleGate, CaptureSession, CaptureStartGate, GifQuality, RecordingConfiguration,
         RecordingFlow, RecordingSaveJobDto, RecordingSaveJobs,
     };
     use crate::capture::CapturedDisplay;
@@ -1639,6 +1641,7 @@ mod tests {
                 screen_frame: Rect::new(0.0, 0.0, 1440.0, 900.0),
                 backing_scale: 2.0,
                 options: RecordingOptions::default(),
+                gif_quality: GifQuality::default(),
             }),
             ..Default::default()
         };
@@ -1671,6 +1674,7 @@ mod tests {
                 screen_frame: Rect::new(0.0, 0.0, 1440.0, 900.0),
                 backing_scale: 2.0,
                 options: RecordingOptions::default(),
+                gif_quality: GifQuality::default(),
             }),
             ..Default::default()
         };
@@ -1700,6 +1704,7 @@ mod tests {
                 screen_frame: Rect::new(0.0, 0.0, 320.0, 240.0),
                 backing_scale: 1.0,
                 options: RecordingOptions::default(),
+                gif_quality: GifQuality::default(),
             }),
             ..Default::default()
         };
@@ -1744,6 +1749,7 @@ mod tests {
             screen_frame: Rect::new(0.0, 0.0, 640.0, 480.0),
             backing_scale: 1.0,
             options: RecordingOptions::default(),
+            gif_quality: GifQuality::default(),
         };
         let mut flow = RecordingFlow {
             is_starting: true,
@@ -1776,6 +1782,7 @@ mod tests {
                 screen_frame: Rect::new(0.0, 0.0, 320.0, 240.0),
                 backing_scale: 2.0,
                 options: RecordingOptions::default(),
+                gif_quality: GifQuality::default(),
             }),
             ..Default::default()
         };
@@ -1807,6 +1814,7 @@ mod tests {
                 screen_frame: Rect::new(0.0, 0.0, 1920.0, 1080.0),
                 backing_scale: 1.0,
                 options: RecordingOptions::default(),
+                gif_quality: GifQuality::default(),
             }),
             ..Default::default()
         };

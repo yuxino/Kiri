@@ -23,6 +23,14 @@ pub struct GifExportSettings {
 }
 
 impl GifQuality {
+    pub fn processing_detail(self) -> &'static str {
+        match self {
+            Self::High => "12 fps · 720 px long edge",
+            Self::Medium => "10 fps · 540 px long edge",
+            Self::Low => "8 fps · 360 px long edge",
+        }
+    }
+
     /// The only place that maps a level to encoder settings. Every value stays
     /// inside what all three platform exporters accept (edge > 0, 1..=60 fps).
     pub fn export_settings(self) -> GifExportSettings {
@@ -81,6 +89,17 @@ mod tests {
         };
         assert!(relative_work(levels[1]) < 0.5);
         assert!(relative_work(levels[2]) < 0.2);
+    }
+
+    #[test]
+    fn processing_detail_matches_the_encoder_for_every_quality() {
+        for level in [GifQuality::High, GifQuality::Medium, GifQuality::Low] {
+            let settings = level.export_settings();
+            assert_eq!(
+                level.processing_detail(),
+                format!("{} fps · {} px long edge", settings.frames_per_second, settings.max_long_edge)
+            );
+        }
     }
 
     #[test]

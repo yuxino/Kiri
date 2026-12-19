@@ -49,6 +49,8 @@
   "GIF Failed — Recording Saved as MP4": "GIF 生成失敗 — 錄影已儲存為 MP4",
   "Could not save the recording": "無法儲存錄影",
   "12 fps · 720 px long edge": "12 幀/秒 · 最長邊 720 像素",
+  "10 fps · 540 px long edge": "10 幀/秒 · 最長邊 540 像素",
+  "8 fps · 360 px long edge": "8 幀/秒 · 最長邊 360 像素",
   "Open recording preview": "打開錄影預覽",
   "Open GIF preview": "打開 GIF 預覽",
   "The action could not be completed.": "操作未能完成。",
