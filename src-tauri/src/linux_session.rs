@@ -82,7 +82,18 @@ fn unix_address_usable(address: &str) -> bool {
 }
 
 fn unix_address_usable_with<'a>(exists: &'a impl Fn(&str) -> bool) -> impl Fn(&str) -> bool + 'a {
-    move |address| unix_socket_path(address).is_some_and(|path| exists(&path))
+    move |address| {
+        if address.contains(['\0', ';']) {
+            return false;
+        }
+        // Abstract sockets have no entry in the filesystem.
+        let abstract_socket = address.strip_prefix("unix:").is_some_and(|fields| {
+            fields.split(',').any(|field| {
+                field.strip_prefix("abstract=").is_some_and(|name| !name.is_empty())
+            })
+        });
+        abstract_socket || unix_socket_path(address).is_some_and(|path| exists(&path))
+    }
 }
 
 fn unix_socket_path(address: &str) -> Option<String> {
@@ -156,11 +167,15 @@ fn autolaunch_address() -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let address = String::from_utf8_lossy(&output.stdout)
-        .trim_matches('\0')
-        .trim()
-        .to_owned();
-    (!address.is_empty()).then_some(address)
+    parse_autolaunch_output(&output.stdout)
+}
+
+// --binary-syntax writes a C string followed by binary pid_t and long
+// values. Only the first field is an address suitable for the environment.
+fn parse_autolaunch_output(bytes: &[u8]) -> Option<String> {
+    let end = bytes.iter().position(|byte| *byte == 0)?;
+    let address = std::str::from_utf8(&bytes[..end]).ok()?.trim();
+    (!address.is_empty()).then(|| address.to_owned())
 }
 
 fn set_bus_address(address: Option<&str>) {
@@ -187,6 +202,24 @@ mod tests {
 
     fn exists_map(paths: &'static [&'static str]) -> impl Fn(&str) -> bool {
         move |path| paths.contains(&path)
+    }
+
+    #[test]
+    fn binary_autolaunch_output_excludes_pid_and_xid() {
+        let address = "unix:path=/tmp/bus,guid=abc";
+        let bytes = [address.as_bytes(), b"\0\xff\x01\0\0\x12\0\0\0"].concat();
+        assert_eq!(parse_autolaunch_output(&bytes).as_deref(), Some(address));
+        assert!(parse_autolaunch_output(b"unix:path=/truncated").is_none());
+        assert!(parse_autolaunch_output(b"\0junk").is_none());
+        assert!(parse_autolaunch_output(b"unix:path=/\xff\0").is_none());
+    }
+
+    #[test]
+    fn an_abstract_session_bus_does_not_need_a_file() {
+        let usable = unix_address_usable_with(&|_| false);
+        assert!(usable("unix:abstract=/tmp/dbus-live,guid=abc"));
+        assert!(!usable("unix:abstract="));
+        assert!(!usable("unix:abstract=/tmp/dbus-live\0pid"));
     }
 
     #[test]

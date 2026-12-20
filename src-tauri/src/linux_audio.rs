@@ -212,7 +212,31 @@ fn discover_sources() -> Result<(Vec<AudioSource>, Option<String>, Option<String
         });
     connection.complete(operation)?;
     let sources = sources.borrow().clone();
-    let (sink, input) = resolve_pulse_defaults(sink, input, &sources);
+    let (mut sink, mut input) = resolve_pulse_defaults(sink, input, &sources);
+    // With multiple possible devices only the server knows which is the
+    // default. Query metadata without opening any recording streams.
+    if sink.is_none() && sources.iter().any(|source| source.monitor_of.is_some()) {
+        let resolved = Rc::new(RefCell::new(None));
+        let result = resolved.clone();
+        let op = connection.context.introspect().get_sink_info_by_name("@DEFAULT_SINK@", move |item| {
+            if let pulse::callbacks::ListResult::Item(info) = item {
+                *result.borrow_mut() = info.name.as_deref().map(str::to_owned);
+            }
+        });
+        connection.complete(op)?;
+        sink = resolved.borrow_mut().take();
+    }
+    if input.is_none() && sources.iter().any(|source| source.monitor_of.is_none()) {
+        let resolved = Rc::new(RefCell::new(None));
+        let result = resolved.clone();
+        let op = connection.context.introspect().get_source_info_by_name("@DEFAULT_SOURCE@", move |item| {
+            if let pulse::callbacks::ListResult::Item(info) = item {
+                *result.borrow_mut() = info.name.as_deref().map(str::to_owned);
+            }
+        });
+        connection.complete(op)?;
+        input = resolved.borrow_mut().take();
+    }
     Ok((sources, sink, input))
 }
 
@@ -223,16 +247,18 @@ fn resolve_pulse_defaults(
     input: Option<String>,
     sources: &[AudioSource],
 ) -> (Option<String>, Option<String>) {
+    fn unique<'a>(mut names: impl Iterator<Item = &'a str>) -> Option<String> {
+        let name = names.next()?;
+        names.next().is_none().then(|| name.to_owned())
+    }
     let sink = match sink.as_deref() {
         Some(name) if !name.is_empty() && name != "@DEFAULT_SINK@" => sink,
-        _ => sources.iter().find_map(|source| source.monitor_of.clone()),
+        _ => unique(sources.iter().filter_map(|source| source.monitor_of.as_deref())),
     };
     let input = match input.as_deref() {
         Some(name) if !name.is_empty() && name != "@DEFAULT_SOURCE@" => input,
-        _ => sources
-            .iter()
-            .find(|source| source.monitor_of.is_none())
-            .map(|source| source.name.clone()),
+        _ => unique(sources.iter().filter(|source| source.monitor_of.is_none())
+            .map(|source| source.name.as_str())),
     };
     (sink, input)
 }
@@ -1233,6 +1259,22 @@ mod tests {
             selected.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
             vec!["kiri_qa.monitor", "kiri_qa_mic"]
         );
+    }
+
+    #[test]
+    fn ambiguous_aliases_never_pick_the_first_audio_device() {
+        let sources = [
+            source("usb", None), source("builtin", None),
+            source("monitor1", Some("speakers")), source("monitor2", Some("headphones")),
+        ];
+        assert_eq!(resolve_pulse_defaults(Some("@DEFAULT_SINK@".into()),
+            Some("@DEFAULT_SOURCE@".into()), &sources), (None, None));
+        assert!(select_sources(&sources, None, None, true, false).is_err());
+        assert!(select_sources(&sources, None, None, false, true).is_err());
+        let selected = select_sources_with_input(&sources, None, None, false, true, Some("pulse:builtin")).unwrap();
+        assert_eq!(selected[0].name, "builtin");
+        assert_eq!(resolve_pulse_defaults(Some("headphones".into()), Some("builtin".into()), &sources),
+            (Some("headphones".into()), Some("builtin".into())));
     }
 
     #[test]
