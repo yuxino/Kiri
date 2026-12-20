@@ -504,9 +504,42 @@ fn windows_key(virtual_key: u32) -> Option<(Key, Code)> {
     })
 }
 
+/// Windows sends another key-down for each auto-repeat. Each recording's
+/// hook thread owns this state, which is discarded when the thread exits.
+#[cfg(any(windows, test))]
+pub struct HeldKeys([bool; 256]);
+
+#[cfg(any(windows, test))]
+impl HeldKeys {
+    pub const fn new() -> Self {
+        Self([false; 256])
+    }
+
+    pub fn first_press(&mut self, vk: u32, down: bool) -> bool {
+        let Some(held) = self.0.get_mut(vk as usize) else {
+            return false;
+        };
+        let was_down = std::mem::replace(held, down);
+        down && !was_down
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_auto_repeat_waits_for_the_matching_release() {
+        let mut keys = HeldKeys::new();
+        assert!(keys.first_press(0x41, true));
+        assert!(!keys.first_press(0x41, true));
+        assert!(keys.first_press(0x42, true));
+        assert!(!keys.first_press(0x42, false));
+        assert!(!keys.first_press(0x41, true));
+        assert!(!keys.first_press(0x41, false));
+        assert!(keys.first_press(0x41, true));
+        assert!(!keys.first_press(u32::MAX, true));
+    }
 
     const NONE: KeyModifiers = KeyModifiers {
         control: false,

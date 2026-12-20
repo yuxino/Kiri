@@ -1,17 +1,14 @@
 //! Windows User Interface Privilege Isolation (UIPI): administrator relaunch
 //! and an event-driven hint while an elevated window owns the foreground.
 //!
-//! Windows delivers `RegisterHotKey` hotkeys (and low-level hook input) only
-//! while the foreground window belongs to a process at the same or a lower
-//! integrity level than the receiver. Kiri normally runs at medium integrity,
-//! so an elevated window such as Task Manager silently swallows its shortcuts.
-//! Kiri cannot bypass that rule and never raises its own privilege on its own:
+//! Shortcuts can fail while an elevated window such as Task Manager is in
+//! front. Integrity is a hint, not evidence that a WM_HOTKEY was dropped.
+//! Kiri never raises its own privilege on its own:
 //!
 //! * "Relaunch as Administrator" is an explicit action. It hands the
 //!   single-instance lock to a new elevated process through a short-lived
 //!   helper mode of this executable, and Windows still asks for consent.
-//! * A foreground watcher reports, at most once per cooldown, that shortcuts
-//!   are blocked while an elevated window is active.
+//! * An elevated foreground window can trigger a troubleshooting hint.
 
 use std::time::{Duration, Instant};
 
@@ -26,7 +23,7 @@ pub const HINT_COOLDOWN: Duration = Duration::from_secs(300);
 pub const HINT_DWELL_MS: u64 = 6_000;
 #[cfg(windows)]
 pub const HINT: &str =
-    "Shortcuts are blocked while an administrator window is active. Relaunch Kiri as administrator.";
+    "If shortcuts fail in this window, try relaunching Kiri as administrator.";
 #[cfg(windows)]
 pub const RELAUNCH_FAILED: &str = "Couldn't relaunch Kiri as administrator.";
 #[cfg(windows)]
@@ -84,8 +81,8 @@ pub enum ForegroundState {
     Unknown,
 }
 
-/// UIPI blocks input from a foreground window whose integrity level is higher
-/// than the receiver's.
+/// Only suggest elevation when the foreground process is known to have a
+/// higher integrity level. Access denied alone does not establish this.
 #[cfg(any(windows, test))]
 pub fn classify(own_integrity: u32, foreground: ForegroundIntegrity) -> ForegroundState {
     match foreground {
@@ -93,10 +90,7 @@ pub fn classify(own_integrity: u32, foreground: ForegroundIntegrity) -> Foregrou
             ForegroundState::BlocksShortcuts
         }
         ForegroundIntegrity::Integrity(_) => ForegroundState::AllowsShortcuts,
-        // A process Kiri may not inspect is at least as protected as Kiri. A
-        // false hint is harmless; a missed one leaves the user without a clue.
-        ForegroundIntegrity::Denied => ForegroundState::BlocksShortcuts,
-        ForegroundIntegrity::Unavailable => ForegroundState::Unknown,
+        ForegroundIntegrity::Denied | ForegroundIntegrity::Unavailable => ForegroundState::Unknown,
     }
 }
 
@@ -141,7 +135,7 @@ impl HintGate {
 pub struct HelperRequest {
     /// Process the helper waits for before it launches the replacement.
     pub parent_pid: u32,
-    /// Arguments of the original launch, forwarded to the replacement.
+    /// Keep a background launch quiet, without replaying one-shot commands.
     pub launch_args: Vec<String>,
 }
 
@@ -157,8 +151,27 @@ pub fn helper_request(args: &[String]) -> Option<HelperRequest> {
     let parent_pid = args.next()?.parse::<u32>().ok().filter(|pid| *pid != 0)?;
     Some(HelperRequest {
         parent_pid,
-        launch_args: args.cloned().collect(),
+        launch_args: args
+            .find(|arg| arg.as_str() == "--autostart")
+            .cloned()
+            .into_iter()
+            .collect(),
     })
+}
+
+/// The current process must keep running if the helper cannot watch it.
+/// A failed handshake or timeout must never start a competing instance.
+#[cfg(any(windows, test))]
+fn handoff<T>(
+    parent: Option<T>,
+    mut ready: impl std::io::Write,
+    wait_for_exit: impl FnOnce(T) -> bool,
+) -> bool {
+    let Some(parent) = parent else { return false };
+    if ready.write_all(b"1").and_then(|_| ready.flush()).is_err() {
+        return false;
+    }
+    wait_for_exit(parent)
 }
 
 /// Quotes arguments for `ShellExecuteExW.lpParameters` so the replacement's
@@ -205,7 +218,7 @@ pub fn shell_parameters(args: &[String]) -> Vec<u16> {
 
 #[cfg(windows)]
 mod native {
-    use std::io::{Read, Write};
+    use std::io::Read;
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -231,13 +244,13 @@ mod native {
         ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, GetMessageW, GetWindowThreadProcessId, PeekMessageW, TranslateMessage,
+        DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, PeekMessageW, TranslateMessage,
         CHILDID_SELF, EVENT_SYSTEM_FOREGROUND, MSG, OBJID_WINDOW, PM_NOREMOVE, SW_SHOWNORMAL,
         WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
     };
 
     use super::{
-        classify, helper_request, shell_parameters, ForegroundIntegrity, ForegroundState, HintGate,
+        classify, handoff, helper_request, shell_parameters, ForegroundIntegrity, ForegroundState, HintGate,
         ALREADY_ELEVATED, BUSY, HELPER_FLAG, HINT, HINT_DWELL_MS, RELAUNCH_FAILED,
     };
 
@@ -438,6 +451,7 @@ mod native {
         if event != EVENT_SYSTEM_FOREGROUND
             || idobject != OBJID_WINDOW.0
             || idchild != CHILDID_SELF as i32
+            || hwnd != unsafe { GetForegroundWindow() }
         {
             return;
         }
@@ -456,7 +470,7 @@ mod native {
             watcher.gate.observe(Instant::now(), state).then(|| watcher.app.clone())
         };
         if let Some(app) = app {
-            log::info!("[elevation] foreground window blocks shortcuts; showing hint");
+            log::info!("[elevation] elevated foreground window detected; showing hint");
             crate::state::emit_hint(
                 &app,
                 HINT.into(),
@@ -473,15 +487,24 @@ mod native {
     /// Quitting mid-session would discard work the user cannot get back.
     fn session_active(app: &tauri::AppHandle) -> bool {
         let state = app.state::<crate::state::AppState>();
-        let recording = state.recording.lock().unwrap();
+        if state.capture_schedule.is_active() || state.capture_start.is_active() {
+            return true;
+        }
+        // The tray command may run on the UI thread. Don't wait on a worker
+        // that could itself be waiting for the event loop.
+        let Ok(recording) = state.recording.try_lock() else { return true };
         let recording_active = recording.is_starting
             || recording.is_recording
+            || recording.is_paused
             || recording.is_transitioning
             || recording.is_finalizing
             || recording.configuration.is_some();
         drop(recording);
+        // Finalization continues on a worker after RecordingFlow resets.
         recording_active
-            || state.capture.lock().unwrap().session.is_some()
+            || state.recording_save_jobs.try_lock().map_or(true, |jobs| jobs.is_active())
+            || state.capture.try_lock().map_or(true, |flow| flow.session.is_some())
+            || state.pending_capture_completion.try_lock().map_or(true, |pending| pending.is_some())
             || state.scroll_capture.is_active()
     }
 
@@ -519,11 +542,16 @@ mod native {
         let (ready_tx, ready_rx) = mpsc::channel();
         thread::spawn(move || {
             let mut byte = [0u8; 1];
-            let _ = ready_tx.send(stdout.read_exact(&mut byte).is_ok());
+            let _ = ready_tx.send(stdout.read_exact(&mut byte).is_ok() && byte == *b"1");
         });
-        if !matches!(ready_rx.recv_timeout(HELPER_READY_TIMEOUT), Ok(true)) {
+        let ready = matches!(ready_rx.recv_timeout(HELPER_READY_TIMEOUT), Ok(true));
+        // A capture may have started while the helper was starting.
+        if !ready || session_active(app) {
             let _ = child.kill();
             let _ = child.wait();
+            if ready {
+                return Err(BUSY.into());
+            }
             log::warn!("[elevation] relaunch helper did not become ready");
             return Err(RELAUNCH_FAILED.into());
         }
@@ -565,21 +593,14 @@ mod native {
         let parent = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, request.parent_pid) }
             .ok()
             .map(OwnedHandle);
-        // The parent blocks on this byte and exits as soon as it arrives.
-        let mut stdout = std::io::stdout().lock();
-        let _ = stdout.write_all(b"1");
-        let _ = stdout.flush();
-        drop(stdout);
-        let mut parent_exited = true;
-        if let Some(parent) = parent {
-            parent_exited = unsafe { WaitForSingleObject(parent.0, PARENT_EXIT_TIMEOUT_MS) } == WAIT_OBJECT_0;
+        if !handoff(parent, std::io::stdout().lock(), |parent| {
+            unsafe { WaitForSingleObject(parent.0, PARENT_EXIT_TIMEOUT_MS) == WAIT_OBJECT_0 }
+        }) {
+            // This is still a helper invocation. Never fall through to Tauri.
+            return true;
         }
         crate::diagnostics::init();
-        log::info!(
-            "[elevation] relaunch helper parent_exited={} forwarded_args={}",
-            parent_exited,
-            request.launch_args.len()
-        );
+        log::info!("[elevation] parent exited; starting replacement");
         let Ok(executable) = std::env::current_exe() else {
             return true;
         };
@@ -674,7 +695,7 @@ mod tests {
         assert_eq!(classify(MEDIUM, Integrity(0x4000)), BlocksShortcuts);
         assert_eq!(classify(0x3000, Integrity(0x3000)), AllowsShortcuts);
         assert_eq!(classify(0x3000, Integrity(0x4000)), BlocksShortcuts);
-        assert_eq!(classify(MEDIUM, Denied), BlocksShortcuts);
+        assert_eq!(classify(MEDIUM, Denied), Unknown);
         assert_eq!(classify(MEDIUM, Unavailable), Unknown);
     }
 
@@ -735,6 +756,27 @@ mod tests {
         ] {
             assert_eq!(request(&parts), None, "{parts:?}");
         }
+    }
+
+    #[test]
+    fn relaunch_does_not_repeat_a_desktop_command() {
+        for flag in ["--capture", "--ocr", "--record", "--finish-scroll-capture"] {
+            let args = ["kiri.exe", HELPER_FLAG, "42", flag].map(String::from);
+            assert!(helper_request(&args).unwrap().launch_args.is_empty());
+        }
+    }
+
+    #[test]
+    fn relaunch_requires_a_ready_helper_and_a_confirmed_parent_exit() {
+        let mut ready = Vec::new();
+        assert!(!handoff(None::<u32>, &mut ready, |_| panic!("no handle")));
+        assert!(ready.is_empty(), "the parent must remain open");
+        assert!(!handoff(Some(42), &mut [] as &mut [u8], |_| panic!("broken pipe")));
+        assert!(!handoff(Some(42), &mut ready, |_| false), "timeout");
+        assert_eq!(ready, b"1");
+        ready.clear();
+        assert!(handoff(Some(42), &mut ready, |pid| pid == 42));
+        assert_eq!(ready, b"1");
     }
 
     #[test]

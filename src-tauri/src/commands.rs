@@ -1737,6 +1737,7 @@ pub fn convert_to_gif(app: AppHandle, window: WebviewWindow, id: String) -> Resu
         (asset, source_path, library_id, generation)
     };
     let control = crate::gif::GifControl::default();
+    let quality = crate::state::load_gif_quality(&app);
     let from_completion = window.label() == "toast";
     let completion_monitor = from_completion
         .then(|| window.current_monitor().ok().flatten())
@@ -1770,7 +1771,7 @@ pub fn convert_to_gif(app: AppHandle, window: WebviewWindow, id: String) -> Resu
                 id: id.clone(), is_converting: true, phase, progress, error: None,
             });
         };
-        let result = convert_asset_to_gif(&handle, &asset, &source_path, (library_id, generation), &control, &mut report);
+        let result = convert_asset_to_gif(&handle, &asset, &source_path, (library_id, generation), quality, &control, &mut report);
         handle.state::<AppState>().gif_controls.lock().unwrap().remove(&parsed);
         let cancelled = control.is_cancelled();
         publish_gif_state(&handle, GifConversionStateDto {
@@ -1821,13 +1822,14 @@ fn convert_asset_to_gif(
     asset: &CaptureAsset,
     source_path: &std::path::Path,
     library_identity: (uuid::Uuid, uuid::Uuid),
+    quality: GifQuality,
     control: &crate::gif::GifControl,
     progress: crate::gif::GifProgress<'_>,
 ) -> Result<CaptureAsset, String> {
     let state = app.state::<AppState>();
     control.check().map_err(|error| error.to_string())?;
     let (output, gif_width, gif_height, gif_duration) = export_gif_file(
-        app,
+        quality,
         source_path,
         asset.pixel_width,
         asset.pixel_height,
@@ -1883,7 +1885,7 @@ fn with_owned_gif_output<T>(
 }
 
 fn export_gif_file(
-    app: &AppHandle,
+    quality: GifQuality,
     source_path: &std::path::Path,
     _source_width: i64,
     _source_height: i64,
@@ -1891,8 +1893,7 @@ fn export_gif_file(
     control: &crate::gif::GifControl,
     progress: crate::gif::GifProgress<'_>,
 ) -> Result<(tempfile::TempPath, i64, i64, Option<f64>), String> {
-    // Read the saved level once so one export keeps a single size target.
-    let settings = crate::state::load_gif_quality(app).export_settings();
+    let settings = quality.export_settings();
     let max_long_edge = settings.max_long_edge;
     let fps = settings.frames_per_second;
 
@@ -4111,14 +4112,17 @@ pub async fn start_recording_flow(
     }
 
     crate::microphone::stop();
-    let saved_options = request.options.normalized();
-    let mut options = saved_options.clone();
-    if options.output_format == RecordingOutputFormat::Gif {
+    let mut options = request.options.normalized();
+    let saved_options = options.preferences();
+    let gif_quality = if options.output_format == RecordingOutputFormat::Gif {
         // GIF has no audio channel. Keep the saved MP4 preferences intact and
         // disable audio only for this capture session.
         options.captures_system_audio = false;
         options.captures_microphone = false;
-    }
+        crate::state::load_gif_quality(&app)
+    } else {
+        GifQuality::default()
+    };
     #[cfg(target_os = "linux")]
     {
         // Global input monitoring is separate from the shared-clock Linux
@@ -4196,6 +4200,7 @@ pub async fn start_recording_flow(
                 screen_frame: session.display.screen_frame,
                 backing_scale: session.display.backing_scale,
                 options: options.clone(),
+                gif_quality,
             }),
             ..Default::default()
         };
@@ -5754,6 +5759,7 @@ fn stop_recording_session(
                 .configuration
                 .as_ref()
                 .map(|configuration| RecordingFinalizeMetadata {
+                    gif_quality: configuration.gif_quality,
                     pixel_width: crate::core::policy::RecordingPolicy::pixel_dimension(
                         configuration.region.width,
                         configuration.backing_scale,
@@ -5898,7 +5904,10 @@ fn stop_recording_session(
         } else {
             let (processing_kind, processing_title, processing_detail) = match output_format {
                 RecordingOutputFormat::Mp4 => ("video", "Saving Recording", "MP4"),
-                RecordingOutputFormat::Gif => ("gif", "Creating GIF", "12 fps · 720 px long edge"),
+                RecordingOutputFormat::Gif => (
+                    "gif", "Creating GIF",
+                    finalize_metadata.map(|meta| meta.gif_quality).unwrap_or_default().processing_detail(),
+                ),
             };
             show_completion_preview(
                 &handle,
@@ -5967,6 +5976,7 @@ struct RecordingFinalizeOutcome {
 
 #[derive(Clone, Copy)]
 struct RecordingFinalizeMetadata {
+    gif_quality: GifQuality,
     pixel_width: i64,
     pixel_height: i64,
     duration: Option<f64>,
@@ -6134,7 +6144,11 @@ fn finalize_recording(
 
         let gif_result = (|| {
             let (gif_path, gif_width, gif_height, gif_duration) =
-                export_gif_file(app, &merged_path, pixel_width, pixel_height, duration, &crate::gif::GifControl::default(), &mut |_, _| {})?;
+                export_gif_file(
+                    metadata.map(|meta| meta.gif_quality).unwrap_or_default(),
+                    &merged_path, pixel_width, pixel_height, duration,
+                    &crate::gif::GifControl::default(), &mut |_, _| {},
+                )?;
             with_owned_gif_output(gif_path, |gif_path| {
                 if let Some(pending) = pending.as_mut() {
                     state
@@ -7358,7 +7372,7 @@ pub fn set_annotation_appearance(
 
 #[tauri::command]
 pub fn set_recording_options(app: AppHandle, options: RecordingOptions) -> Result<(), String> {
-    let normalized = options.normalized();
+    let normalized = options.preferences();
     let state = app.state::<AppState>();
     let mut saved = state.saved_recording_options.lock().unwrap();
     crate::state::save_recording_options(&app, &normalized)

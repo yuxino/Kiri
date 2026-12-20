@@ -21,11 +21,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG,
     MSLLHOOKSTRUCT, PM_NOREMOVE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WDA_EXCLUDEFROMCAPTURE,
     WDA_NONE, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_KEYDOWN, WM_LBUTTONDOWN, WM_QUIT,
-    WM_RBUTTONDOWN, WM_SYSKEYDOWN,
+    WM_KEYUP, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use super::{ClickMonitorHandle, KeyMonitorHandle, MicrophoneAccess};
-use crate::core::key_combo::{KeyModifiers, KeyStroke};
+use crate::core::key_combo::{HeldKeys, KeyModifiers, KeyStroke};
 
 // ---------------------------------------------------------------------------
 // Focus / reveal
@@ -697,94 +697,8 @@ fn shell_encoded_path(path: &Path) -> Result<Vec<u16>> {
     Ok(encoded)
 }
 
-/// Classifies a raw Win32 clipboard failure. ERROR_CLIPBOARD_NOT_OPEN means
-/// this thread does not hold the clipboard, which in Kiri only happens when
-/// arboard's own open lost to another application.
-fn clipboard_failure(error: windows::core::Error) -> super::ClipboardFailure {
-    use windows::Win32::Foundation::ERROR_CLIPBOARD_NOT_OPEN;
-    if error.code() == windows::core::HRESULT::from_win32(ERROR_CLIPBOARD_NOT_OPEN.0) {
-        super::ClipboardFailure::Busy
-    } else {
-        log::error!("Clipboard write failed: {error}");
-        super::ClipboardFailure::Failed
-    }
-}
-
-fn clipboard_image(png: &[u8]) -> Result<arboard::ImageData<'static>, super::ClipboardFailure> {
-    let image = image::load_from_memory(png).map_err(|error| {
-        log::error!("Clipboard image could not be decoded: {error}");
-        super::ClipboardFailure::Failed
-    })?;
-    let rgba = image.into_rgba8();
-    let (width, height) = rgba.dimensions();
-    Ok(arboard::ImageData {
-        width: width as usize,
-        height: height as usize,
-        bytes: std::borrow::Cow::Owned(rgba.into_raw()),
-    })
-}
-
-pub fn write_image_to_clipboard(png: &[u8]) -> Result<()> {
-    let mut clipboard = arboard::Clipboard::new().map_err(super::ClipboardFailure::from_arboard)?;
-    // arboard reports a busy clipboard before it writes anything, so a retry
-    // decodes the capture again instead of keeping a second copy of its pixels
-    // alive for every attempt.
-    super::retry_clipboard_busy(
-        || {
-            clipboard
-                .set_image(clipboard_image(png)?)
-                .map_err(super::ClipboardFailure::from_arboard)
-        },
-        thread::sleep,
-    )?;
-    Ok(())
-}
-
-pub fn write_file_to_clipboard(path: &Path) -> Result<()> {
-    super::retry_clipboard_busy(|| offer_file_to_clipboard(path), thread::sleep)?;
-    Ok(())
-}
-
-fn offer_file_to_clipboard(path: &Path) -> Result<(), super::ClipboardFailure> {
-    use windows::core::w;
-    use windows::Win32::Foundation::{GlobalFree, HANDLE};
-    use windows::Win32::System::DataExchange::{
-        EmptyClipboard, RegisterClipboardFormatW, SetClipboardData,
-    };
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-    use windows::Win32::System::Ole::DROPEFFECT_COPY;
-    let mut clipboard = arboard::Clipboard::new().map_err(super::ClipboardFailure::from_arboard)?;
-    // The Set builder holds the clipboard only when its own open won the race
-    // against other applications. A raw call that reports
-    // ERROR_CLIPBOARD_NOT_OPEN therefore means the clipboard is busy: report
-    // that so the whole offer is retried, never the raw Win32 text.
-    // arboard's file_list does not clear old text or a previous Explorer cut
-    // offer. Replace both formats under that same lock and request COPY.
-    let offer = clipboard.set();
-    unsafe {
-        let format = RegisterClipboardFormatW(w!("Preferred DropEffect"));
-        if format == 0 {
-            return Err(clipboard_failure(windows::core::Error::from_thread()));
-        }
-        let memory = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of::<u32>())
-            .map_err(clipboard_failure)?;
-        let pointer = GlobalLock(memory);
-        if pointer.is_null() {
-            let error = windows::core::Error::from_thread();
-            let _ = GlobalFree(Some(memory));
-            return Err(clipboard_failure(error));
-        }
-        pointer.cast::<u32>().write(DROPEFFECT_COPY.0);
-        let _ = GlobalUnlock(memory);
-        let result =
-            EmptyClipboard().and_then(|_| SetClipboardData(format, Some(HANDLE(memory.0))));
-        if let Err(error) = result {
-            let _ = GlobalFree(Some(memory));
-            return Err(clipboard_failure(error));
-        }
-    }
-    offer.file_list(&[path]).map_err(super::ClipboardFailure::from_arboard)
-}
+mod clipboard;
+pub use clipboard::{write_file_to_clipboard, write_image_to_clipboard};
 
 pub fn frontmost_application() -> Option<(u32, Option<String>)> {
     unsafe {
@@ -948,10 +862,10 @@ type KeyCallback = Arc<dyn Fn(KeyStroke) + Send + Sync>;
 static CLICK_CALLBACK: Mutex<Option<ClickCallback>> = Mutex::new(None);
 static KEY_CALLBACK: Mutex<Option<KeyCallback>> = Mutex::new(None);
 
-/// A held key repeats its key-down event. The low-level keyboard hook marks
-/// the repeats with this flag (documented as `LLKHF_REPEAT`); the Windows
-/// crate does not expose the constant.
-const LLKHF_REPEAT: u32 = 0x0000_0002;
+thread_local! {
+    static HELD_KEYS: std::cell::RefCell<HeldKeys> =
+        const { std::cell::RefCell::new(HeldKeys::new()) };
+}
 
 struct MessageLoopWorker {
     thread_id: Option<u32>,
@@ -1235,11 +1149,12 @@ unsafe fn held_modifiers() -> KeyModifiers {
 unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         let message = wparam.0 as u32;
-        if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
+        let down = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN);
+        if down || matches!(message, WM_KEYUP | WM_SYSKEYUP) {
             let data = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-            // Only the first press is shown, so a held key does not flood
-            // the overlay.
-            if data.flags.0 & LLKHF_REPEAT == 0 {
+            // KBDLLHOOKSTRUCT has no repeat bit. Track transitions on this
+            // monitor's message-loop thread, including Alt combinations.
+            if HELD_KEYS.with_borrow_mut(|keys| keys.first_press(data.vkCode, down)) {
                 let stroke = KeyStroke::from_windows(data.vkCode, unsafe { held_modifiers() });
                 let callback = KEY_CALLBACK
                     .lock()

@@ -148,6 +148,15 @@ impl ShortcutBindings {
             .find(|action| self.ids[action.index()].load(Ordering::Acquire) == id)
     }
     pub fn press(&self, shortcut: &Shortcut) -> Option<ShortcutAction> {
+        self.press_event(shortcut, cfg!(windows))
+    }
+    fn press_event(&self, shortcut: &Shortcut, native_no_repeat: bool) -> Option<ShortcutAction> {
+        // RegisterHotKey uses MOD_NOREPEAT. Each WM_HOTKEY is a fresh press,
+        // even if the plugin's 50 ms polling thread missed the intervening
+        // release. Retire only that shortcut's stale state, including PrtSc.
+        if native_no_repeat {
+            self.release(shortcut);
+        }
         let id = shortcut_id(Some(*shortcut));
         // Saving or cancelling the editor while this combination is held must
         // not turn a repeat into a real action.
@@ -957,6 +966,21 @@ mod tests {
         assert!(!state.is_editing());
     }
     #[test]
+    fn fresh_windows_hotkeys_are_not_filtered_while_release_poll_lags() {
+        let state = ShortcutBindings::new(Bindings::default());
+        let key = ShortcutAction::Capture.default_binding();
+        let other = ShortcutAction::Record.default_binding();
+        assert_eq!(state.press_event(&other, true), Some(ShortcutAction::Record));
+        assert_eq!(state.press_event(&key, true), Some(ShortcutAction::Capture));
+        // No synthetic Released callback between two native notifications.
+        assert_eq!(state.press_event(&key, true), Some(ShortcutAction::Capture));
+        assert_eq!(state.press_event(&other, false), None);
+        state.release(&key);
+        assert_eq!(state.press_event(&key, true), Some(ShortcutAction::Capture));
+        let stop = ShortcutAction::RecordingStop.default_binding();
+        assert_eq!(state.press_event(&stop, true), None);
+    }
+    #[test]
     fn accepting_recorded_key_needs_release_before_dispatching_again() {
         let state = ShortcutBindings::new(Bindings::default());
         let key = ShortcutAction::Record.default_binding();
@@ -964,7 +988,7 @@ mod tests {
         state.set_editing(true);
         assert_eq!(state.press(&key), Some(ShortcutAction::Record));
         state.set_editing(false);
-        assert_eq!(state.press(&key), None);
+        assert_eq!(state.press_event(&key, false), None);
         state.release(&key);
         assert_eq!(state.press(&key), Some(ShortcutAction::Record));
     }
@@ -975,7 +999,7 @@ mod tests {
         assert_eq!(state.press(&key), Some(ShortcutAction::Capture));
         state.ids[ShortcutAction::Capture.index()].store(0, Ordering::Release);
         state.ids[ShortcutAction::Record.index()].store(shortcut_id(Some(key)), Ordering::Release);
-        assert_eq!(state.press(&key), None);
+        assert_eq!(state.press_event(&key, false), None);
         state.release(&key);
         assert_eq!(state.press(&key), Some(ShortcutAction::Record));
     }
@@ -1296,7 +1320,7 @@ mod tests {
             state.press(&pause),
             Some(ShortcutAction::RecordingPauseResume)
         );
-        assert_eq!(state.press(&pause), None);
+        assert_eq!(state.press_event(&pause, false), None);
         assert!(
             !state.set_recording_active(true),
             "pause/resume must preserve the registration epoch"

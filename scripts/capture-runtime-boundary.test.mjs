@@ -70,7 +70,8 @@ test("keystroke labels are never logged or persisted", () => {
   const formatter = readFileSync(join(rustRoot, "core", "key_combo.rs"), "utf8");
 
   assert.ok(monitor, "ensure_key_monitor must remain present");
-  assert.match(monitor, /emit\("keys-press"/);
+  assert.match(monitor, /emit_to\("keys", "keys-press"/);
+  assert.doesNotMatch(monitor, /\.emit\("keys-press"/);
   // Kiri's own pause/stop shortcuts must stay out of the exported video.
   assert.match(monitor, /is_recording_control_shortcut\(&handle, &stroke\)/);
   for (const source of [monitor, formatter]) {

@@ -20,6 +20,8 @@ test("GIF quality loads the saved level and commits only after native success", 
   let tree = row.render();
   assert.equal(select(tree).props.value, "high");
   assert.deepEqual(select(tree).props.options.map((option) => option.value), ["high", "medium", "low"]);
+  assert.deepEqual(select(tree).props.options.map((option) => option.description),
+    ["12 fps · 720 px long edge", "10 fps · 540 px long edge", "8 fps · 360 px long edge"]);
   assert.ok(nodes(tree).includes("GIF quality"));
   assert.ok(nodes(tree).includes("Lower quality makes smaller GIFs for recordings and conversions."));
   select(tree).props.onChange("low"); select(tree).props.onChange("medium");
@@ -101,7 +103,7 @@ test("every GIF quality string is translated in all eighteen dictionaries", () =
   const strings = [
     "GIF quality", "Lower quality makes smaller GIFs for recordings and conversions.",
     "High quality", "Medium quality", "Low quality",
-    "Sharpest frames, largest files.", "Balanced size and sharpness.", "Smallest files for quick sharing.",
+    "12 fps · 720 px long edge", "10 fps · 540 px long edge", "8 fps · 360 px long edge",
     "Couldn't load the GIF quality.", "Couldn't save the GIF quality.", "Retry",
   ];
   const directory = new URL("../src/i18n/", import.meta.url);

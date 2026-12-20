@@ -3,8 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { api, type ElevationStatusDto } from "../lib/ipc";
 import { t } from "../i18n";
 
-// Windows only. User Interface Privilege Isolation drops Kiri's shortcuts
-// while an elevated window is in the foreground, and Kiri cannot bypass it.
+// Windows only. Elevation is an optional workaround for shortcut failures.
 // The action belongs to the Global Shortcuts heading it qualifies; it adds no
 // row to the page. Windows still asks for consent, and a declined prompt
 // starts Kiri again normally.
@@ -25,13 +24,13 @@ export function AdministratorShortcutsAction() {
 
   if (!status?.supported) return null;
   if (status.elevated) {
-    const working = t("Shortcuts also work while an administrator window such as Task Manager is active.");
-    return <span className="kiri-shortcuts-admin-status" role="img" aria-label={working} title={working}>
+    const statusLabel = t("Kiri is already running as administrator.");
+    return <span className="kiri-shortcuts-admin-status" role="img" aria-label={statusLabel} title={statusLabel}>
       <ShieldCheck size={15} aria-hidden="true" />
     </span>;
   }
 
-  const explanation = t("Windows blocks shortcuts from apps that are not elevated while an administrator window such as Task Manager is active. Relaunching asks Windows for permission; if you decline, Kiri starts again normally.");
+  const explanation = t("This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.");
   const relaunch = async () => {
     if (pending.current) return;
     pending.current = true;

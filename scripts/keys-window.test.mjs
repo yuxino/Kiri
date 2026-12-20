@@ -15,7 +15,8 @@ function overlay() {
   const harness = createLibraryHarness({}, source, {
     modules: {
       "@tauri-apps/api/event": {
-        listen(name, handler) {
+        listen(name, handler, options) {
+          assert.equal(options?.target, "keys");
           listeners.set(name, handler);
           return Promise.resolve(() => listeners.delete(name));
         },

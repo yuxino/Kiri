@@ -387,6 +387,19 @@ def verify_folder_and_rename(assets):
         report["checks"].append("Explorer selects each actual renamed file in the current Assets folder")
 
 
+def image_formats():
+    try:
+        win32clipboard.OpenClipboard(clipboard_owner)
+    except Exception:
+        return None
+    try:
+        png = win32clipboard.RegisterClipboardFormat("PNG")
+        if all(win32clipboard.IsClipboardFormatAvailable(fmt) for fmt in (png, CF_DIBV5)):
+            return bytes(win32clipboard.GetClipboardData(png)), bytes(win32clipboard.GetClipboardData(CF_DIBV5))
+    finally:
+        win32clipboard.CloseClipboard()
+
+
 def verify_copy(assets, seed_file):
     phase("Image Copy remains clipboard pixels")
     close_own_explorers()
@@ -398,12 +411,22 @@ def verify_copy(assets, seed_file):
         and not value["files"] and not value["unicode_text_available"] else None))
     copied = wait_for("clipboard image", lambda: (
         value if isinstance(value := ImageGrab.grabclipboard(), Image.Image) else None))
-    with Image.open(root / "Assets" / image["filename"]) as expected:
+    source = root / "Assets" / image["filename"]
+    png, dib = wait_for("PNG and DIBV5 offers", image_formats)
+    # A GlobalAlloc block may include padding after the encoded image.
+    if not png.startswith(source.read_bytes()):
+        raise RuntimeError("Image Copy re-encoded or truncated the original PNG")
+    with Image.open(source) as expected:
+        if struct.unpack_from("<IiiHH", dib) != (124, *expected.size, 1, 32):
+            raise RuntimeError("Invalid DIBV5 dimensions or pixel format")
+        bitmap = Image.frombytes("RGB", expected.size, dib[124:], "raw", "BGRX", 0, -1)
+        if ImageChops.difference(bitmap, expected.convert("RGB")).getbbox():
+            raise RuntimeError("Image Copy did not preserve the DIBV5 pixels")
         if copied.size != expected.size or ImageChops.difference(copied.convert("RGB"), expected.convert("RGB")).getbbox():
             raise RuntimeError("Image Copy did not preserve the fixture pixels")
     copied.save(output / "image-copy-pixels.png")
     report["image_copy"] = clipboard_read()
-    report["checks"].append("Image Copy retains PNG/DIB pixels and clears old file/text formats")
+    report["checks"].append("4K Image Copy retains the original PNG and DIBV5 pixels and clears old file/text formats")
     for asset, label in [(asset, "Copy") for asset in assets if asset["kind"] in ("gif", "video")] + [
             (asset, "Copy File") for asset in assets]:
         phase(f"{asset['kind']} {label}: native file formats and Explorer Ctrl+V")
@@ -558,9 +581,10 @@ def make_library(video_directory):
         raise RuntimeError("No retained Rust native MP4 fixture; video clipboard acceptance cannot be claimed")
     image_path = root / "Assets" / "original-image.png"
     image = Image.new("RGB", (160, 100), "#eeeeee")
-    image.paste("#111111", (10, 10, 60, 80))
-    image.paste("#555555", (90, 30, 150, 70))
-    image.save(image_path)
+    image.paste("#1942bf", (10, 10, 60, 80))
+    image.paste("#eb451a", (90, 30, 150, 70))
+    large = image.resize((3840, 2160))
+    large.save(image_path)
     image.save(root / "Assets" / "original-gif.gif", save_all=True,
                append_images=[Image.new("RGB", image.size, "#222222")], duration=100, loop=0)
     shutil.copyfile(sources[0], root / "Assets" / "original-video.mp4")
@@ -568,8 +592,8 @@ def make_library(video_directory):
     assets = [{"id": str(uuid.uuid4()).upper(), "kind": kind,
                "filename": f"original-{kind}.{extension}", "title": f"{kind} file fixture",
                "createdAt": time.time() * 1000 + position, "isFavorite": False,
-               "pixelWidth": 320 if kind == "video" else 160,
-               "pixelHeight": 180 if kind == "video" else 100,
+               "pixelWidth": 320 if kind == "video" else (large if kind == "image" else image).width,
+               "pixelHeight": 180 if kind == "video" else (large if kind == "image" else image).height,
                **({"duration": 4.0} if kind == "video" else {})}
               for position, (kind, extension) in enumerate((("image", "png"), ("gif", "gif"), ("video", "mp4")))]
     (root / "library.json").write_text(json.dumps(assets), encoding="utf-8")

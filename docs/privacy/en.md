@@ -57,7 +57,7 @@ another device or website.
 
 ## Keystroke display
 
-Keystroke display is off by default. While a recording with this option on is
+Keystroke display starts off for every recording. While a recording with this option on is
 running, Kiri listens for key presses and shows the pressed key combination in
 an on-screen overlay inside the recording region. The overlay is part of the
 recording, so the keys you press appear in the saved video. Kiri's own pause

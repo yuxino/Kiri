@@ -14,6 +14,7 @@
   bottom: 28px;
   transform: translateX(-50%);
   box-sizing: border-box;
+  width: max-content;
   max-width: calc(100% - 32px);
   padding: 8px 16px;
   border-radius: 999px;
@@ -40,5 +41,19 @@
 @media (prefers-reduced-motion: reduce) {
   .kiri-keys__combo {
     animation: none;
+  }
+}
+
+/* Keep the primary key visible when a small selection cannot fit the chord. */
+@media (max-width: 320px), (max-height: 120px) {
+  .kiri-keys__combo {
+    bottom: clamp(2px, 6vh, 12px);
+    max-width: calc(100% - 8px);
+    padding: 3px 7px;
+    border-radius: 8px;
+    font-size: clamp(10px, min(5vw, 22vh), 14px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
 }

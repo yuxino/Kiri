@@ -1137,6 +1137,30 @@ button:active:not(:disabled) {
 .kiri-record-options__format[aria-pressed=true]:focus-visible { outline-color: #111111; }
 .kiri-record-options__inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
 .kiri-record-options__input-group { position: relative; display: flex; align-items: stretch; min-width: 0; }
+.kiri-record-options__gif {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  text-align: center;
+  font: 500 11.5px/1.4 var(--kiri-font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--kiri-secondary-label-dark);
+  background: #232323;
+  border-radius: 5px;
+}
+.kiri-record-options__input-group[data-wide] { grid-column: 1 / -1; }
+.kiri-record-options__input-group[data-wide] .kiri-record-options__input-label { flex: 1 0 33%; }
+.kiri-record-options__detail {
+  max-width: 54%;
+  margin-right: 4px;
+  text-align: right;
+  color: var(--kiri-secondary-label-dark);
+  font-size: 11px;
+}
 .kiri-record-options__input {
   display: flex;
   align-items: center;
@@ -1155,7 +1179,7 @@ button:active:not(:disabled) {
 .kiri-record-options__input:disabled { cursor: default; opacity: 0.5; }
 .kiri-record-options__input[aria-checked=false] { color: #b8b8b8; }
 .kiri-record-options__input-icon { position: relative; display: flex; flex-shrink: 0; }
-.kiri-record-options__input-label { flex: 1; min-width: 0; text-align: left; overflow-wrap: normal; }
+.kiri-record-options__input-label { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .kiri-record-options__input-toggle { position: relative; width: 20px; height: 12px; flex: 0 0 20px; border: 1px solid #6b6b6b; border-radius: 8px; box-sizing: border-box; background: #353535; }
 .kiri-record-options__input-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: #b8b8b8; }
 .kiri-record-options__input[aria-checked=true] .kiri-record-options__input-toggle { border-color: var(--kiri-label-dark); background: var(--kiri-label-dark); }
