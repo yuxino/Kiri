@@ -641,56 +641,71 @@ def recording_files(pattern):
     return set(temporary.glob(pattern))
 
 
-def window_size(bounds):
-    return int(bounds.get("WIDTH", 0)), int(bounds.get("HEIGHT", 0))
+# GTK can own tiny input-only/selection windows; these are not UI.
+RECORDING_HELPER_MAX = 16
+# Product outline strokes are 2px; allow a little window-manager slack.
+RECORDING_OUTLINE_MAX_THICKNESS = 4
+# Matches the native recording-control size limits.
+RECORDING_CONTROLS_WIDTH = (96, 640)
+RECORDING_CONTROLS_HEIGHT = (40, 96)
 
 
-def intersects_recording_region(bounds):
-    left, top, right, bottom = recording_region
-    x = int(bounds.get("X", 0))
-    y = int(bounds.get("Y", 0))
-    width, height = window_size(bounds)
-    return x < right and x + width > left and y < bottom and y + height > top
+def rectangles_overlap(ax, ay, aw, ah, bx, by, bw, bh):
+    return aw > 0 and ah > 0 and bw > 0 and bh > 0 and ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
 
 
-def is_thin_recording_indicator(bounds):
-    width, height = window_size(bounds)
-    # GTK can own tiny input-only/selection windows, and X11 draws the
-    # recording outline as a thin stroke outside the encoded rectangle.
-    return width <= 16 or height <= 16
+def classify_recording_window(x, y, width, height, region):
+    """Classify a visible Kiri window against the encoded recording rectangle."""
+    if width <= RECORDING_HELPER_MAX and height <= RECORDING_HELPER_MAX:
+        return "helper"
+    left, top, right, bottom = region
+    if rectangles_overlap(x, y, width, height, left, top, right - left, bottom - top):
+        return "overlap"
+    if min(width, height) <= RECORDING_OUTLINE_MAX_THICKNESS:
+        return "outline"
+    if (RECORDING_CONTROLS_WIDTH[0] <= width <= RECORDING_CONTROLS_WIDTH[1]
+            and RECORDING_CONTROLS_HEIGHT[0] <= height <= RECORDING_CONTROLS_HEIGHT[1]):
+        return "controls"
+    return "unintended"
 
 
-def is_outside_recording_controls(bounds):
-    width, height = window_size(bounds)
-    # Linux X11 shows the timer and pause/stop bar only outside the selection.
-    return 180 <= width <= 420 and 40 <= height <= 96 and not intersects_recording_region(bounds)
+def recording_indicator_state(region=None):
+    """Return outside-crop X11 indicators, or None while they are still appearing.
 
-
-def classify_recording_windows():
-    controls = []
-    unexpected = []
+    Linux capture cannot exclude a Kiri window, so the timer and thin outline
+    may stay visible only outside the selection. Overlay, library, countdown,
+    toast, a thick outline, or any window that intersects the crop is a failure.
+    """
+    region = recording_region if region is None else region
+    observed = {"controls": [], "outline": [], "helper": []}
     for window in windows():
         bounds = geometry(window)
-        if is_thin_recording_indicator(bounds):
+        try:
+            x, y, width, height = (int(bounds[key]) for key in ("X", "Y", "WIDTH", "HEIGHT"))
+        except (KeyError, TypeError, ValueError):
             continue
-        if is_outside_recording_controls(bounds):
-            controls.append(window)
-            continue
-        unexpected.append(window)
-    return controls, unexpected
+        kind = classify_recording_window(x, y, width, height, region)
+        sample = {"id": window, "x": x, "y": y, "width": width, "height": height, "kind": kind}
+        if kind in ("overlap", "unintended"):
+            raise RuntimeError(
+                "Kiri window is visible over the recording region or is not a recording indicator: "
+                f"{sample}"
+            )
+        observed[kind].append(sample)
+    if len(observed["controls"]) > 1:
+        raise RuntimeError(f"X11 recording showed more than one control bar: {observed['controls']}")
+    # This QA selection is inset on every side, so the timer and all four
+    # thin outline edges must be present and stay outside the crop.
+    if len(observed["controls"]) != 1 or len(observed["outline"]) != 4:
+        return None
+    return observed
 
 
-def hold_without_controls(seconds):
-    wait_for("recording controls sit outside the selection", lambda: (
-        (state := classify_recording_windows())[0] and not state[1] and state
-    ), timeout=10)
+def hold_recording_indicators(seconds):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        controls, unexpected = classify_recording_windows()
-        if unexpected:
-            raise RuntimeError(f"Kiri windows are visible while recording or paused: {unexpected}")
-        if len(controls) != 1:
-            raise RuntimeError(f"Linux recording controls must stay outside the selection: {controls}")
+        if recording_indicator_state() is None:
+            raise RuntimeError("X11 recording indicators disappeared while recording or paused")
         pause(0.1)
 
 
@@ -1070,8 +1085,11 @@ try:
     command("xdotool", "mousemove", "--sync", "1200", "760")
     wait_for("countdown and overlay close before recording", lambda: overlay() is None, timeout=15)
     wait_for("native recorder stages the first MP4", lambda: recording_files(".kiri-media-*.mp4") - staged_before)
+    report["recording_indicators"] = wait_for(
+        "X11 timer and thin outline outside the recording region", recording_indicator_state,
+    )
     first_started = time.monotonic()
-    hold_without_controls(3.0)
+    hold_recording_indicators(3.0)
     screenshot("recording-running.png")
     pause_requested = time.monotonic()
     command("xdotool", "key", "--clearmodifiers", "ctrl+alt+shift+p")
@@ -1085,7 +1103,7 @@ try:
     draw_recording_pattern("paused")
     references["paused"] = screenshot("recording-source-paused.png").crop(recording_region)
     paused_at = time.monotonic()
-    hold_without_controls(3.0)
+    hold_recording_indicators(3.0)
     paused_seconds = time.monotonic() - paused_at
     draw_recording_pattern("resumed")
     references["resumed"] = screenshot("recording-source-resumed.png").crop(recording_region)
@@ -1094,7 +1112,7 @@ try:
     wait_for("resume starts a second native segment", lambda:
              recording_files(".kiri-media-*.mp4") - staged_before_resume, timeout=25)
     second_started = time.monotonic()
-    hold_without_controls(3.0)
+    hold_recording_indicators(3.0)
     screenshot("recording-resumed.png")
     stop_requested = time.monotonic()
     command("xdotool", "key", "--clearmodifiers", "ctrl+alt+shift+s")
@@ -1120,7 +1138,7 @@ try:
     if abs(video.get("duration", 0) - report["recording"]["duration_seconds"]) > 0.2:
         raise RuntimeError("Saved video duration metadata does not match the actual MP4")
     report["checks"].append("native Record shortcut opens region selection; MP4 starts explicitly in the GUI and recording-only global shortcuts pause, resume, and stop")
-    report["checks"].append("Linux recording controls stay outside the selection while recording, paused, and resumed")
+    report["checks"].append("X11 recording shows the timer and a thin outline outside the selected region, without overlay, library, or other Kiri windows")
     report["checks"].append("system GStreamer fully decodes the 680x380 MP4 and verifies requested audio; active frames match the desktop, with no paused frames or Kiri controls")
     saved = assets()
 

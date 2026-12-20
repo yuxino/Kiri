@@ -3,6 +3,7 @@ import ast
 import json
 from pathlib import Path
 import re
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -154,34 +155,6 @@ class LibraryRestorationTests(unittest.TestCase):
             self.wait()
         self.assertEqual(self.report["library_restore"]["samples"], [])
 
-    def test_recording_hold_allows_only_outside_controls_and_thin_outline(self):
-        windows = {
-            "outline": {"X": "300", "Y": "8", "WIDTH": "680", "HEIGHT": "2"},
-            "controls": {"X": "685", "Y": "398", "WIDTH": "295", "HEIGHT": "52"},
-        }
-        namespace = functions(
-            "window_size", "intersects_recording_region", "is_thin_recording_indicator",
-            "is_outside_recording_controls", "classify_recording_windows",
-            recording_region=(300, 10, 980, 390),
-            windows=lambda: list(windows),
-            geometry=lambda window: windows[window],
-        )
-        self.assertEqual(namespace["classify_recording_windows"](), (["controls"], []))
-
-    def test_recording_hold_rejects_library_or_controls_inside_the_selection(self):
-        windows = {
-            "library": {"X": "161", "Y": "100", "WIDTH": "960", "HEIGHT": "640"},
-            "inside": {"X": "400", "Y": "200", "WIDTH": "295", "HEIGHT": "52"},
-        }
-        namespace = functions(
-            "window_size", "intersects_recording_region", "is_thin_recording_indicator",
-            "is_outside_recording_controls", "classify_recording_windows",
-            recording_region=(300, 10, 980, 390),
-            windows=lambda: list(windows),
-            geometry=lambda window: windows[window],
-        )
-        self.assertEqual(namespace["classify_recording_windows"](), ([], ["library", "inside"]))
-
     def test_ordinary_control_visibility_still_fails_immediately_on_overflow(self):
         self.scenes = [observation(settings_bounds=[230, 810, 405, 850])]
         desktop = Mock(width=1280, height=800, size=(1280, 800))
@@ -191,6 +164,73 @@ class LibraryRestorationTests(unittest.TestCase):
             self.namespace["wait_for_control"]("Settings")
         self.clock.sleep.assert_not_called()
         desktop.crop.assert_not_called()
+
+
+REGION = (300, 10, 980, 390)
+INSET_OUTLINE = (
+    {"id": "top", "X": "300", "Y": "8", "WIDTH": "680", "HEIGHT": "2"},
+    {"id": "bottom", "X": "300", "Y": "390", "WIDTH": "680", "HEIGHT": "2"},
+    {"id": "left", "X": "298", "Y": "10", "WIDTH": "2", "HEIGHT": "380"},
+    {"id": "right", "X": "980", "Y": "10", "WIDTH": "2", "HEIGHT": "380"},
+)
+CONTROLS = {"id": "bar", "X": "685", "Y": "398", "WIDTH": "295", "HEIGHT": "52"}
+
+
+class RecordingIndicatorTests(unittest.TestCase):
+    def setUp(self):
+        self.windows = []
+        self.namespace = functions(
+            "rectangles_overlap", "classify_recording_window", "recording_indicator_state",
+            "hold_recording_indicators",
+            RECORDING_HELPER_MAX=16, RECORDING_OUTLINE_MAX_THICKNESS=4,
+            RECORDING_CONTROLS_WIDTH=(96, 640), RECORDING_CONTROLS_HEIGHT=(40, 96),
+            recording_region=REGION, windows=lambda: [item["id"] for item in self.windows],
+            geometry=self.geometry, pause=lambda seconds: None, time=time,
+        )
+
+    def geometry(self, window):
+        return next(item for item in self.windows if item["id"] == window)
+
+    def classify(self, bounds, region=REGION):
+        return self.namespace["classify_recording_window"](
+            int(bounds["X"]), int(bounds["Y"]), int(bounds["WIDTH"]), int(bounds["HEIGHT"]), region,
+        )
+
+    def test_inset_timer_and_thin_outline_stay_outside_the_crop(self):
+        self.assertEqual(self.classify(CONTROLS), "controls")
+        for edge in INSET_OUTLINE:
+            self.assertEqual(self.classify(edge), "outline")
+        self.assertEqual(self.classify({"X": "0", "Y": "0", "WIDTH": "16", "HEIGHT": "16"}), "helper")
+
+    def test_crop_overlap_library_toast_and_thick_outline_are_rejected(self):
+        self.assertEqual(self.classify({"X": "400", "Y": "40", "WIDTH": "295", "HEIGHT": "52"}), "overlap")
+        self.assertEqual(self.classify({"X": "160", "Y": "80", "WIDTH": "960", "HEIGHT": "640"}), "overlap")
+        self.assertEqual(self.classify({"X": "460", "Y": "20", "WIDTH": "360", "HEIGHT": "200"}), "overlap")
+        self.assertEqual(self.classify({"X": "300", "Y": "8", "WIDTH": "680", "HEIGHT": "200"}), "overlap")
+        self.assertEqual(self.classify({"X": "20", "Y": "500", "WIDTH": "960", "HEIGHT": "640"}), "unintended")
+        self.assertEqual(self.classify({"X": "20", "Y": "500", "WIDTH": "360", "HEIGHT": "200"}), "unintended")
+        self.assertEqual(self.classify({"X": "300", "Y": "500", "WIDTH": "680", "HEIGHT": "200"}), "unintended")
+
+    def test_ready_indicators_require_one_bar_and_four_thin_edges(self):
+        self.windows = [*INSET_OUTLINE, CONTROLS, {"id": "tray", "X": "0", "Y": "0", "WIDTH": "16", "HEIGHT": "16"}]
+        observed = self.namespace["recording_indicator_state"]()
+        self.assertEqual(len(observed["controls"]), 1)
+        self.assertEqual(len(observed["outline"]), 4)
+        self.windows = [*INSET_OUTLINE]
+        self.assertIsNone(self.namespace["recording_indicator_state"]())
+        self.windows = [*INSET_OUTLINE, CONTROLS, {"id": "library", "X": "20", "Y": "500", "WIDTH": "960", "HEIGHT": "640"}]
+        with self.assertRaisesRegex(RuntimeError, "not a recording indicator"):
+            self.namespace["recording_indicator_state"]()
+        self.windows = [*INSET_OUTLINE, CONTROLS, {"id": "inside", "X": "400", "Y": "40", "WIDTH": "120", "HEIGHT": "48"}]
+        with self.assertRaisesRegex(RuntimeError, "recording region"):
+            self.namespace["recording_indicator_state"]()
+
+    def test_hold_fails_if_indicators_disappear_or_an_unintended_window_maps(self):
+        self.windows = [*INSET_OUTLINE, CONTROLS]
+        self.namespace["hold_recording_indicators"](0.05)
+        self.windows = [*INSET_OUTLINE]
+        with self.assertRaisesRegex(RuntimeError, "disappeared"):
+            self.namespace["hold_recording_indicators"](0.05)
 
 
 if __name__ == "__main__":
