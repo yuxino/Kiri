@@ -50,6 +50,6 @@ PR や AI を活用した貢献を歓迎します。提出する変更を理解�
 
 [Linux の初期対応](https://github.com/yuxino/kiri/pull/20)を提供した [@kerwin2046](https://github.com/kerwin2046)、[Windows の文字拡大時の撮影位置](https://github.com/yuxino/kiri/pull/61)を修正した [@LLLin000](https://github.com/LLLin000)、[ロシア語 UI 翻訳](https://github.com/yuxino/kiri/pull/204)を提供した [@AlexZander85](https://github.com/AlexZander85)、そして [Windows の Print Screen ショートカットの問題](https://github.com/yuxino/kiri/issues/209)を報告した [@tiger8888](https://github.com/tiger8888)、そして [管理者ウィンドウのショートカット](https://github.com/yuxino/kiri/issues/255)、[キー入力表示と GIF 画質](https://github.com/yuxino/kiri/issues/256)、[大きい画像のコピー](https://github.com/yuxino/kiri/issues/257) の問題を報告した [@SealinRepo](https://github.com/SealinRepo) に特に感謝します。
 
-フィードバックや共有をしてくださった [V2EX](https://www.v2ex.com/)、[LINUX DO](https://linux.do/)、[Appinn](https://www.appinn.com/)、[NodeLoc](https://www.nodeloc.com/) の皆さんにも感謝します。
+フィードバックや共有をしてくださった [V2EX](https://www.v2ex.com/)、[Appinn](https://www.appinn.com/)、[NodeLoc](https://www.nodeloc.com/) の皆さんにも感謝します。
 
 [すべての貢献者](https://github.com/yuxino/kiri/graphs/contributors) · [貢献ガイド](../../CONTRIBUTING.md) · [プライバシー](../privacy/en.md) · [MIT](../../LICENSE) © 2026 yuxino
