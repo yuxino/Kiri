@@ -5,7 +5,7 @@ import { createLibraryHarness, deferred, nodes, settleRequests } from "./helpers
 
 const read = name => readFileSync(new URL(`../src/windows/${name}`, import.meta.url), "utf8");
 function controlsSource(layout, panel) {
-  return 'import React, { useRef, useState } from "react";\n' + layout
+  return 'import React from "react";\n' + layout
     .replace(/^import .* from "react";\r?\n/m, "")
     .replace(/^import .* from "..\/lib\/ipc";\r?\n/m, "") + panel
     .replace(/^import .* from "\.\/useRecordingControlsLayout";\r?\n/m, "");
@@ -36,6 +36,8 @@ function controls(options = {}) {
   };
   let sequence = 0, observe, scaleChanged, recordingChanged, languageChanged, shortcutsChanged;
   let shortcutReads = 0, shortcutDisposals = 0;
+  let inkChanged;
+  const inkUpdates = [];
   let paused = 0, resumed = 0, stopped = 0;
   const native = {
     outerPosition: options.outerPosition ?? (async () => ({ x: -400, y: 100 })),
@@ -83,7 +85,7 @@ function controls(options = {}) {
           stopRecording: async () => { stopped++; },
         },
         onRecordingState: async callback => {
-          recordingChanged = callback; return () => { recordingChanged = null; };
+          recordingChanged = callback; return () => { if (recordingChanged === callback) recordingChanged = null; };
         },
         onShortcutSettingsChanged: async callback => {
           shortcutsChanged = callback;
@@ -94,6 +96,18 @@ function controls(options = {}) {
           };
         },
       },
+      "../lib/recording-ink": {
+        connectRecordingInk(sessionId, target, receive) {
+          assert.equal(sessionId, "recording-1");
+          assert.equal(target, "control-panel");
+          inkChanged = receive;
+          return {
+            async set(patch) { inkUpdates.push(patch); },
+            dispose() { if (inkChanged === receive) inkChanged = null; },
+          };
+        },
+      },
+      "../annotation/model": { COLOR_HEX: {}, COLOR_LABELS: { cherry: "Cherry", mint: "Mint", yellow: "Yellow", blue: "Blue" } },
       "lucide-react": { GripVertical: "grip" },
       "../i18n": { t: value => value, onLanguageChange(callback) {
         languageChanged = callback; return () => { languageChanged = null; };
@@ -112,6 +126,8 @@ function controls(options = {}) {
     resize: () => observe(), scale: () => scaleChanged(), state: value => recordingChanged(value),
     language: () => languageChanged(),
     shortcuts: value => shortcutsChanged?.(value),
+    ink: patch => inkChanged({ ready: true, hasMarks: false, tool: "mouse", color: "cherry", continuous: false, ...patch }),
+    inkUpdates,
     shortcutListener: () => shortcutsChanged,
     shortcutStats: () => ({ reads: shortcutReads, disposals: shortcutDisposals }),
     calls: () => ({ paused, resumed, stopped }),
@@ -355,5 +371,69 @@ test("shorter translated labels leave compact mode even without a parent resize"
   h.size.width = 204; h.language(); await h.flush();
   assert.equal(h.attributes.has("data-compact"), false);
   assert.equal(h.layouts.at(-1).request.width, 204);
+  h.component.unmount();
+});
+
+test("ink controls wait for native readiness, use live bindings and never displace the Stop action", async () => {
+  const h = controls({ strictEffects: true });
+  await h.ready();
+  assert.equal(controlButton(h, "Annotate"), undefined);
+  h.ink({ ready: false });
+  assert.equal(controlButton(h, "Annotate"), undefined);
+  h.ink({});
+  h.shortcuts([shortcut("recordingDraw", "Alt+D"), shortcut("recordingClear", "Alt+C")]);
+  const clear = () => controlButton(h, "Clear Recording Annotations");
+  const trigger = () => controlButton(h, "Annotate");
+  assert.equal(trigger().props.title, "Annotate · Alt+D");
+  assert.equal(clear().props.title, "Clear Recording Annotations · Alt+C");
+  assert.ok(clear().props.disabled);
+  trigger().props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "pen", continuous: false });
+  assert.equal(trigger().props["aria-expanded"], false, "wait for native mouse capture");
+  h.ink({ tool: "pen" });
+  assert.equal(trigger().props["aria-expanded"], true);
+  assert.equal(controlButton(h, "Pen").props["aria-pressed"], true);
+  controlButton(h, "Arrow").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "arrow" });
+  h.ink({ tool: "arrow" });
+  h.ink({ hasMarks: true });
+  assert.equal(controlButton(h, "Mouse").props["aria-pressed"], true);
+  assert.equal(trigger().props["aria-expanded"], true);
+  controlButton(h, "Keep drawing").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "arrow", continuous: true });
+  h.ink({ tool: "arrow", hasMarks: true, continuous: true });
+  controlButton(h, "Blue").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { color: "blue" });
+  controlButton(h, "Undo").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { action: "undo" });
+  trigger().props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "mouse", continuous: false });
+  h.ink({ hasMarks: true });
+  await settleRequests();
+  assert.equal(trigger().props["aria-expanded"], false);
+  assert.equal(clear().props.disabled, false, "collapsed controls still clear persistent marks");
+  clear().props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { action: "clear" });
+  h.ink({ tool: "pen" });
+  assert.equal(trigger().props["aria-expanded"], true, "a shortcut can re-open the palette");
+  h.state({ ...recording, isRecording: false, isPaused: true });
+  assert.ok(trigger().props.disabled);
+  assert.equal(controlButton(h, "Mouse"), undefined);
+  controlButton(h, "Stop and Save Recording").props.onClick();
+  assert.equal(h.calls().stopped, 1);
+  h.component.unmount();
+});
+
+test("a bottom-anchored panel expands up and updates when dragged", async () => {
+  const h = controls();
+  await h.flush();
+  h.layouts[0].resolve({ maxWidth: 500, expandUp: true });
+  await h.flush();
+  assert.ok(h.attributes.has("data-expand-up"));
+  h.size.height = 120;
+  h.resize(); await h.flush();
+  h.layouts.at(-1).resolve({ maxWidth: 500, expandUp: false });
+  await h.flush();
+  assert.equal(h.attributes.has("data-expand-up"), false);
   h.component.unmount();
 });

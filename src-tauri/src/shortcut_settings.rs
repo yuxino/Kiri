@@ -21,16 +21,20 @@ pub enum ShortcutAction {
     Library,
     RecordingPauseResume,
     RecordingStop,
+    RecordingDraw,
+    RecordingClear,
 }
 
 impl ShortcutAction {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Capture,
         Self::Record,
         Self::Ocr,
         Self::Library,
         Self::RecordingPauseResume,
         Self::RecordingStop,
+        Self::RecordingDraw,
+        Self::RecordingClear,
     ];
     fn index(self) -> usize {
         match self {
@@ -40,15 +44,26 @@ impl ShortcutAction {
             Self::Library => 3,
             Self::RecordingPauseResume => 4,
             Self::RecordingStop => 5,
+            Self::RecordingDraw => 6,
+            Self::RecordingClear => 7,
         }
     }
     pub fn scope(self) -> ShortcutScope {
         match self {
-            Self::RecordingPauseResume | Self::RecordingStop => ShortcutScope::Recording,
+            Self::RecordingPauseResume
+            | Self::RecordingStop
+            | Self::RecordingDraw
+            | Self::RecordingClear => ShortcutScope::Recording,
             _ => ShortcutScope::Global,
         }
     }
-    pub fn default_binding(self) -> Shortcut {
+    fn is_annotation(self) -> bool {
+        matches!(self, Self::RecordingDraw | Self::RecordingClear)
+    }
+    fn supported(self) -> bool {
+        !self.is_annotation() || cfg!(any(windows, target_os = "macos"))
+    }
+    pub fn default_binding(self) -> Option<Shortcut> {
         let primary = if cfg!(target_os = "macos") {
             Modifiers::SUPER
         } else {
@@ -61,13 +76,15 @@ impl ShortcutAction {
             Self::Library => Code::KeyL,
             Self::RecordingPauseResume => Code::KeyP,
             Self::RecordingStop => Code::KeyS,
+            // Upgrading must not claim any more keys in other applications.
+            Self::RecordingDraw | Self::RecordingClear => return None,
         };
         let modifiers = if self == Self::Capture {
             primary | Modifiers::SHIFT
         } else {
             primary | Modifiers::SHIFT | Modifiers::ALT
         };
-        Shortcut::new(Some(modifiers), key)
+        Some(Shortcut::new(Some(modifiers), key))
     }
     pub fn command(self) -> &'static str {
         match self {
@@ -77,6 +94,7 @@ impl ShortcutAction {
             Self::Library => "kiri --library",
             Self::RecordingPauseResume => "kiri --toggle-recording-pause",
             Self::RecordingStop => "kiri --stop-recording",
+            Self::RecordingDraw | Self::RecordingClear => "", // No Wayland actions.
         }
     }
 }
@@ -89,10 +107,10 @@ pub enum ShortcutScope {
 }
 
 #[derive(Clone)]
-pub struct Bindings([Option<Shortcut>; 6]);
+pub struct Bindings([Option<Shortcut>; ShortcutAction::ALL.len()]);
 impl Default for Bindings {
     fn default() -> Self {
-        Self(ShortcutAction::ALL.map(|action| Some(action.default_binding())))
+        Self(ShortcutAction::ALL.map(ShortcutAction::default_binding))
     }
 }
 impl Bindings {
@@ -116,13 +134,14 @@ impl Bindings {
 pub struct ShortcutBindings {
     current: Mutex<Bindings>,
     // Zero means unassigned; widen/offset u32 IDs so native ID zero is valid.
-    ids: [AtomicU64; 6],
-    pressed_ids: [AtomicU64; 6],
+    ids: [AtomicU64; ShortcutAction::ALL.len()],
+    pressed_ids: [AtomicU64; ShortcutAction::ALL.len()],
     editing: AtomicBool,
     library_focused: AtomicBool,
     editing_print_screen: AtomicBool,
     editing_print_screen_pressed: AtomicBool,
     recording_active: AtomicBool,
+    annotation_active: AtomicBool,
     recording_epoch: AtomicU64,
 }
 impl ShortcutBindings {
@@ -136,6 +155,7 @@ impl ShortcutBindings {
             editing_print_screen: AtomicBool::new(false),
             editing_print_screen_pressed: AtomicBool::new(false),
             recording_active: AtomicBool::new(false),
+            annotation_active: AtomicBool::new(false),
             recording_epoch: AtomicU64::new(0),
         }
     }
@@ -208,7 +228,22 @@ impl ShortcutBindings {
         self.editing.load(Ordering::Acquire) && self.library_focused.load(Ordering::Acquire)
     }
     fn action_is_active(&self, action: ShortcutAction) -> bool {
-        action.scope() == ShortcutScope::Global || self.recording_active.load(Ordering::Acquire)
+        action.scope() == ShortcutScope::Global
+            || (self.recording_active.load(Ordering::Acquire)
+                && (!action.is_annotation()
+                    || (action.supported() && self.annotation_active.load(Ordering::Acquire))))
+    }
+    pub fn matches_recording_control(&self, matches: impl Fn(Shortcut) -> bool) -> bool {
+        // Read the bindings once per keystroke. A dormant ink shortcut belongs
+        // to the foreground app, so it must still appear in a shortcut demo.
+        let bindings = self.current.lock().unwrap();
+        ShortcutAction::ALL
+            .into_iter()
+            .filter(|action| {
+                action.scope() == ShortcutScope::Recording && self.action_is_active(*action)
+            })
+            .filter_map(|action| bindings.get(action))
+            .any(matches)
     }
     pub fn recording_epoch(&self) -> u64 {
         self.recording_epoch.load(Ordering::Acquire)
@@ -273,7 +308,9 @@ fn shortcut_id(shortcut: Option<Shortcut>) -> u64 {
     shortcut.map_or(0, |shortcut| u64::from(shortcut.id()) + 1)
 }
 pub fn default_binding() -> Shortcut {
-    ShortcutAction::Capture.default_binding()
+    ShortcutAction::Capture
+        .default_binding()
+        .expect("capture has a preset")
 }
 
 pub fn parse(value: &str) -> Result<Shortcut, String> {
@@ -302,6 +339,7 @@ fn encode(bindings: &Bindings) -> Result<Vec<u8>, String> {
         version: 1,
         bindings: ShortcutAction::ALL
             .into_iter()
+            .filter(|action| !action.is_annotation() || bindings.get(*action).is_some())
             .map(|action| (action, bindings.get(action).map(|key| key.to_string())))
             .collect(),
     })
@@ -312,7 +350,7 @@ fn decode(bytes: &[u8]) -> Result<Bindings, String> {
     if preferences.version != 1 {
         return Err("Unsupported shortcut settings version.".into());
     }
-    let mut bindings = Bindings([None; 6]);
+    let mut bindings = Bindings([None; ShortcutAction::ALL.len()]);
     // Saved custom choices take priority over newly introduced default actions.
     for action in ShortcutAction::ALL {
         if let Some(value) = preferences.bindings.get(&action) {
@@ -321,7 +359,7 @@ fn decode(bytes: &[u8]) -> Result<Bindings, String> {
     }
     for action in ShortcutAction::ALL {
         if !preferences.bindings.contains_key(&action) {
-            if let Ok(updated) = bindings.with(action, Some(action.default_binding())) {
+            if let Ok(updated) = bindings.with(action, action.default_binding()) {
                 bindings = updated;
             }
         }
@@ -341,10 +379,10 @@ fn load_from_dir(dir: &Path) -> Bindings {
         .ok()
         .and_then(|value| parse(value.trim()).ok())
         .unwrap_or_else(default_binding);
-    let mut bindings = Bindings([None; 6]);
+    let mut bindings = Bindings([None; ShortcutAction::ALL.len()]);
     bindings.0[ShortcutAction::Capture.index()] = Some(capture);
     for action in ShortcutAction::ALL.into_iter().skip(1) {
-        if let Ok(updated) = bindings.with(action, Some(action.default_binding())) {
+        if let Ok(updated) = bindings.with(action, action.default_binding()) {
             bindings = updated;
         }
     }
@@ -501,9 +539,23 @@ pub fn update_recording_scope(app: &AppHandle, active: bool) {
     let Some(state) = app.try_state::<ShortcutBindings>() else {
         return;
     };
-    if !state.set_recording_active(active) {
-        return;
+    if state.set_recording_active(active) {
+        schedule_reconciliation(app);
     }
+}
+
+// The ink surface can become ready after recording starts. Register opt-in
+// keys only while it can accept them; pause and failures release them.
+pub fn update_annotation_scope(app: &AppHandle, active: bool) {
+    let Some(state) = app.try_state::<ShortcutBindings>() else {
+        return;
+    };
+    if state.annotation_active.swap(active, Ordering::AcqRel) != active {
+        schedule_reconciliation(app);
+    }
+}
+
+fn schedule_reconciliation(app: &AppHandle) {
     if system_managed() {
         return;
     }
@@ -534,6 +586,7 @@ fn reconcile_recording_scope(state: &ShortcutBindings, registrar: &impl Registra
     let mut failed = false;
     loop {
         let active = state.recording_active.load(Ordering::Acquire);
+        let annotation_active = state.annotation_active.load(Ordering::Acquire);
         for action in ShortcutAction::ALL
             .into_iter()
             .filter(|action| action.scope() == ShortcutScope::Recording)
@@ -542,12 +595,14 @@ fn reconcile_recording_scope(state: &ShortcutBindings, registrar: &impl Registra
                 continue;
             };
             let registered = registrar.is_registered(key);
-            if active && !registered {
+            let wanted =
+                active && (!action.is_annotation() || (action.supported() && annotation_active));
+            if wanted && !registered {
                 if let Err(error) = registrar.register(key) {
                     log::warn!("[shortcut] {action:?} registration failed: {error}");
                     failed = true;
                 }
-            } else if !active && registered {
+            } else if !wanted && registered {
                 if let Err(error) = registrar.unregister(key) {
                     log::warn!("[shortcut] {action:?} release failed: {error}");
                     failed = true;
@@ -556,7 +611,9 @@ fn reconcile_recording_scope(state: &ShortcutBindings, registrar: &impl Registra
                 }
             }
         }
-        if active == state.recording_active.load(Ordering::Acquire) {
+        if active == state.recording_active.load(Ordering::Acquire)
+            && annotation_active == state.annotation_active.load(Ordering::Acquire)
+        {
             return failed;
         }
     }
@@ -586,6 +643,7 @@ pub fn settings(app: &AppHandle) -> Vec<ShortcutSettingDto> {
     let bindings = state.current.lock().unwrap();
     ShortcutAction::ALL
         .into_iter()
+        .filter(|action| action.supported())
         .map(|action| {
             let shortcut = bindings.get(action);
             let system = system_managed();
@@ -597,7 +655,7 @@ pub fn settings(app: &AppHandle) -> Vec<ShortcutSettingDto> {
                 } else {
                     shortcut.map(label)
                 },
-                default_label: label(action.default_binding()),
+                default_label: action.default_binding().map(label).unwrap_or_default(),
                 status: if system {
                     RegistrationStatus::SystemManaged
                 } else if let Some(key) = shortcut {
@@ -611,7 +669,7 @@ pub fn settings(app: &AppHandle) -> Vec<ShortcutSettingDto> {
                 } else {
                     RegistrationStatus::Disabled
                 },
-                is_default: shortcut == Some(action.default_binding()),
+                is_default: shortcut == action.default_binding(),
             }
         })
         .collect()
@@ -712,6 +770,9 @@ fn replace_transaction(
 pub fn replace(app: &AppHandle, action: ShortcutAction, value: Option<&str>) -> Result<(), String> {
     if system_managed() {
         return Err("Set this shortcut in your desktop settings.".into());
+    }
+    if !action.supported() {
+        return Err("This key is not supported as a shortcut.".into());
     }
     let candidate = value.map(parse).transpose()?;
     let state = app.state::<ShortcutBindings>();
@@ -938,11 +999,16 @@ mod tests {
         let state = ShortcutBindings::new(Bindings::default());
         let _held = state.current.lock().unwrap();
         for action in ShortcutAction::ALL {
-            assert_eq!(state.action_for(&action.default_binding()), Some(action));
+            if let Some(shortcut) = action.default_binding() {
+                assert_eq!(state.action_for(&shortcut), Some(action));
+            } else {
+                assert!(action.is_annotation());
+            }
         }
         assert_eq!(state.action_for(&parse("Alt+Digit7").unwrap()), None);
         assert!(!ShortcutAction::Capture
             .default_binding()
+            .unwrap()
             .mods
             .contains(Modifiers::ALT));
         for action in [
@@ -950,7 +1016,11 @@ mod tests {
             ShortcutAction::Ocr,
             ShortcutAction::Library,
         ] {
-            assert!(action.default_binding().mods.contains(Modifiers::ALT));
+            assert!(action
+                .default_binding()
+                .unwrap()
+                .mods
+                .contains(Modifiers::ALT));
         }
     }
     #[test]
@@ -968,22 +1038,25 @@ mod tests {
     #[test]
     fn fresh_windows_hotkeys_are_not_filtered_while_release_poll_lags() {
         let state = ShortcutBindings::new(Bindings::default());
-        let key = ShortcutAction::Capture.default_binding();
-        let other = ShortcutAction::Record.default_binding();
-        assert_eq!(state.press_event(&other, true), Some(ShortcutAction::Record));
+        let key = ShortcutAction::Capture.default_binding().unwrap();
+        let other = ShortcutAction::Record.default_binding().unwrap();
+        assert_eq!(
+            state.press_event(&other, true),
+            Some(ShortcutAction::Record)
+        );
         assert_eq!(state.press_event(&key, true), Some(ShortcutAction::Capture));
         // No synthetic Released callback between two native notifications.
         assert_eq!(state.press_event(&key, true), Some(ShortcutAction::Capture));
         assert_eq!(state.press_event(&other, false), None);
         state.release(&key);
         assert_eq!(state.press_event(&key, true), Some(ShortcutAction::Capture));
-        let stop = ShortcutAction::RecordingStop.default_binding();
+        let stop = ShortcutAction::RecordingStop.default_binding().unwrap();
         assert_eq!(state.press_event(&stop, true), None);
     }
     #[test]
     fn accepting_recorded_key_needs_release_before_dispatching_again() {
         let state = ShortcutBindings::new(Bindings::default());
-        let key = ShortcutAction::Record.default_binding();
+        let key = ShortcutAction::Record.default_binding().unwrap();
         state.set_library_focused(true);
         state.set_editing(true);
         assert_eq!(state.press(&key), Some(ShortcutAction::Record));
@@ -995,7 +1068,7 @@ mod tests {
     #[test]
     fn release_clears_old_native_id_after_binding_replacement() {
         let state = ShortcutBindings::new(Bindings::default());
-        let key = ShortcutAction::Capture.default_binding();
+        let key = ShortcutAction::Capture.default_binding().unwrap();
         assert_eq!(state.press(&key), Some(ShortcutAction::Capture));
         state.ids[ShortcutAction::Capture.index()].store(0, Ordering::Release);
         state.ids[ShortcutAction::Record.index()].store(shortcut_id(Some(key)), Ordering::Release);
@@ -1013,7 +1086,9 @@ mod tests {
                 "ocr",
                 "library",
                 "recordingPauseResume",
-                "recordingStop"
+                "recordingStop",
+                "recordingDraw",
+                "recordingClear"
             ])
         );
         assert_eq!(
@@ -1045,7 +1120,7 @@ mod tests {
     #[test]
     fn legacy_capture_wins_over_new_conflicting_default() {
         let directory = tempfile::tempdir().unwrap();
-        let legacy = ShortcutAction::Record.default_binding();
+        let legacy = ShortcutAction::Record.default_binding().unwrap();
         std::fs::write(
             directory.path().join("capture-shortcut.txt"),
             legacy.to_string(),
@@ -1056,7 +1131,7 @@ mod tests {
         assert_eq!(loaded.get(ShortcutAction::Record), None);
         assert_eq!(
             loaded.get(ShortcutAction::Ocr),
-            Some(ShortcutAction::Ocr.default_binding())
+            Some(ShortcutAction::Ocr.default_binding().unwrap())
         );
     }
     #[test]
@@ -1077,12 +1152,12 @@ mod tests {
     }
     #[test]
     fn partial_preferences_prioritize_saved_choices_over_defaults() {
-        let partial = serde_json::json!({"version": 1, "bindings": {"capture": ShortcutAction::Record.default_binding().to_string()}});
+        let partial = serde_json::json!({"version": 1, "bindings": {"capture": ShortcutAction::Record.default_binding().unwrap().to_string()}});
         let loaded = decode(&serde_json::to_vec(&partial).unwrap()).unwrap();
         assert_eq!(loaded.get(ShortcutAction::Record), None);
         assert_eq!(
             loaded.get(ShortcutAction::Capture),
-            Some(ShortcutAction::Record.default_binding())
+            Some(ShortcutAction::Record.default_binding().unwrap())
         );
         assert!(
             decode(br#"{"version":1,"bindings":{"capture":"Alt+KeyA","record":"Alt+KeyA"}}"#)
@@ -1224,7 +1299,7 @@ mod tests {
     #[test]
     fn disabling_releases_one_binding_and_rolls_back_failed_write() {
         let previous = default_binding();
-        let other = ShortcutAction::Ocr.default_binding();
+        let other = ShortcutAction::Ocr.default_binding().unwrap();
         let registrar = FakeRegistrar::default();
         registrar.register(previous).unwrap();
         registrar.register(other).unwrap();
@@ -1260,7 +1335,9 @@ mod tests {
             ("MediaPlayPause", MEDIA_KEY_ACCESS_ERROR),
             ("F24", UNSUPPORTED_KEY_ERROR),
         ] {
-            let previous = ShortcutAction::RecordingPauseResume.default_binding();
+            let previous = ShortcutAction::RecordingPauseResume
+                .default_binding()
+                .unwrap();
             let candidate = parse(value).unwrap();
             let registrar = FakeRegistrar {
                 validation_failure: Some((candidate.id(), error.into())),
@@ -1283,7 +1360,9 @@ mod tests {
 
     #[test]
     fn valid_dormant_candidate_saves_without_registering_or_testing_live_conflicts() {
-        let previous = ShortcutAction::RecordingPauseResume.default_binding();
+        let previous = ShortcutAction::RecordingPauseResume
+            .default_binding()
+            .unwrap();
         let candidate = parse("Space").unwrap();
         let registrar = FakeRegistrar {
             unavailable: [candidate.id()].into(),
@@ -1301,11 +1380,58 @@ mod tests {
     }
 
     #[test]
+    fn annotation_keys_are_opt_in_and_require_a_ready_recording_surface() {
+        let saved = decode(br#"{"version":1,"bindings":{"recordingStop":null}}"#).unwrap();
+        assert_eq!(saved.get(ShortcutAction::RecordingDraw), None);
+        assert_eq!(saved.get(ShortcutAction::RecordingClear), None);
+        assert_eq!(saved.get(ShortcutAction::RecordingStop), None);
+        let draw = parse("Control+Alt+KeyD").unwrap();
+        let clear = parse("Control+Alt+KeyC").unwrap();
+        let saved = saved
+            .with(ShortcutAction::RecordingDraw, Some(draw))
+            .unwrap();
+        assert!(saved
+            .with(ShortcutAction::RecordingClear, Some(draw))
+            .is_err());
+        let saved = saved
+            .with(ShortcutAction::RecordingClear, Some(clear))
+            .unwrap();
+        let state = ShortcutBindings::new(decode(&encode(&saved).unwrap()).unwrap());
+        let registrar = FakeRegistrar::default();
+        state.set_recording_active(true);
+        for ready in [false, true, false, true] {
+            state.annotation_active.store(ready, Ordering::Release);
+            assert!(!reconcile_recording_scope(&state, &registrar));
+            let enabled = ready && cfg!(any(windows, target_os = "macos"));
+            assert_eq!(registrar.is_registered(draw), enabled);
+            assert_eq!(
+                state.matches_recording_control(|key| key == draw || key == clear),
+                enabled
+            );
+            assert_eq!(registrar.is_registered(clear), enabled);
+            assert_eq!(
+                state.press(&draw),
+                enabled.then_some(ShortcutAction::RecordingDraw)
+            );
+            assert!(registrar.is_registered(
+                ShortcutAction::RecordingPauseResume
+                    .default_binding()
+                    .unwrap()
+            ));
+        }
+        state.set_recording_active(false);
+        assert!(!reconcile_recording_scope(&state, &registrar));
+        assert!(registrar.registered.borrow().is_empty());
+    }
+
+    #[test]
     fn recording_bindings_are_dormant_until_active_and_release_on_stop() {
         let state = ShortcutBindings::new(Bindings::default());
         let registrar = FakeRegistrar::default();
-        let pause = ShortcutAction::RecordingPauseResume.default_binding();
-        let stop = ShortcutAction::RecordingStop.default_binding();
+        let pause = ShortcutAction::RecordingPauseResume
+            .default_binding()
+            .unwrap();
+        let stop = ShortcutAction::RecordingStop.default_binding().unwrap();
         let capture = default_binding();
         registrar.register(capture).unwrap();
         assert!(!reconcile_recording_scope(&state, &registrar));
@@ -1369,8 +1495,10 @@ mod tests {
     fn one_occupied_recording_key_does_not_skip_the_other_or_touch_global_keys() {
         let state = ShortcutBindings::new(Bindings::default());
         state.set_recording_active(true);
-        let pause = ShortcutAction::RecordingPauseResume.default_binding();
-        let stop = ShortcutAction::RecordingStop.default_binding();
+        let pause = ShortcutAction::RecordingPauseResume
+            .default_binding()
+            .unwrap();
+        let stop = ShortcutAction::RecordingStop.default_binding().unwrap();
         let registrar = FakeRegistrar {
             unavailable: [pause.id()].into(),
             ..Default::default()
@@ -1387,7 +1515,7 @@ mod tests {
     #[test]
     fn disabled_recording_bindings_stay_unregistered_and_saved_global_choices_win() {
         let partial = serde_json::json!({"version":1,"bindings":{
-            "capture": ShortcutAction::RecordingPauseResume.default_binding().to_string(),
+            "capture": ShortcutAction::RecordingPauseResume.default_binding().unwrap().to_string(),
             "recordingStop": null
         }});
         let bindings = decode(&serde_json::to_vec(&partial).unwrap()).unwrap();

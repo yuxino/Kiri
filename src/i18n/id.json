@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Opsi ini dapat membantu jika pintasan gagal di jendela administrator. Jika Anda menolak permintaan Windows, Kiri akan dimulai ulang seperti biasa.",
   "Relaunch as Administrator": "Jalankan Ulang sebagai Administrator",
   "Couldn't relaunch Kiri as administrator.": "Tidak dapat menjalankan ulang Kiri sebagai Administrator.",
-  "Finish or cancel the current capture or recording before relaunching.": "Selesaikan atau batalkan tangkapan atau rekaman saat ini sebelum menjalankan ulang."
+  "Finish or cancel the current capture or recording before relaunching.": "Selesaikan atau batalkan tangkapan atau rekaman saat ini sebelum menjalankan ulang.",
+  "Annotate": "Anotasi",
+  "Save and Copy": "Simpan dan salin",
+  "Retry Copy": "Coba salin lagi",
+  "Original saved locally. Not copied yet.": "Gambar asli disimpan di perangkat. Belum disalin.",
+  "Saved. Could not open the editor.": "Tersimpan. Editor tidak dapat dibuka.",
+  "Mouse": "Mouse",
+  "Keep drawing": "Gambar terus",
+  "Strokes are recorded. Clearing only affects future frames.": "Goresan ikut direkam. Menghapusnya tidak mengubah bagian yang sudah direkam.",
+  "Recording annotations unavailable": "Anotasi saat merekam tidak tersedia",
+  "Draw Once": "Gambar sekali",
+  "Clear Recording Annotations": "Hapus anotasi rekaman"
 }

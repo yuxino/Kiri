@@ -89,6 +89,8 @@ export function useRecordingControlsLayout(sessionId: string) {
           if (disposed) return;
           movableRef.current = available.movable !== false;
           setMovable(movableRef.current);
+          if (available.expandUp) element!.setAttribute("data-expand-up", "");
+          else element!.removeAttribute("data-expand-up");
           appliedSize = size;
           if (Number.isFinite(available.maxWidth) && available.maxWidth > 0 && maxWidth !== available.maxWidth) {
             maxWidth = available.maxWidth;

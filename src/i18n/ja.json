@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "管理者権限のウィンドウでショートカットが効かない場合にお試しください。Windows の確認画面で拒否すると、Kiri は通常の権限で再起動します。",
   "Relaunch as Administrator": "管理者として再起動",
   "Couldn't relaunch Kiri as administrator.": "Kiri を管理者として再起動できませんでした。",
-  "Finish or cancel the current capture or recording before relaunching.": "現在のキャプチャまたは録画を完了またはキャンセルしてから再起動してください。"
+  "Finish or cancel the current capture or recording before relaunching.": "現在のキャプチャまたは録画を完了またはキャンセルしてから再起動してください。",
+  "Annotate": "注釈",
+  "Save and Copy": "保存してコピー",
+  "Retry Copy": "コピーを再試行",
+  "Original saved locally. Not copied yet.": "元の画像を端末に保存しました。まだコピーしていません。",
+  "Saved. Could not open the editor.": "保存しましたが、エディタを開けませんでした。",
+  "Mouse": "マウス",
+  "Keep drawing": "連続描画",
+  "Strokes are recorded. Clearing only affects future frames.": "描いた線は録画されます。消去しても録画済みの映像には残ります。",
+  "Recording annotations unavailable": "録画中の注釈は利用できません",
+  "Draw Once": "一度だけ描画",
+  "Clear Recording Annotations": "録画中の注釈を消去"
 }

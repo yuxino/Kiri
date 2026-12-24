@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "ตัวเลือกนี้อาจช่วยได้เมื่อปุ่มลัดไม่ทำงานในหน้าต่างของผู้ดูแลระบบ หากคุณปฏิเสธคำขอของ Windows ทาง Kiri จะเริ่มใหม่ตามปกติ",
   "Relaunch as Administrator": "เปิดใหม่ในฐานะผู้ดูแลระบบ",
   "Couldn't relaunch Kiri as administrator.": "ไม่สามารถเปิด Kiri ใหม่ในฐานะผู้ดูแลระบบได้",
-  "Finish or cancel the current capture or recording before relaunching.": "โปรดจับภาพหรือบันทึกหน้าจอที่กำลังทำอยู่ให้เสร็จหรือยกเลิกก่อนเปิดใหม่"
+  "Finish or cancel the current capture or recording before relaunching.": "โปรดจับภาพหรือบันทึกหน้าจอที่กำลังทำอยู่ให้เสร็จหรือยกเลิกก่อนเปิดใหม่",
+  "Annotate": "ใส่คำอธิบาย",
+  "Save and Copy": "บันทึกและคัดลอก",
+  "Retry Copy": "ลองคัดลอกอีกครั้ง",
+  "Original saved locally. Not copied yet.": "บันทึกต้นฉบับในเครื่องแล้ว ยังไม่ได้คัดลอก",
+  "Saved. Could not open the editor.": "บันทึกแล้ว แต่เปิดตัวแก้ไขไม่ได้",
+  "Mouse": "เมาส์",
+  "Keep drawing": "วาดต่อเนื่อง",
+  "Strokes are recorded. Clearing only affects future frames.": "เส้นที่วาดจะถูกบันทึก การลบไม่มีผลต่อภาพที่บันทึกไปแล้ว",
+  "Recording annotations unavailable": "ไม่สามารถวาดขณะบันทึกได้",
+  "Draw Once": "วาดครั้งเดียว",
+  "Clear Recording Annotations": "ล้างเส้นที่วาดขณะบันทึก"
 }

@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Puede ayudar si los atajos fallan en una ventana de administrador. Si deniegas el permiso en Windows, Kiri se reiniciará normalmente.",
   "Relaunch as Administrator": "Reiniciar como administrador",
   "Couldn't relaunch Kiri as administrator.": "No se pudo reiniciar Kiri como administrador.",
-  "Finish or cancel the current capture or recording before relaunching.": "Termina o cancela la captura o grabación actual antes de reiniciar."
+  "Finish or cancel the current capture or recording before relaunching.": "Termina o cancela la captura o grabación actual antes de reiniciar.",
+  "Annotate": "Anotar",
+  "Save and Copy": "Guardar y copiar",
+  "Retry Copy": "Reintentar copia",
+  "Original saved locally. Not copied yet.": "Original guardado en el dispositivo. Aún no se ha copiado.",
+  "Saved. Could not open the editor.": "Se ha guardado, pero no se ha podido abrir el editor.",
+  "Mouse": "Ratón",
+  "Keep drawing": "Dibujo continuo",
+  "Strokes are recorded. Clearing only affects future frames.": "Los trazos se graban. Al borrarlos, se mantienen en los fotogramas ya grabados.",
+  "Recording annotations unavailable": "Anotaciones no disponibles durante la grabación",
+  "Draw Once": "Dibujar una vez",
+  "Clear Recording Annotations": "Borrar anotaciones de la grabación"
 }

@@ -46,6 +46,7 @@ pub enum TransientWindowRole {
     RecordingCountdown,
     RecordingControls,
     RecordingRegion,
+    RecordingInk,
     ScrollCaptureRegion,
     CompletionFeedback,
     ClickRipple,
@@ -68,7 +69,8 @@ impl TransientWindowRole {
             full_screen_auxiliary: true,
             stationary: matches!(
                 self,
-                Self::ClickRipple | Self::KeystrokeOverlay | Self::RecordingRegion | Self::ScrollCaptureRegion
+                Self::ClickRipple | Self::KeystrokeOverlay | Self::RecordingRegion
+                    | Self::RecordingInk | Self::ScrollCaptureRegion
             ),
             // Preserve the existing native levels: capture UI and completion
             // feedback use the screen-saver level, while the click ripple and
@@ -76,7 +78,7 @@ impl TransientWindowRole {
             // window configuration.
             screen_saver_level: !matches!(
                 self,
-                Self::ClickRipple | Self::KeystrokeOverlay | Self::RecordingRegion
+                Self::ClickRipple | Self::KeystrokeOverlay | Self::RecordingRegion | Self::RecordingInk
             ),
             // Only the passive scrolling mask is decorative; its sibling
             // controls and every other existing role retain their AX behavior.
@@ -555,6 +557,7 @@ mod tests {
             TransientWindowRole::RecordingCountdown,
             TransientWindowRole::RecordingControls,
             TransientWindowRole::RecordingRegion,
+            TransientWindowRole::RecordingInk,
             TransientWindowRole::ScrollCaptureRegion,
             TransientWindowRole::CompletionFeedback,
             TransientWindowRole::ClickRipple,
@@ -585,6 +588,9 @@ mod tests {
         let keys = TransientWindowRole::KeystrokeOverlay.policy();
         assert!(keys.stationary);
         assert!(!keys.screen_saver_level);
+        let ink = TransientWindowRole::RecordingInk.policy();
+        assert!(ink.stationary);
+        assert!(!ink.screen_saver_level, "ink must stay beneath controls");
     }
 
     #[test]
@@ -594,6 +600,7 @@ mod tests {
             TransientWindowRole::RecordingCountdown,
             TransientWindowRole::RecordingControls,
             TransientWindowRole::RecordingRegion,
+            TransientWindowRole::RecordingInk,
             TransientWindowRole::ScrollCaptureRegion,
             TransientWindowRole::CompletionFeedback,
             TransientWindowRole::ClickRipple,

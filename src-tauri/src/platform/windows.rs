@@ -737,6 +737,44 @@ pub fn request_microphone_access() -> Result<MicrophoneAccess> {
     Ok(MicrophoneAccess::Authorized)
 }
 
+/// The non-activating show bypasses Tao's visible flag. Changing Tao flags
+/// after that would hide the surface on the first pen stroke. Toggle only
+/// the two native hit-test flags, preserving visibility and NOACTIVATE.
+pub fn set_recording_ink_input(window: &tauri::WebviewWindow, drawing: bool) -> Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+    };
+    let hwnd = HWND(window.hwnd()?.0 as *mut _);
+    let mask = (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as isize;
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next = if drawing { style & !mask } else { style | mask };
+        if next != style {
+            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER)?;
+        }
+        let actual = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if (actual & mask) != (next & mask) || actual & WS_EX_NOACTIVATE.0 as isize == 0 {
+            bail!("Could not change recording ink input.");
+        }
+    }
+    if !drawing {
+        return Ok(());
+    }
+    // Keep stop and clear reachable even in full-screen recordings.
+    let controls = window.app_handle().get_webview_window("control-panel")
+        .ok_or_else(|| anyhow!("Recording controls are unavailable."))?;
+    let hwnd = HWND(controls.hwnd()?.0 as *mut _);
+    unsafe {
+        SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0,
+            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)?;
+    }
+    Ok(())
+}
+
 pub fn set_window_click_through(app: &tauri::AppHandle, label: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT,

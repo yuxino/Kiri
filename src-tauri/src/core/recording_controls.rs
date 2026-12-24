@@ -79,6 +79,15 @@ pub fn controls_frame(
     fit(x - 8.0, y - 8.0)
 }
 
+/// Keep the stop button at the same edge when a dragged panel gains or
+/// loses its tool row. The ordinary placement clamp handles display edges.
+pub fn resize_at_controls(work_area: Rect, current: Rect, size: (f64, f64)) -> ((f64, f64), bool) {
+    let up = current.y + current.height / 2.0 > work_area.y + work_area.height / 2.0;
+    let x = current.x + current.width - size.0;
+    let y = if up { current.y + current.height - size.1 } else { current.y };
+    ((x, y), up)
+}
+
 const OUTSIDE_GAP: f64 = 8.0;
 const MIN_VISIBLE_CONTROLS_WIDTH: f64 = 96.0;
 const MIN_VISIBLE_CONTROLS_HEIGHT: f64 = 28.0;
@@ -291,6 +300,16 @@ mod tests {
             Rect::new(0.0, 0.0, 3840.0, 2160.0),
             2.0
         ));
+    }
+
+    #[test]
+    fn expanding_tools_preserves_the_dragged_timer_row_and_stop_edge() {
+        let top = Rect::new(240.0, 48.0, 320.0, 52.0);
+        let bottom = Rect::new(240.0, 740.0, 320.0, 52.0);
+        assert_eq!(resize_at_controls(SCREEN, top, (344.0, 144.0)), ((216.0, 48.0), false));
+        assert_eq!(resize_at_controls(SCREEN, bottom, (344.0, 144.0)), ((216.0, 648.0), true));
+        let open = Rect::new(216.0, 648.0, 344.0, 144.0);
+        assert_eq!(resize_at_controls(SCREEN, open, (320.0, 52.0)), ((240.0, 740.0), true));
     }
 
     #[test]

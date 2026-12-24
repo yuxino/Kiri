@@ -7,6 +7,7 @@ import { useScrollCaptureDrag } from "./useScrollCaptureDrag";
 import "./scroll-capture.css";
 
 const STATUS_INTERVAL_MS = 180;
+type Destination = "preview" | "pin" | "edit";
 type DetailPreview = NonNullable<ScrollCaptureStatusDto["detailPreview"]>;
 type PreviewBuffer = {
   detail: DetailPreview;
@@ -54,9 +55,9 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
   const [status, setStatus] = useState<ScrollCaptureStatusDto | null>(null);
   const [pollFailed, setPollFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [action, setAction] = useState<"finish" | "pin" | "cancel" | null>(null);
+  const [action, setAction] = useState<Destination | "cancel" | null>(null);
   const [previewFollowRevision, refreshPreview] = useState(0);
-  const actionRef = useRef<"finish" | "pin" | "cancel" | null>(null);
+  const actionRef = useRef<Destination | "cancel" | null>(null);
   const actionGeneration = useRef(0);
   const settled = useRef(false);
   const stopPolling = useRef<() => void>(() => {});
@@ -245,19 +246,18 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     refreshPreview(value => value + 1);
   };
 
-  const finish = useCallback(async (allowPartial = false, pinOnTop = false) => {
+  const finish = useCallback(async (nextAction: Destination, allowPartial = false) => {
     if (actionRef.current || settled.current || !sessionId) return;
-    // Pin is a complete-result action. Partial saving stays an explicit,
-    // separately labelled choice, followed by the completion card's Pin.
-    if (pinOnTop && (allowPartial || statusRef.current?.canSavePartial)) return;
+    // Pin and Annotate require a complete result. A partial save must pass
+    // through its explicit confirmation and the ordinary completion card.
+    if (nextAction !== "preview" && (allowPartial || statusRef.current?.canSavePartial)) return;
     const generation = ++actionGeneration.current;
-    const nextAction = pinOnTop ? "pin" : "finish";
     actionRef.current = nextAction;
     recoveryError.current = null;
     setAction(nextAction);
     setError(null);
     try {
-      await api.finishScrollCapture(sessionId, allowPartial, pinOnTop);
+      await api.finishScrollCapture(sessionId, allowPartial, nextAction);
       // Keep the successful operation locked until the native panel closes.
       // Polls and repeated clicks must not target a session being torn down.
       settled.current = true;
@@ -301,7 +301,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     (status.phase === "reconnecting" || status.phase === "failed" || status.phase === "limit");
   const canFinish = !busy && !!status && status.width > 0 && status.height > 0 &&
     (status.phase === "capturing" || status.phase === "limit" || status.phase === "failed" || partial);
-  const canPin = canFinish && !partial;
+  const canFinishDirectly = canFinish && !partial;
   const message = error ?? (pollFailed ? "Could not update scrolling capture. Try again." :
     status?.message || phaseMessage(status?.phase));
 
@@ -365,18 +365,25 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
           <span>{t("Cancel")}</span>
         </button>
         <button type="button" className="kiri-scroll-capture__pin"
-          disabled={!canPin} onClick={() => void finish(false, true)}
+          disabled={!canFinishDirectly} onClick={() => void finish("pin")}
           aria-label={t("Pin Screenshot on Top")} aria-busy={action === "pin" || undefined}
           title={partial ? t("Save the captured area first, then pin it from the completion preview.") :
             t("Pin Screenshot on Top")}>
           <KiriIcon name="pin" size={15} />
           <span>{t("Pin")}</span>
         </button>
+        {!partial && <button type="button" className="kiri-scroll-capture__edit"
+          disabled={!canFinishDirectly} onClick={() => void finish("edit")}
+          aria-label={t("Annotate")} aria-busy={action === "edit" || undefined}
+          title={t("Annotate")}>
+          <KiriIcon name="pencil.tip" size={15} />
+          <span>{t("Annotate")}</span>
+        </button>}
         <button type="button" className="kiri-primary-button kiri-scroll-capture__done"
-          disabled={!canFinish} onClick={() => void finish(partial)}
+          disabled={!canFinish} onClick={() => void finish("preview", partial)}
           title={partial ? t("Only the connected captured area will be saved.") : t("Done — Copy to clipboard")}>
           <KiriIcon name="checkmark" size={15} />
-          <span>{busy && action !== "pin" ? t(action === "cancel" ? "Cancelling…" : "Saving…") :
+          <span>{busy && action !== "pin" && action !== "edit" ? t(action === "cancel" ? "Cancelling…" : "Saving…") :
             t(partial ? "Save captured area" : "Done")}</span>
         </button>
       </footer>

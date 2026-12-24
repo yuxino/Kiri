@@ -5,7 +5,7 @@ import { OcrDialog } from "../ocr/TextHistory";
 import { QrOverlay } from "../qr/QrOverlay";
 import type { AssetDto, QrScanDto } from "../lib/ipc";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, isEditorAssetTrashed, isEditorRevisionMismatch, onEditorRecognizeQr } from "../lib/ipc";
+import { api, isEditorAssetTrashed, isEditorRevisionMismatch, onEditorOpenRequest } from "../lib/ipc";
 import { t } from "../i18n";
 import { isTextComposition } from "../annotation/text-composition.js";
 import type { Rect } from "../annotation/geom";
@@ -52,7 +52,13 @@ const TOOLS: { tool: EditorTool; icon: IconName; title: string; shortcut: string
 ];
 
 export function EditorWindow(props: { id: string }) {
-  const [readOnly, setReadOnly] = useState(() => new URLSearchParams(window.location.search).get("readonly") === "1");
+  const [assetReadOnly, setReadOnly] = useState(() => new URLSearchParams(window.location.search).get("readonly") === "1");
+  const [copyIntent, setCopyIntent] = useState(() => new URLSearchParams(window.location.search).get("copy"));
+  const primaryAction = copyIntent === "deferred" || copyIntent === "completion" ? "saveAndCopy" : "save";
+  // Once committed, a crop and any editable source may have changed. Keep
+  // this window view-only until the retry finishes or the user closes it.
+  const [copyPending, setCopyPending] = useState(false);
+  const readOnly = assetReadOnly || copyPending;
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null);
   const [document, setDocument] = useState<AnnotationDocumentV1 | null>(null);
@@ -100,7 +106,7 @@ export function EditorWindow(props: { id: string }) {
   }, []);
   const runQr = useCallback(() => {
     const revision = revisionRef.current;
-    if (!imageSize || !revision || ocrAsset || completionLock.locked || qrRequestRef.current) return;
+    if (copyPending || !imageSize || !revision || ocrAsset || completionLock.locked || qrRequestRef.current) return;
     const requestId = crypto.randomUUID();
     qrRequestRef.current = requestId;
     setActionError(null);
@@ -123,7 +129,7 @@ export function EditorWindow(props: { id: string }) {
         ? "The screenshot changed. Close and reopen the editor."
         : "QR recognition failed.");
     });
-  }, [completionLock, imageSize, ocrAsset, props.id]);
+  }, [completionLock, copyPending, imageSize, ocrAsset, props.id]);
   const runQrRef = useRef(runQr);
   runQrRef.current = runQr;
   const onTextDraftChange = useCallback((mark: AnnotationMark | null, previousId: number | null, editing: boolean) => {
@@ -144,14 +150,16 @@ export function EditorWindow(props: { id: string }) {
     const consumePending = async () => {
       if (disposed) return;
       try {
-        const requested = await api.takeEditorQrRequest();
+        const requested = await api.takeEditorOpenRequest();
         if (disposed || !requested) return;
+        if (requested.copyIntent) setCopyIntent(requested.copyIntent);
+        if (!requested.recognizeQr) return;
         requestedQrRef.current = true;
         runQrRef.current();
         if (qrRequestRef.current) requestedQrRef.current = false;
       } catch { /* The toolbar remains available if a window event fails. */ }
     };
-    void onEditorRecognizeQr(() => { void consumePending(); }).then(stop => {
+    void onEditorOpenRequest(() => { void consumePending(); }).then(stop => {
       if (disposed) stop();
       else {
         unlisten = stop;
@@ -192,6 +200,7 @@ export function EditorWindow(props: { id: string }) {
     setCropUndo([]);
     setCropRedo([]);
     revisionRef.current = null;
+    setCopyPending(false);
     setActionError(null);
 
     async function loadImage(url: string): Promise<HTMLImageElement> {
@@ -267,7 +276,10 @@ export function EditorWindow(props: { id: string }) {
     };
   }, [props.id]);
 
-  const viewport = useImageViewport(imageSize, props.id, completing || !!ocrAsset);
+  const viewport = useImageViewport(imageSize, props.id, completing || !!ocrAsset, {
+    fitWidthWhenOverflowing: copyIntent === "deferred",
+    alignLongImagesToTop: copyIntent === "deferred",
+  });
   const {containerRef, viewSize, size: containerSize} = viewport;
   const hasToolOptions = !readOnly && tool !== "crop" && (tool !== "select" || selectedMark !== null);
   useEffect(() => { setOptionsOpen(true); }, [tool, selectedMark?.id]);
@@ -299,6 +311,8 @@ export function EditorWindow(props: { id: string }) {
       }
       if (readOnlyRef.current) {
         if (e.key === "Escape") void closeWindow();
+        if (copyPending && e.key === "Enter" && !e.repeat &&
+          !(e.target instanceof Element && e.target.closest("button"))) void retryCopy();
         return;
       }
       if (e.key === "Escape") {
@@ -315,7 +329,7 @@ export function EditorWindow(props: { id: string }) {
         // Focused controls own Enter (notably export and crop cancellation).
         // Saving here before their native click could persist unintended edits.
         if (e.target instanceof Element && e.target.closest("button,input,select,textarea,[contenteditable]")) return;
-        void complete("save");
+        void complete(primaryAction);
         return;
       }
       const mod = e.metaKey || e.ctrlKey;
@@ -355,7 +369,7 @@ export function EditorWindow(props: { id: string }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closeQr, completionLock, cropRedo, cropSelection, cropUndo, document, tool]);
+  }, [closeQr, completionLock, copyPending, cropRedo, cropSelection, cropUndo, document, primaryAction, tool]);
 
   function selectTool(next: EditorTool) {
     setOptionsOpen(true);
@@ -408,7 +422,28 @@ export function EditorWindow(props: { id: string }) {
     await closeGuardRef.current?.requestClose();
   }
 
-  async function complete(action: "save" | "saveAs") {
+  async function retryCopy() {
+    const revision = revisionRef.current;
+    if (!copyPending || !revision || !completionLock.acquire()) return;
+    setCompleting(true);
+    try {
+      if (await api.retryEditorCopy(revision)) await closeGuardRef.current?.closeSaved();
+      else setActionError("Saved — Copy Failed");
+    } catch (error) {
+      if (isEditorRevisionMismatch(error)) {
+        revisionRef.current = null;
+        setActionError("The screenshot changed. Close and reopen the editor.");
+      } else {
+        setActionError(isEditorAssetTrashed(error)
+          ? "The screenshot is in Trash. Restore it before saving." : "Saved — Copy Failed");
+      }
+    } finally {
+      completionLock.release();
+      setCompleting(false);
+    }
+  }
+
+  async function complete(action: "save" | "saveAs" | "saveAndCopy") {
     if (readOnlyRef.current || qrRequestRef.current) return;
     if (!completionLock.acquire()) return;
     setCompleting(true);
@@ -438,16 +473,23 @@ export function EditorWindow(props: { id: string }) {
         revisionSha256,
       });
       revisionRef.current = update.revisionSha256;
-      if (!update.actionSucceeded) {
+      // Save As exports a copy and leaves the editable library asset dirty.
+      if (action === "saveAs") {
+        if (!update.actionSucceeded) setActionError(failureMessage);
+        return;
+      }
+      if (!update.actionSucceeded && action !== "saveAndCopy") {
         setActionError(failureMessage);
         return;
       }
-      // Save As exports a copy without updating the editable library asset.
-      // Only Save advances the library baseline; exported edits remain dirty.
-      if (action === "save") {
-        setSavedSnapshot({ marks: result.document.marks, crop: effectiveCrop });
-        await closeGuardRef.current?.closeSaved();
+      setSavedSnapshot({ marks: result.document.marks, crop: effectiveCrop });
+      if (!update.actionSucceeded) {
+        readOnlyRef.current = true;
+        setCopyPending(true);
+        setActionError("Saved — Copy Failed");
+        return;
       }
+      await closeGuardRef.current?.closeSaved();
     } catch (error) {
       if (isEditorRevisionMismatch(error)) {
         revisionRef.current = null;
@@ -500,18 +542,29 @@ export function EditorWindow(props: { id: string }) {
           {!readOnly && <EditorToolButton icon="slider.horizontal.3" title={t("Tool options")} expanded={optionsOpen}
             active={hasToolOptions && optionsOpen} disabled={!hasToolOptions || qrActive} onClick={() => setOptionsOpen(open => !open)}/>}
 
-          <EditorToolButton icon="qrcode" title={t("Recognize QR Codes")} active={qrActive} disabled={!image || completing || !!ocrAsset}
-            onClick={() => qrRequestRef.current ? closeQr() : runQr()}/>
+          {!copyPending && <EditorToolButton icon="qrcode" title={t("Recognize QR Codes")} active={qrActive} disabled={!image || completing || !!ocrAsset}
+            onClick={() => qrRequestRef.current ? closeQr() : runQr()}/>}
           {!readOnly && <EditorToolButton icon="text.viewfinder" title={t("Recognize Saved Image Locally")} disabled={!image || completing || qrActive}
             onClick={() => { void api.getAsset(props.id).then(setOcrAsset).catch(() => setActionError(t("Can't read this file."))); }}/>}
           {!readOnly && <EditorToolButton icon="doc.on.doc" title={t("Save As…")} disabled={qrActive} onClick={() => void complete("saveAs")}/>}
           <EditorToolButton icon="xmark" title={t(readOnly ? "Close" : "Cancel (Esc)")} shortcut="Escape" onClick={() => qrRequestRef.current ? closeQr() : closeWindow()}/>
-          {!readOnly && <EditorToolButton icon="checkmark" title={t("Save")} shortcut="Enter" primary disabled={qrActive}
+          {!readOnly && primaryAction === "save" && <EditorToolButton icon="checkmark" title={t("Save")} shortcut="Enter" primary disabled={qrActive}
             onClick={() => void complete("save")}/>}
+          {(!readOnly && primaryAction === "saveAndCopy" || copyPending) &&
+            <button type="button" className="kiri-primary-button kiri-image-editor-copy" aria-keyshortcuts="Enter"
+              disabled={completing || qrActive || !image || !revisionRef.current}
+              onKeyDown={event => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
+              onClick={() => void (copyPending ? retryCopy() : complete("saveAndCopy"))}>
+              <KiriIcon name="checkmark" size={15} />
+              {t(copyPending ? "Retry Copy" : "Save and Copy")}
+            </button>}
         </div>
       </div>
 
 
+      {copyIntent === "deferred" && !readOnly && <div role="status" className="kiri-image-editor-status">
+        {t("Original saved locally. Not copied yet.")}
+      </div>}
       {ocrAsset && <OcrDialog asset={ocrAsset} onClose={() => setOcrAsset(null)} />}
 
       {actionError && (
@@ -596,7 +649,7 @@ export function EditorWindow(props: { id: string }) {
                 document={document}
                 viewSize={viewSize}
                 selection={cropSelection}
-                active={tool === "crop" && !completing && !qrActive}
+                active={tool === "crop" && !readOnly && !completing && !qrActive}
                 onChange={setCropSelection}
                 onCommit={commitCrop}
               />

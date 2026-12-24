@@ -132,7 +132,11 @@ Use the small arrow beside the microphone to select an actual input device witho
 
 On macOS and Windows, recording controls follow the selection and adapt near display edges without taking keyboard focus. Dragging moves the current panel; the next capture positions it from the new selection again. Pause keeps the recorded elapsed time, and resume continues it. Use the configured recording shortcuts, the control buttons, or the tray menu. There are no built-in bare Space/Esc recording commands; a bare key you explicitly confirm as a recording shortcut follows that binding. A button you focus explicitly still supports normal Space/Enter activation. Esc continues to cancel capture and the countdown. Older Windows versions may still show the system’s full-display capture border. On Linux, the same timer and a thin outline appear outside the selection so they are not recorded. An edge that cannot stay a thin stroke is left blank. The tray icon and menu show that recording is in progress; hover text stays the application name. Shortcuts and commands still pause or stop; a selection that covers the whole display has no room for that on-screen timer.
 
+On macOS and Windows, choose **Annotate** while recording to draw a line, arrow or rectangle. Release the mouse to use your app again. The mark fades after three seconds. Enable **Keep drawing** to leave several marks on screen, then select the pointer to interact with the app. You can undo the last mark or clear all marks. Earlier frames keep what you drew. **Draw Once** and **Clear Recording Annotations** have no default shortcuts and only work when drawing is available.
+
 ## Scrolling screenshots
+
+Select **Annotate** when you have scrolled far enough. Kiri saves the screenshot to the library before opening the editor. **Save and Copy** updates that item and copies the edited image to the clipboard. You can also annotate from the preview after choosing **Done**.
 
 Select the scrolling content, then choose **Scrolling Screenshot** in the screenshot toolbar before adding annotations. Start anywhere and scroll naturally up or down; captured content is not added twice when you return to it. Pausing to read does not end capture. Choose **Done** to copy and save, or **Esc** to cancel before saving starts. Enter remains available to the original application.
 

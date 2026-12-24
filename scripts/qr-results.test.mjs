@@ -41,15 +41,15 @@ test("editor QR IPC preserves source revision and exposes the editor request eve
   }, module, module.exports);
   await module.exports.api.openEditor(testAsset.id, true);
   await module.exports.api.scanQr("request", null, testAsset.id, "a".repeat(64));
-  await module.exports.api.takeEditorQrRequest();
+  await module.exports.api.takeEditorOpenRequest();
   const handler = () => {};
-  await module.exports.onEditorRecognizeQr(handler);
+  await module.exports.onEditorOpenRequest(handler);
   assert.deepEqual(invokes, [
     ["open_editor", { id: testAsset.id, recognizeQr: true }],
     ["scan_qr", { requestId: "request", selection: null, assetId: testAsset.id, expectedRevisionSha256: "a".repeat(64) }],
-    ["take_editor_qr_request"],
+    ["take_editor_open_request"],
   ]);
-  assert.deepEqual(listens, [["editor-recognize-qr", handler]]);
+  assert.deepEqual(listens, [["editor-open-request", handler]]);
 });
 
 test("screenshot toolbar recognition is explicit and does not complete the capture", () => {

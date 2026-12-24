@@ -104,7 +104,7 @@ mockIPC((command, payload) => {
     case "recognize_prepared_ocr_remote":
       actions.push({command, payload}); return {text: "Kiri OCR generated remote fixture", saved: true};
     case "cancel_prepared_ocr": actions.push({command, payload}); return;
-    case "take_editor_qr_request": return false;
+    case "take_editor_open_request": return null;
     case "save_file_dialog": actions.push({command, payload}); return "qa-save-token";
     case "prepare_capture_annotation": case "prepare_asset_annotation": {
       const request = command === "prepare_capture_annotation"

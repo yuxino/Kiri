@@ -15,13 +15,15 @@ function setEditingInterception(editing: boolean): Promise<void> {
   return operation;
 }
 
-const ACTIONS: Array<{ action: ShortcutAction; title: string; description: string; icon: IconName; command: string }> = [
+const ACTIONS: Array<{ action: ShortcutAction; title: string; description: string; icon: IconName; command?: string }> = [
   { action: "capture", title: "Screenshot", description: "Choose a window or region to capture.", icon: "camera.viewfinder", command: "kiri --capture" },
   { action: "record", title: "Record", description: "Choose a region for a new recording.", icon: "record.circle.fill", command: "kiri --record" },
   { action: "ocr", title: "Recognize Text", description: "Choose a region to recognize text.", icon: "text.viewfinder", command: "kiri --ocr" },
   { action: "library", title: "Show main window", description: "Bring Kiri to the front.", icon: "photo.on.rectangle", command: "kiri --library" },
   { action: "recordingPauseResume", title: "Pause/Resume Recording", description: "Pause/Resume Recording", icon: "pause.circle.fill", command: "kiri --toggle-recording-pause" },
   { action: "recordingStop", title: "Stop and Save Recording", description: "Stop and Save Recording", icon: "stop.fill", command: "kiri --stop-recording" },
+  { action: "recordingDraw", title: "Draw Once", description: "Draw Once", icon: "pencil.tip" },
+  { action: "recordingClear", title: "Clear Recording Annotations", description: "Clear Recording Annotations", icon: "trash" },
 ];
 
 // Native hotkeys can reach the recorder without a DOM keydown. Both paths must
@@ -270,7 +272,7 @@ export function ShortcutsSettings() {
                 const isEditing = editing === action;
                 const rowError = error?.action === action ? error.message : null;
                 const pending = candidate?.action === action ? candidate : null;
-                const canReset = !setting.isDefault || setting.status === "disabled";
+                const canReset = !!setting.defaultLabel && (!setting.isDefault || setting.status === "disabled");
                 const descriptionId = `shortcut-description-${action}`;
                 return <div className="kiri-global-shortcut" key={action} data-action={action} data-editing={isEditing || undefined}>
                   <div className="kiri-global-shortcut__identity">

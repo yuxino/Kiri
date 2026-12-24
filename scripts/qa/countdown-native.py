@@ -1,5 +1,5 @@
 """Native acceptance on an isolated Windows CI desktop; capture protection stays on."""
-import ctypes,hashlib,json,os,re,subprocess,time
+import ctypes,hashlib,json,os,re,shutil,subprocess,time
 from ctypes import wintypes
 from pathlib import Path
 from pywinauto import Desktop,keyboard,mouse
@@ -78,8 +78,14 @@ def verify_recording_geometry(panel,selection):
  matches=[w for w in visible if w['hwnd']!=hwnd and all(abs(a-b)<=2 for a,b in zip(w['rect'],selection))]
  report['recording_geometry']={'selected_physical_rect':list(selection),'visible_windows':visible,
      'controls':{'hwnd':int(hwnd),'rect':panel_rect}}
- if len(matches)!=1:raise RuntimeError('Recording region window does not uniquely match the selected physical rectangle')
- region=matches[0];region_hwnd=region['hwnd']
+ regions=[w for w in matches if capture_affinity(w['hwnd'])==0x11]
+ layers=[w for w in matches if capture_affinity(w['hwnd'])==0]
+ if len(matches)!=2 or len(regions)!=1 or len(layers)!=1:
+  raise RuntimeError('Expected a protected border and one recordable ink layer matching the selected rectangle')
+ ink=layers[0]
+ if not ink['extended_style']&0x20:raise RuntimeError('Idle ink layer intercepts desktop input')
+ report['recording_geometry']['ink']=ink
+ region=regions[0];region_hwnd=region['hwnd']
  if not region['extended_style']&0x20:raise RuntimeError('Recording region lost WS_EX_TRANSPARENT click-through')
  for target in [hwnd,region_hwnd]:
   if capture_affinity(target)!=0x11:raise RuntimeError('Recording region or controls lost capture exclusion')
@@ -115,7 +121,31 @@ def verify_recording_geometry(panel,selection):
      'edge_hit_target':int(hit_root),'region_affinity':capture_affinity(region_hwnd),
      'controls_affinity':capture_affinity(hwnd),'separation_physical':[dx,dy]})
  report['checks'].append('native region matches selection, passes input through and stays capture-protected; controls stay adjacent and inside work area')
- return [hwnd,region_hwnd]
+ return [hwnd,region_hwnd,ink['hwnd']]
+def draw_once(selection,ink):
+ left,top,right,bottom=selection
+ start=round(left+(right-left)/4);end=round(right-(right-left)/4);y=round((top+bottom)/2)
+ def wait_hit(expected,passive):
+  deadline=time.monotonic()+4
+  while time.monotonic()<deadline:
+   target=user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(start,y)),2)
+   if target==expected and bool(get_style(ink,-20)&0x20)==passive:return
+   time.sleep(.05)
+  raise RuntimeError('Unexpected input routing after changing drawing mode: '+json.dumps(hit_evidence(target)))
+ find('Annotate').click_input()
+ wait_hit(ink,False)
+ mouse.press(coords=(start,y))
+ try:
+  for step in range(1,21):
+   user32.SetCursorPos(round(start+(end-start)*step/20),y);time.sleep(.025)
+ finally:mouse.release(coords=(end,y))
+ wait_hit(source_window.handle,True)
+ save_safe_desktop('recording-ink.png')
+ time.sleep(1)
+ find('Clear Recording Annotations',timeout=2).click_input()
+ wait_hit(source_window.handle,True)
+ time.sleep(1)
+ report['checks'].append('Ink takes input for a single stroke and returns it to the source on release and clear')
 def save_safe_desktop(name):
  # Only the disposable CI desktop with our maximized generated Notepad sample.
  # Capture protection stays enabled, so protected windows are omitted by Windows.
@@ -273,13 +303,14 @@ try:
  affinity=wintypes.DWORD();ctypes.windll.user32.GetWindowDisplayAffinity(panel.handle,ctypes.byref(affinity))
  if affinity.value!=0x11:raise RuntimeError('Recording controls lost capture exclusion')
  qa_started=time.monotonic()
+ find('Annotate')
  recording_windows=verify_recording_geometry(panel,selection)
  save_safe_desktop('recording-active-desktop.png')
  qa_active_seconds=time.monotonic()-qa_started
  # Static source: WGC callbacks need not arrive at the configured frame rate.
  pauses,stop_requested=exercise_recording_controls(recording_windows);time.sleep(5)
  assert_closed(recording_windows)
- report['checks'].append('recording region and control HWNDs both close after global stop')
+ report['checks'].append('recording region, ink and control HWNDs close after global stop')
  save_safe_desktop('recording-stopped-desktop.png')
  asset,path,duration,items=saved_video(library,before_ids)
  report['static_recording']={'asset_id':asset['id'],'media_duration':duration,
@@ -293,19 +324,21 @@ try:
  second_before={a['id'] for a in items}
  _,second_selection=begin();find('Pause Recording',timeout=35)
  second_stop=find('Stop and Save Recording');second_panel=second_stop.top_level_parent()
- second_windows=[w['hwnd'] for w in native_windows() if w['hwnd']==second_panel.handle
-                 or all(abs(a-b)<=2 for a,b in zip(w['rect'],second_selection))]
- if len(second_windows)!=2:raise RuntimeError('Second recording has no unique region and controls')
- second_started=time.monotonic();time.sleep(2)
+ second_started=time.monotonic()
+ find('Annotate')
+ second_windows=verify_recording_geometry(second_panel,second_selection)
+ draw_once(second_selection,second_windows[2])
+ second_stop=find('Stop and Save Recording')
  second_stop_requested=time.monotonic();second_stop.click_input();assert_closed(second_windows);time.sleep(5)
  second_asset,second_path,second_duration,final_items=saved_video(library,second_before)
+ shutil.copyfile(second_path,OUT/'recording-ink.mp4')
  if not 2<=second_duration<=second_stop_requested-second_started+2.5:
   raise RuntimeError('Button-stopped recording duration is outside its short active interval')
  if len([a for a in final_items if a['id'] not in before_ids and a['kind']=='video'])!=2:
   raise RuntimeError('Two recording completions did not save exactly two videos')
  report['button_stop_recording']={'asset_id':second_asset['id'],'media_duration':second_duration,
      'measured_active_seconds':second_stop_requested-second_started,'file_size':second_path.stat().st_size}
- report['checks'].append('Stop and Save Recording button closes both native windows and saves exactly one separate short MP4')
+ report['checks'].append('Stop and Save Recording button closes all recording windows and saves exactly one separate short MP4')
  report['checks'].append('countdown completed; button and active global shortcut pause/resume/stop paths are independently exercised')
  report['success']=True
 except Exception as error:

@@ -27,6 +27,7 @@ function editor(options = {}) {
   }
   const calls = [], mutations = [];
   let listener, sequence = 0, resize, pendingIntent = options.pendingIntent ?? false;
+  let pendingCopy = options.pendingCopy ?? null;
   const size = { width: options.width ?? 1200, height: options.height ?? 800 };
   const document = { schemaVersion: 1, canvas: { width: size.width / 2, height: size.height / 2 }, sourcePixels: size, marks: [text] };
   const containerListeners = new Map();
@@ -51,7 +52,13 @@ function editor(options = {}) {
     cancelQr: async id => { calls.push(["cancel", id]); },
     getAsset: async () => { mutations.push("getAsset"); return null; },
     updateAsset: async (...args) => { mutations.push("updateAsset"); return options.updateAsset?.(...args) ?? { revisionSha256: "saved-revision", actionSucceeded: true }; },
-    takeEditorQrRequest: async () => { const requested = pendingIntent; pendingIntent = false; return requested; },
+    retryEditorCopy: async revision => { mutations.push(["retry", revision]); return options.retryEditorCopy?.(revision) ?? true; },
+    takeEditorOpenRequest: async () => {
+      if (!pendingIntent && !pendingCopy) return null;
+      const request = { recognizeQr: pendingIntent, copyIntent: pendingCopy };
+      pendingIntent = false; pendingCopy = null;
+      return request;
+    },
   };
   const harness = createLibraryHarness({}, editorSource, {
     search: options.search,
@@ -60,7 +67,7 @@ function editor(options = {}) {
     modules: {
       "../lib/ipc": { api, isEditorRevisionMismatch: error => String(error) === "The screenshot changed after the editor opened.",
         isEditorAssetTrashed: error => String(error) === "The screenshot is in Trash. Restore it before saving.",
-        onEditorRecognizeQr: async callback => { listener = callback; if (options.listenerReady) await options.listenerReady; return () => { if (listener === callback) listener = null; }; } },
+        onEditorOpenRequest: async callback => { listener = callback; if (options.listenerReady) await options.listenerReady; return () => { if (listener === callback) listener = null; }; } },
       "../annotation/model": { COLOR_HEX: { white: "#fff" }, COLOR_LABELS: { white: "White" }, COLOR_PRESETS: ["white"],
         nextCalloutNumber: marks => Math.min(999, marks.reduce((next,mark) => mark.kind === "callout" ? Math.max(next,mark.number+1) : next,1)) },
       "../annotation/LabelControls": {LabelControls: props => ({type:"label-controls",props})},
@@ -108,6 +115,7 @@ function editor(options = {}) {
       return event;
     },
     recognize: () => { pendingIntent = true; listener?.(); },
+    annotate: intent => { pendingCopy = intent; listener?.(); },
     resize: (width, height) => { container.clientWidth = width; container.clientHeight = height; resize(); },
     key(key, extra = {}) {
       const event = { type: "keydown", key, defaultPrevented: false, stopped: false,
@@ -147,6 +155,92 @@ test("holding Enter after committing inline text keeps the saved-image editor op
   await settleRequests();
   assert.deepEqual(h.mutations, ["export", "updateAsset", "closeSaved"], "a later deliberate Enter still saves and closes");
   h.component.unmount();
+});
+
+test("completion previews expose Annotate and preserve a deferred editor intent after an open failure", async () => {
+  for (const deferred of [false, true]) {
+    const calls = [];
+    const source = 'import React from "react";\n' + readFileSync(new URL("../src/windows/ToastWindow.tsx", import.meta.url), "utf8");
+    const h = createLibraryHarness({ openEditor: async (...args) => calls.push(args) }, source, {
+      search: `?mode=completion&phase=ready&kind=image&assetId=saved-image&copyDeferred=${deferred}`,
+      modules: {
+        "../lib/kiri-resource-url.js": { kiriResourceUrl: (route, [id]) => route + ":" + id },
+        "@tauri-apps/api/dpi": { LogicalSize: class {} },
+        "@tauri-apps/api/event": { listen: async () => () => {} },
+        "@tauri-apps/api/window": { getCurrentWindow: () => ({
+          hide: async () => {}, setSize: async () => {}, setIgnoreCursorEvents: async () => {},
+        }) },
+      },
+    });
+    h.window.setTimeout = () => 1;
+    h.window.clearTimeout = () => {};
+    const toast = h.mount("ToastWindow", {});
+    const preview = button(toast.render(), "Annotate");
+    assert.equal(preview.props["aria-label"], "Edit screenshot");
+    preview.props.onClick({detail: 1});
+    await settleRequests();
+    assert.deepEqual(calls, [["saved-image", false, deferred ? "deferred" : "completion"]]);
+    toast.unmount();
+  }
+});
+
+test("deferred long image opens at reading width and Save and Copy commits the original-size document once", async () => {
+  const png = new Uint8Array([1, 2]);
+  const saves = [];
+  const h = await loadedEditor({
+    search: "?copy=deferred", width: 1024, height: 32768, devicePixelRatio: 1,
+    exportResult: document => ({ png, document, cropPixels: null }),
+    updateAsset: (...args) => { saves.push(args); return { revisionSha256: "saved-revision", actionSucceeded: true }; },
+  });
+  const tree = h.component.render();
+  assert.ok(nodes(tree).includes("Original saved locally. Not copied yet."));
+  assert.ok(button(tree, "Save and Copy"));
+  const canvas = find(tree, "annotation-canvas");
+  assert.equal(canvas.props.viewSize.width, h.container.clientWidth - 24);
+  h.scroll(0, 16000);
+  h.component.render();
+  h.key("Enter", { target: h.element("textarea"), isComposing: true });
+  assert.deepEqual(h.mutations, []);
+  h.key("Enter", { target: h.element("canvas") });
+  button(tree, "Save and Copy").props.onClick();
+  await settleRequests();
+  assert.deepEqual(h.mutations, ["export", "updateAsset", "closeSaved"]);
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0][0], "saved-image");
+  assert.equal(saves[0][1], png);
+  assert.deepEqual(saves[0][2].sourcePixels, { width: 1024, height: 32768 });
+  assert.equal(saves[0][3].action, "saveAndCopy");
+  assert.equal(saves[0][3].revisionSha256, "opened-revision");
+  h.component.unmount();
+});
+
+test("a clipboard failure preserves the commit, retries that revision only and guards stale retries", async () => {
+  for (const changed of [false, true]) {
+    const h = await loadedEditor({
+      search: "?copy=completion",
+      exportResult: document => ({ png: new Uint8Array([1]), document, cropPixels: null }),
+      updateAsset: () => ({ revisionSha256: "new-revision", actionSucceeded: false }),
+      retryEditorCopy: () => { if (changed) throw "The screenshot changed after the editor opened."; return true; },
+    });
+    const initial = h.component.render();
+    assert.ok(!nodes(initial).includes("Original saved locally. Not copied yet."));
+    button(initial, "Save and Copy").props.onClick();
+    await settleRequests();
+    const tree = h.component.render();
+    assert.ok(nodes(tree).includes("Saved — Copy Failed"));
+    assert.equal(find(tree, "image-close-guard").props.dirty, false);
+    assert.equal(find(tree, "annotation-canvas").props.interactionDisabled, true);
+    button(tree, "Retry Copy").props.onClick();
+    h.key("Enter", { target: h.element("canvas") });
+    await settleRequests();
+    const expected = ["export", "updateAsset", ["retry", "new-revision"]];
+    if (changed) {
+      assert.ok(nodes(h.component.render()).includes("The screenshot changed. Close and reopen the editor."));
+      assert.equal(button(h.component.render(), "Retry Copy").props.disabled, true);
+    } else expected.push("closeSaved");
+    assert.deepEqual(h.mutations, expected);
+    h.component.unmount();
+  }
 });
 
 test("editor IPC preserves a Trash rejection after staging annotations", async () => {
@@ -473,17 +567,45 @@ test("OCR images stay read-only after leaving QR and expose only recognition and
   h.component.unmount();
 });
 
+test("Annotate reuses an open library editor and keeps its dirty draft until a deliberate Save and Copy", async () => {
+  const actions = [];
+  const h = await loadedEditor({
+    exportResult: document => ({png: new Uint8Array([1]), document, cropPixels: null}),
+    updateAsset: (_id, _png, _doc, options) => { actions.push(options.action); },
+  });
+  const initial = h.component.render();
+  assert.ok(tool(initial, "Save"));
+  const canvas = find(initial, "annotation-canvas");
+  canvas.props.onDocumentChange([{...text, text: "existing draft"}]);
+  h.component.render();
+  h.annotate("completion");
+  await settleRequests();
+  const tree = h.component.render();
+  assert.equal(find(tree, "annotation-canvas").props.image, canvas.props.image);
+  assert.equal(find(tree, "image-close-guard").props.dirty, true);
+  assert.ok(button(tree, "Save and Copy"));
+  assert.equal(tool(tree, "Save"), undefined);
+  assert.deepEqual(h.mutations, []);
+  assert.deepEqual(h.calls, []);
+  h.key("Enter", { target: h.element("canvas") });
+  await settleRequests();
+  assert.deepEqual(actions, ["saveAndCopy"]);
+  h.component.unmount();
+});
+
 test("an existing editor drains a queued request after its listener is ready", async () => {
   const ready = deferred();
-  const h = await loadedEditor({ pendingIntent: true, listenerReady: ready.promise, strictEffects: true });
+  const h = await loadedEditor({ pendingIntent: true, pendingCopy: "deferred", listenerReady: ready.promise, strictEffects: true });
   assert.equal(h.calls.length, 0, "no unregistered setup consumes the queued intent");
   ready.resolve();
   await settleRequests();
   let tree = h.component.render();
   assert.deepEqual(h.calls[0], ["request-1", null, "saved-image", "opened-revision"]);
   assert.ok(qr(tree));
+  assert.equal(button(tree, "Save and Copy").props.disabled, true);
+  assert.ok(nodes(tree).includes("Original saved locally. Not copied yet."));
   h.key("Escape");
-  h.component.render();
+  assert.equal(button(h.component.render(), "Save and Copy").props.disabled, false);
   h.recognize();
   await settleRequests();
   tree = h.component.render();

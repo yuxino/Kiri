@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Это может помочь, если сочетания клавиш не работают в окне с правами администратора. Если отклонить запрос Windows, Kiri перезапустится в обычном режиме.",
   "Relaunch as Administrator": "Перезапустить от имени администратора",
   "Couldn't relaunch Kiri as administrator.": "Не удалось перезапустить Kiri от имени администратора.",
-  "Finish or cancel the current capture or recording before relaunching.": "Завершите или отмените текущий снимок или запись перед перезапуском."
+  "Finish or cancel the current capture or recording before relaunching.": "Завершите или отмените текущий снимок или запись перед перезапуском.",
+  "Annotate": "Разметка",
+  "Save and Copy": "Сохранить и скопировать",
+  "Retry Copy": "Повторить копирование",
+  "Original saved locally. Not copied yet.": "Оригинал сохранён на устройстве. Копия ещё не создана.",
+  "Saved. Could not open the editor.": "Сохранено. Не удалось открыть редактор.",
+  "Mouse": "Мышь",
+  "Keep drawing": "Рисовать дальше",
+  "Strokes are recorded. Clearing only affects future frames.": "Штрихи попадают в запись. После очистки они останутся на предыдущих кадрах.",
+  "Recording annotations unavailable": "Разметка во время записи недоступна",
+  "Draw Once": "Один штрих",
+  "Clear Recording Annotations": "Очистить разметку записи"
 }

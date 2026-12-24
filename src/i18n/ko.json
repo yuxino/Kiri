@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "관리자 권한으로 실행한 창에서 단축키가 작동하지 않을 때 사용해 보세요. Windows 권한 요청을 거부하면 Kiri가 일반 권한으로 다시 시작됩니다.",
   "Relaunch as Administrator": "관리자 권한으로 다시 시작",
   "Couldn't relaunch Kiri as administrator.": "Kiri를 관리자 권한으로 다시 시작할 수 없습니다.",
-  "Finish or cancel the current capture or recording before relaunching.": "현재 캡처 또는 녹화를 완료하거나 취소한 뒤 다시 시작하세요."
+  "Finish or cancel the current capture or recording before relaunching.": "현재 캡처 또는 녹화를 완료하거나 취소한 뒤 다시 시작하세요.",
+  "Annotate": "주석",
+  "Save and Copy": "저장 및 복사",
+  "Retry Copy": "복사 재시도",
+  "Original saved locally. Not copied yet.": "원본을 기기에 저장했습니다. 아직 복사하지 않았습니다.",
+  "Saved. Could not open the editor.": "저장했지만 편집기를 열 수 없습니다.",
+  "Mouse": "마우스",
+  "Keep drawing": "계속 그리기",
+  "Strokes are recorded. Clearing only affects future frames.": "그린 선은 녹화됩니다. 지워도 이미 녹화된 화면에는 남습니다.",
+  "Recording annotations unavailable": "녹화 중 주석을 사용할 수 없습니다",
+  "Draw Once": "한 번 그리기",
+  "Clear Recording Annotations": "녹화 주석 지우기"
 }

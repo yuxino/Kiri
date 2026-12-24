@@ -960,6 +960,23 @@ impl AssetLibrary {
         })
     }
 
+    /// Copy retries must use the committed, flattened image, never the editable
+    /// source. Read and validate one snapshot to avoid re-opening a changed path.
+    pub(crate) fn editor_rendered_at_revision(
+        &self,
+        id: &uuid::Uuid,
+        expected_revision: &str,
+    ) -> Result<Vec<u8>> {
+        let snapshot = self.read_editor_snapshot_files(id)?;
+        if snapshot.asset.trashed_at.is_some() {
+            return Err(AssetLibraryError::AnnotationAssetTrashed);
+        }
+        if snapshot.revision_sha256 != expected_revision {
+            return Err(AssetLibraryError::AnnotationRevisionMismatch);
+        }
+        Ok(snapshot.rendered)
+    }
+
     /// Compare-and-save for editor output. `Some(document)` persists an
     /// editable project; `None` updates the flattened image and removes project
     /// files. The expected revision must be the one returned at editor open.
@@ -3411,6 +3428,31 @@ mod tests {
         let replaced = library.load_editor_snapshot(&asset.id).unwrap();
         assert_ne!(replaced.revision_sha256, snapshot.revision_sha256);
         assert_eq!(replaced.source, b"replaced-ocr-source");
+    }
+
+    #[test]
+    fn editor_copy_retry_only_reads_the_committed_flattened_revision() {
+        let (_dir, root) = temp_root();
+        let mut library = AssetLibrary::open(root).unwrap();
+        let asset = library.import_data(
+            b"private-original", CaptureKind::Image, "png", 100, 80, None, None, None,
+        ).unwrap();
+        let initial = library.load_editor_snapshot(&asset.id).unwrap();
+        library.save_editor_snapshot(
+            &asset.id, &initial.revision_sha256, b"masked", Some(&annotation_document("mask")),
+        ).unwrap();
+        let saved = library.load_editor_snapshot(&asset.id).unwrap();
+        assert_eq!(saved.source, b"private-original");
+        assert_eq!(library.editor_rendered_at_revision(&asset.id, &saved.revision_sha256).unwrap(), b"masked");
+        assert!(matches!(
+            library.editor_rendered_at_revision(&asset.id, &initial.revision_sha256),
+            Err(AssetLibraryError::AnnotationRevisionMismatch)
+        ));
+        library.move_to_trash(&asset.id).unwrap();
+        assert!(matches!(
+            library.editor_rendered_at_revision(&asset.id, &saved.revision_sha256),
+            Err(AssetLibraryError::AnnotationAssetTrashed)
+        ));
     }
 
     #[test]

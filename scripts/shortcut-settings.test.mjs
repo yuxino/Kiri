@@ -755,3 +755,21 @@ test("native Print Screen recording ignores a trailing WebView keyup", async () 
   await tick();
   assert.deepEqual(ui.calls, [["capture", "PrintScreen"]]);
 });
+
+test("drawing shortcuts are opt-in, editable without a preset and omitted on unsupported platforms", async () => {
+  const optional = ["recordingDraw", "recordingClear"];
+  const unsupported = harness();
+  await tick();
+  for (const action of optional) assert.equal(row(unsupported.page.render(), action), undefined);
+  unsupported.page.unmount();
+  for (const action of optional) {
+    const ui = harness({}, [...snapshot(), { action, label: null, defaultLabel: "", scope: "recording", status: "disabled", isDefault: true }]);
+    await tick();
+    assert.equal(resetButton(ui.page.render(), action), undefined);
+    await begin(ui, action);
+    recorder(ui.page.render(), action).props.onKeyDown(key({ ctrlKey: true, shiftKey: true }));
+    await tick();
+    assert.deepEqual(ui.calls, [[action, "Control+Shift+KeyQ"]]);
+    ui.page.unmount();
+  }
+});

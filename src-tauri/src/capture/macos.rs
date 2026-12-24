@@ -444,12 +444,13 @@ fn recording_filter_pointer(
     expected_scale: f64,
     own_process_id: i32,
     excepted_window_ids: Vec<u32>,
-) -> Result<usize> {
+    ink_window_id: Option<u32>,
+) -> Result<(usize, bool)> {
     if MainThreadMarker::new().is_some() {
         bail!("recording filter preparation must not block the main thread");
     }
 
-    let (tx, rx) = mpsc::channel::<std::result::Result<RecordingFilterPointer, String>>();
+    let (tx, rx) = mpsc::channel::<std::result::Result<(RecordingFilterPointer, bool), String>>();
     // Only registration happens synchronously on main. Waiting for SCK stays
     // on the async command's worker thread below.
     dispatch2::run_on_main(move |_main_thread| {
@@ -472,7 +473,7 @@ fn recording_filter_pointer(
                 let completion_tx = tx.clone();
                 let excepted_window_ids = excepted_window_ids.clone();
                 dispatch2::run_on_main(move |_main_thread| {
-                    let result = (|| -> std::result::Result<RecordingFilterPointer, String> {
+                    let result = (|| -> std::result::Result<(RecordingFilterPointer, bool), String> {
                         let content = unsafe {
                             Retained::from_raw(content_pointer as *mut SCShareableContent)
                         }
@@ -505,11 +506,24 @@ fn recording_filter_pointer(
                             current.backing_scale,
                         )
                         .map_err(|error| error.to_string())?;
-                        let filter =
-                            make_filter(&content, &display, own_process_id, &excepted_window_ids);
-                        Ok(RecordingFilterPointer(Some(
+                        // A window number alone does not mean ScreenCaptureKit
+                        // included this surface in its on-screen snapshot.
+                        // Check the same snapshot on start and every resume.
+                        let ink_included = ink_window_id.is_some_and(|id| {
+                            unsafe { content.windows() }.iter().any(|window| {
+                                unsafe { window.owningApplication() }
+                                    .is_some_and(|owner| unsafe { owner.processID() } == own_process_id)
+                                    && unsafe { window.windowID() } == id
+                            })
+                        });
+                        let mut exceptions = excepted_window_ids;
+                        if ink_included {
+                            exceptions.extend(ink_window_id);
+                        }
+                        let filter = make_filter(&content, &display, own_process_id, &exceptions);
+                        Ok((RecordingFilterPointer(Some(
                             Retained::into_raw(filter) as usize
-                        )))
+                        )), ink_included))
                     })();
                     // SendError owns and drops a successful pointer guard, so
                     // a completion racing a timeout cannot leak the filter.
@@ -526,11 +540,11 @@ fn recording_filter_pointer(
         }
     });
 
-    let pointer = rx
+    let (pointer, ink_included) = rx
         .recv_timeout(std::time::Duration::from_secs(8))
         .map_err(|_| anyhow!("shareable content timed out after 8s"))?
         .map_err(|message| anyhow!(message))?;
-    Ok(pointer.into_raw())
+    Ok((pointer.into_raw(), ink_included))
 }
 
 fn collect_window_rects(content: &SCShareableContent, display_id: CGDirectDisplayID) -> Vec<Rect> {
@@ -726,6 +740,7 @@ struct DelegateState {
 /// SCStream is `AnyThread` in objc2 (not Send/Sync), so the stream never
 /// leaves the thread that created it; control flows through channels.
 pub struct MacRecordingSession {
+    pub(crate) ink_included: bool,
     stop_tx: mpsc::Sender<()>,
     /// Receives the stream-thread's completion notification after a stop.
     stop_done_rx: mpsc::Receiver<std::result::Result<(), String>>,
@@ -742,6 +757,7 @@ impl MacRecordingSession {
         backing_scale: f64,
         options: RecordingOptions,
         excepted_window_ids: &[u32],
+        ink_window_id: Option<u32>,
         video_tx: super::VideoFrameSender,
         audio_tx: Option<AudioChunkSender>,
         mic_tx: Option<AudioChunkSender>,
@@ -774,12 +790,13 @@ impl MacRecordingSession {
         // its retained ownership to the dedicated stream thread as a raw
         // pointer. No SCK content object is inspected on the Tokio worker.
         let own_process_id = std::process::id() as i32;
-        let filter_ptr = recording_filter_pointer(
+        let (filter_ptr, ink_included) = recording_filter_pointer(
             display_id,
             screen_frame,
             backing_scale,
             own_process_id,
             excepted_window_ids.to_vec(),
+            ink_window_id,
         )?;
         log::info!("MacRecordingSession: filter created");
 
@@ -975,6 +992,7 @@ impl MacRecordingSession {
             .map_err(|_| anyhow!("recorder thread exited early"))??;
         log::info!("MacRecordingSession: stream thread ready");
         Ok(MacRecordingSession {
+            ink_included,
             stop_tx,
             stop_done_rx,
             thread: Some(thread),
@@ -1032,6 +1050,10 @@ impl MacRecordingSession {
 }
 
 impl super::PlatformRecorder for MacRecordingSession {
+    fn unexpected_failure(&self) -> Option<String> {
+        self.capture_health.unexpected_failure()
+    }
+
     fn stop(&mut self) -> Result<()> {
         self.request_stop()
     }
