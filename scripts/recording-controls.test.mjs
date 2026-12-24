@@ -60,7 +60,7 @@ function controls(options = {}) {
         observe() {}
         disconnect() { observe = null; }
       },
-      setTimeout(callback) { const id = ++sequence; timers.set(id, callback); return id; },
+      setTimeout(callback, delay) { const id = ++sequence; timers.set(id, { callback, delay }); return id; },
       clearTimeout(id) { timers.delete(id); },
     },
     modules: {
@@ -102,7 +102,7 @@ function controls(options = {}) {
           assert.equal(target, "control-panel");
           inkChanged = receive;
           return {
-            async set(patch) { inkUpdates.push(patch); },
+            async set(patch) { inkUpdates.push(patch); return options.setInk?.(patch); },
             dispose() { if (inkChanged === receive) inkChanged = null; },
           };
         },
@@ -117,9 +117,13 @@ function controls(options = {}) {
   h.window.devicePixelRatio = 2.5;
   const component = h.mount("ControlPanelWindow", {});
   component.render();
-  const flush = async () => {
+  const flush = async (maxDelay = Infinity) => {
     await settleRequests();
-    for (const [id, callback] of [...timers]) { timers.delete(id); callback(); }
+    for (const [id, { callback, delay }] of [...timers]) {
+      if (delay > maxDelay) continue;
+      timers.delete(id);
+      callback();
+    }
     await settleRequests();
   };
   return { component, layouts, positions, window: h.window, size, flush, attributes,
@@ -436,4 +440,67 @@ test("a bottom-anchored panel expands up and updates when dragged", async () => 
   await h.flush();
   assert.equal(h.attributes.has("data-expand-up"), false);
   h.component.unmount();
+});
+
+test("upward expansion keeps Stop anchored through wider labels and a disappearing outer hint", async () => {
+  const h = controls();
+  const placement = { maxWidth: 500, expandUp: true };
+  await h.flush();
+  h.layouts.at(-1).resolve(placement);
+  await h.flush();
+  h.ink({ tool: "pen" });
+  const hasHint = () => nodes(h.component.render()).some(node => node?.props?.role === "status");
+  assert.ok(hasHint());
+  h.size.width = 354;
+  h.size.height = 123;
+  h.resize(); await h.flush(4999);
+  assert.ok(h.attributes.has("data-expand-up"), "anchor survives while native resize is pending");
+  assert.equal(h.layouts.at(-1).request.width, 354);
+  assert.equal(h.layouts.at(-1).request.height, 123);
+  assert.equal(controlButton(h, "Stop and Save Recording").props.disabled, false);
+  h.layouts.at(-1).resolve(placement); await h.flush(4999);
+  assert.ok(hasHint());
+  await h.flush(5000);
+  assert.equal(hasHint(), false);
+  assert.equal(controlButton(h, "Pen").props["aria-pressed"], true);
+  h.size.height = 100;
+  h.resize(); await h.flush();
+  assert.equal(h.layouts.at(-1).request.height, 100);
+  h.layouts.at(-1).resolve(placement); await h.flush();
+  assert.ok(h.attributes.has("data-expand-up"));
+  h.component.unmount();
+
+  // The hook harness does not lay out CSS. Check the actual viewport anchors
+  // and that the disappearing grid item is outside the tool row.
+  const css = read("recording-ink.css");
+  assert.match(css, /\[data-layout-ready\][^{]*\{[^}]*position:\s*absolute;[^}]*right:\s*0;/);
+  assert.match(css, /\[data-expand-up\][^{]*\{[^}]*top:\s*auto;[^}]*bottom:\s*0;/);
+  assert.match(css, /\[data-expand-up\] \.kiri-ink-palette\s*\{[^}]*display:\s*grid;/);
+  assert.match(css, /\[data-expand-up\] \.kiri-ink-palette > \.kiri-ink-hint\s*\{\s*order:\s*-1;/);
+});
+
+test("at 96px the four main actions and ink failure feedback remain available", async () => {
+  const h = controls({ maxWidth: 96, setInk() { throw new Error("capture lost"); } });
+  await h.ready();
+  h.layouts.at(-1).resolve(); await h.flush();
+  h.ink({ tool: "pen" });
+  const buttons = nodes(surface(h)).filter(node => node?.type === "button");
+  assert.deepEqual(buttons.map(node => node.props["aria-label"]), [
+    "Pause Recording", "Annotate", "Clear Recording Annotations", "Stop and Save Recording",
+  ]);
+  assert.ok(h.attributes.has("data-minimal"));
+  controlButton(h, "Arrow").props.onClick();
+  await settleRequests();
+  const tree = nodes(h.component.render());
+  assert.equal(tree.find(node => node?.props?.role === "alert").props.children[0], "Recording annotations unavailable");
+  assert.equal(tree.some(node => node?.props?.role === "status"), false);
+  controlButton(h, "Stop and Save Recording").props.onClick();
+  assert.equal(h.calls().stopped, 1);
+  h.component.unmount();
+
+  const css = read("recording-ink.css");
+  assert.match(css, /\[data-minimal\]\s*\{[^}]*padding-inline:\s*clamp\(0px,[^;]*- 96px\) \/ 2,/);
+  assert.match(css, /\[data-minimal\] \.kiri-record-controls button\s*\{\s*width:\s*25%;/);
+  assert.match(css, /\.kiri-ink-hint\[role=status\]\s*\{\s*display:\s*none;/);
+  assert.doesNotMatch(css, /\.kiri-ink-hint(?:\[role=alert\])?\s*\{[^}]*display:\s*none;/);
 });

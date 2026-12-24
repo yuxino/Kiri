@@ -559,7 +559,15 @@ fn create(
             .map_err(|error| error.to_string())?;
         #[cfg(windows)]
         platform::windows::pin_webview_to_display_scale(&window, configuration.backing_scale);
-        set_input(&window, false)?;
+        // build() on the async recording worker queues creation on Tao's
+        // event loop. A direct main-queue AppKit call can run ahead of that
+        // event, especially on a second recording. Read geometry through Tao
+        // first so that the NSWindow exists before accessing its raw handle.
+        #[cfg(target_os = "macos")]
+        let _ = window
+            .inner_size()
+            .map_err(|error| format!("Creating ink surface: {error}"))?;
+        set_input(&window, false).map_err(|error| format!("Preparing ink input: {error}"))?;
         for surface in [&window, &controls] {
             let app = app.clone();
             let is_ink = surface.label() == INK;

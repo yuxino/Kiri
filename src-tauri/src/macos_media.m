@@ -50,6 +50,7 @@ static BOOL kiri_wait_until_ready(AVAssetWriterInput *input) {
 @property(nonatomic, assign) uint32_t width;
 @property(nonatomic, assign) uint32_t height;
 @property(nonatomic, assign) uint32_t fps;
+@property(nonatomic, assign) CMTime videoEnd;
 @property(nonatomic, assign) int64_t audioFrameIndex;
 @end
 
@@ -269,6 +270,7 @@ int kiri_macos_encoder_append_video(
                 );
                 return -1;
             }
+            encoder.videoEnd = CMTimeAdd(timestamp, CMTimeMake(1, encoder.fps));
             return 1;
         } @catch (NSException *exception) {
             kiri_write_error(errorBuffer, errorCapacity, exception.reason);
@@ -377,6 +379,13 @@ bool kiri_macos_encoder_finish(
             if (encoder == nil) {
                 kiri_write_error(errorBuffer, errorCapacity, @"The native encoder is unavailable.");
                 return false;
+            }
+            // With sparse screen updates AVAssetWriter infers the final frame's
+            // length from the previous gap. Bound it to one tick without cutting
+            // off any audio already accepted by the writer.
+            if (CMTIME_IS_NUMERIC(encoder.videoEnd)) {
+                CMTime audioEnd = CMTimeMake(encoder.audioFrameIndex, 48000);
+                [encoder.writer endSessionAtSourceTime:CMTimeMaximum(encoder.videoEnd, audioEnd)];
             }
             [encoder.videoInput markAsFinished];
             [encoder.audioInput markAsFinished];

@@ -1,11 +1,29 @@
-/* The palette is sized by the timer row. Opening it never changes the
-   horizontal positions of pause and stop, including after a manual drag. */
+/* Keep Stop at the trailing edge while the native window catches up with
+   label or palette changes. Leave both dimensions content-sized so the
+   layout observer can still measure a larger row in the old viewport. */
+.kiri-record-controls-window[data-layout-ready]:not([data-fixed]) {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.kiri-record-controls-window[data-layout-ready][data-expand-up]:not([data-fixed]) {
+  top: auto;
+  bottom: 0;
+}
 .kiri-record-controls-window[data-ink] {
   flex-direction: column;
   gap: 4px;
 }
 .kiri-record-controls-window[data-ink][data-expand-up] { flex-direction: column-reverse; }
 .kiri-record-controls-window[data-ink] .kiri-record-controls { flex: none; }
+
+/* Keep the tools next to the timer when the first-use hint disappears. */
+.kiri-record-controls-window[data-expand-up] .kiri-ink-palette {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kiri-record-controls-window[data-expand-up] .kiri-ink-palette > .kiri-ink-hint { order: -1; }
+.kiri-record-controls-window[data-expand-up] .kiri-ink-hint[role=status] { padding: 7px 9px 0; }
 
 .kiri-record-controls-window:not([data-compact]) .kiri-ink-trigger,
 .kiri-ink-tools .kiri-ink-repeat {
@@ -89,20 +107,28 @@
 }
 @container ink-palette (max-width: 247px) {
   .kiri-ink-tools { display: grid; grid-template-columns: repeat(5, 1fr); justify-items: center; gap: 1px; }
+  .kiri-ink-tools .kiri-ink-color { width: 24px; }
 }
 @container ink-palette (max-width: 136px) {
   .kiri-ink-tools { grid-template-columns: repeat(2, 1fr); padding: 3px; }
   .kiri-ink-tools .kiri-record-control-button { height: 24px; }
+  /* Four rows and two lines of feedback fit the 132px palette. */
+  .kiri-ink-tools:has(+ [role=alert]) { grid-template-columns: repeat(3, 1fr); gap: 0; padding: 1px; }
+  .kiri-ink-hint[role=alert] { max-height: 32px; padding-block: 0; }
 }
 @container ink-palette (max-width: 270px) {
-  .kiri-ink-hint { display: none; }
+  .kiri-ink-hint[role=status] { display: none; }
 }
 .kiri-record-controls-window[data-ink][data-minimal] {
   min-width: min(166px, var(--kiri-record-controls-max-width, 166px));
+  /* Reserve four 24px targets even at the 96px native minimum. */
+  padding-inline: clamp(0px, (var(--kiri-record-controls-max-width, 166px) - 96px) / 2, 4px);
 }
 .kiri-record-controls-window[data-ink][data-minimal] .kiri-record-controls {
   gap: 0;
   padding-inline: 0;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--kiri-surface-border);
 }
 .kiri-record-controls-window[data-ink][data-minimal] .kiri-record-controls button {
   width: 25%;
