@@ -24,4 +24,4 @@
 - [Privacy](privacy/en.md) · [隐私说明](privacy/zh-CN.md) — network, credential, and local-data boundaries.
 - [Security](../SECURITY.md) — reporting vulnerabilities.
 - [Contributing](../CONTRIBUTING.md) — build setup and pull requests.
-- [Latest release notes (`v1.7.1`)](releases/v1.7.1.md) — full release history in `docs/releases/`.
+- [Latest release notes (`v1.7.4`)](releases/v1.7.4.md) — full release history in `docs/releases/`.

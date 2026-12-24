@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "このデスクトップではスクロール撮影を利用できません。",
   "Remove annotations before starting scrolling capture.": "注釈を削除してからスクロール撮影を開始してください。",
   "Scrolling capture stopped. Save the captured area or cancel.": "撮影を停止しました。撮影済み範囲を保存するか中止してください。",
-  "Stop scrolling briefly, then choose Done.": "スクロールを止めてから「完了」を選んでください。",
+  "Pause scrolling and try again.": "スクロールを止めてから、もう一度お試しください。",
   "No scrolling content has been captured yet.": "まだ内容を撮影していません。",
   "Could not start scrolling capture.": "スクロール撮影を開始できません。",
   "Scrolling capture requires Windows 10 version 2004 or later.": "スクロール撮影には Windows 10 バージョン 2004 以降が必要です。",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "管理者権限のウィンドウでショートカットが効かない場合にお試しください。Windows の確認画面で拒否すると、Kiri は通常の権限で再起動します。",
   "Relaunch as Administrator": "管理者として再起動",
   "Couldn't relaunch Kiri as administrator.": "Kiri を管理者として再起動できませんでした。",
-  "Finish or cancel the current capture or recording before relaunching.": "現在のキャプチャまたは録画を完了またはキャンセルしてから再起動してください。"
+  "Finish or cancel the current capture or recording before relaunching.": "現在のキャプチャまたは録画を完了またはキャンセルしてから再起動してください。",
+  "Annotate": "注釈",
+  "Save and Copy": "保存してコピー",
+  "Retry Copy": "コピーを再試行",
+  "Original saved locally. Not copied yet.": "元の画像を端末に保存しました。まだコピーしていません。",
+  "Saved. Could not open the editor.": "保存しましたが、エディタを開けませんでした。",
+  "Mouse": "マウス",
+  "Keep drawing": "連続描画",
+  "Strokes are recorded. Clearing only affects future frames.": "描いた線は録画されます。消去しても録画済みの映像には残ります。",
+  "Recording annotations unavailable": "録画中の注釈は利用できません",
+  "Draw Once": "一度だけ描画",
+  "Clear Recording Annotations": "録画中の注釈を消去"
 }

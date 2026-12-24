@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Kaydırmalı yakalama bu masaüstünde kullanılamıyor.",
   "Remove annotations before starting scrolling capture.": "Kaydırmalı yakalamayı başlatmadan önce ek açıklamaları kaldırın.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Kaydırmalı yakalama durduruldu. Yakalanan alanı kaydedin veya iptal edin.",
-  "Stop scrolling briefly, then choose Done.": "Kaydırmayı kısaca durdurun, ardından Bitti'yi seçin.",
+  "Pause scrolling and try again.": "Kaydırmayı kısa süreliğine durdurup tekrar deneyin.",
   "No scrolling content has been captured yet.": "Henüz kaydırılan içerik yakalanmadı.",
   "Could not start scrolling capture.": "Kaydırmalı yakalama başlatılamadı.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Kaydırmalı yakalama için Windows 10 sürüm 2004 veya üzeri gerekir.",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Kısayollar yönetici penceresinde çalışmıyorsa bu seçenek yardımcı olabilir. Windows isteğini reddederseniz Kiri normal şekilde yeniden başlar.",
   "Relaunch as Administrator": "Yönetici Olarak Yeniden Başlat",
   "Couldn't relaunch Kiri as administrator.": "Kiri yönetici olarak yeniden başlatılamadı.",
-  "Finish or cancel the current capture or recording before relaunching.": "Yeniden başlatmadan önce mevcut ekran görüntüsünü veya kaydı tamamlayın ya da iptal edin."
+  "Finish or cancel the current capture or recording before relaunching.": "Yeniden başlatmadan önce mevcut ekran görüntüsünü veya kaydı tamamlayın ya da iptal edin.",
+  "Annotate": "İşaretle",
+  "Save and Copy": "Kaydet ve kopyala",
+  "Retry Copy": "Kopyalamayı yeniden dene",
+  "Original saved locally. Not copied yet.": "Asıl görsel cihaza kaydedildi. Henüz kopyalanmadı.",
+  "Saved. Could not open the editor.": "Kaydedildi. Düzenleyici açılamadı.",
+  "Mouse": "Fare",
+  "Keep drawing": "Sürekli çiz",
+  "Strokes are recorded. Clearing only affects future frames.": "Çizgiler kaydedilir. Silme işlemi önceki kareleri etkilemez.",
+  "Recording annotations unavailable": "Kayıt sırasında işaretleme kullanılamıyor",
+  "Draw Once": "Bir kez çiz",
+  "Clear Recording Annotations": "Kayıt işaretlerini temizle"
 }

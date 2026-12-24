@@ -66,8 +66,8 @@ function panel(t, options = {}) {
       requests.push(sessionId);
       return options.read ? options.read() : Promise.resolve(current);
     },
-    finishScrollCapture: (sessionId, allowPartial, pinOnTop) => {
-      finishes.push({ sessionId, allowPartial, pinOnTop });
+    finishScrollCapture: (sessionId, allowPartial, destination) => {
+      finishes.push({ sessionId, allowPartial, destination });
       return options.finish ? options.finish() : Promise.resolve();
     },
     cancelScrollCapture: sessionId => {
@@ -184,12 +184,49 @@ test("Done is single-flight and normal completion never authorizes partial savin
   const button = h.node("kiri-primary-button kiri-scroll-capture__done");
   assert.equal(button.props.disabled, false);
   button.props.onClick(); button.props.onClick();
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: false }]);
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, destination: "preview" }]);
   assert.equal(h.node("kiri-scroll-capture__cancel").props.disabled, false, "finishing remains cancellable until persistence starts");
   pending.reject(new Error("Could not save scrolling capture. Try again."));
   await h.ready();
   assert.ok(nodes(h.render()).includes("Could not save scrolling capture. Try again."));
   assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, false);
+});
+
+test("ongoing motion keeps Annotate retryable without directing users to copy the original", async t => {
+  const pending = deferred();
+  let attempts = 0;
+  const h = panel(t, { finish: () => ++attempts === 1 ? pending.promise : Promise.resolve() });
+  await h.ready();
+  h.node("kiri-scroll-capture__edit").props.onClick();
+  pending.reject(new Error("Pause scrolling and try again."));
+  await h.ready();
+  assert.ok(nodes(h.node("kiri-scroll-capture__status")).includes("Pause scrolling and try again."));
+  const retry = h.node("kiri-scroll-capture__edit");
+  assert.equal(retry.props.disabled, false);
+  retry.props.onClick();
+  assert.deepEqual(h.finishes.map(request => request.destination), ["edit", "edit"]);
+});
+
+test("Annotate owns one full result and a failed save allows retry without losing the session", async t => {
+  const pending = deferred();
+  let count = 0;
+  const h = panel(t, { finish: () => ++count === 1 ? pending.promise : Promise.resolve() });
+  await h.ready();
+  const edit = h.node("kiri-scroll-capture__edit");
+  assert.equal(edit.props["aria-label"], "Annotate");
+  edit.props.onClick(); edit.props.onClick();
+  h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
+  h.node("kiri-scroll-capture__pin").props.onClick();
+  const request = { sessionId: "scroll-1", allowPartial: false, destination: "edit" };
+  assert.deepEqual(h.finishes, [request]);
+  assert.equal(h.node("kiri-scroll-capture__edit").props["aria-busy"], true);
+  pending.reject(new Error("Could not save scrolling capture. Try again."));
+  await h.ready();
+  assert.equal(h.node("kiri-scroll-capture__edit").props.disabled, false);
+  h.node("kiri-scroll-capture__edit").props.onClick();
+  await h.ready();
+  assert.deepEqual(h.finishes, [request, request]);
+  assert.equal(h.node("kiri-scroll-capture__cancel").props.disabled, true);
 });
 
 test("Pin owns one complete-result request and a competing Done cannot change it", async t => {
@@ -200,7 +237,7 @@ test("Pin owns one complete-result request and a competing Done cannot change it
   assert.equal(pin.props.disabled, false);
   pin.props.onClick(); pin.props.onClick();
   h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: true }]);
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, destination: "pin" }]);
   assert.equal(h.node("kiri-scroll-capture__pin").props["aria-busy"], true);
   assert.equal(h.node("kiri-scroll-capture__pin").props.disabled, true);
   assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, true);
@@ -219,7 +256,7 @@ test("an accepted Done cannot be changed into Pin by a later click", async t => 
   await h.ready();
   h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
   h.node("kiri-scroll-capture__pin").props.onClick();
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: false }]);
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, destination: "preview" }]);
   pending.resolve();
   await h.ready();
 });
@@ -236,8 +273,8 @@ test("a failed Pin save releases its request and retry may choose ordinary compl
   h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
   await h.ready();
   assert.deepEqual(h.finishes, [
-    { sessionId: "scroll-1", allowPartial: false, pinOnTop: true },
-    { sessionId: "scroll-1", allowPartial: false, pinOnTop: false },
+    { sessionId: "scroll-1", allowPartial: false, destination: "pin" },
+    { sessionId: "scroll-1", allowPartial: false, destination: "preview" },
   ]);
 });
 
@@ -250,13 +287,16 @@ test("unconnected content blocks Done until explicit partial saving is offered",
   const partial = h.node("kiri-primary-button kiri-scroll-capture__done");
   assert.ok(nodes(partial).includes("Save captured area"));
   partial.props.onClick();
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: true, pinOnTop: false }]);
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: true, destination: "preview" }]);
 });
 
 test("partial recovery disables Pin with guidance and cannot silently authorize a partial pin", async t => {
   const h = panel(t);
   await h.ready();
+  const edit = h.node("kiri-scroll-capture__edit");
   await h.update({ phase: "reconnecting", canSavePartial: true });
+  assert.equal(h.node("kiri-scroll-capture__edit"), undefined);
+  edit.props.onClick();
   const pin = h.node("kiri-scroll-capture__pin");
   assert.equal(pin.props.disabled, true);
   assert.equal(pin.props.title, "Save the captured area first, then pin it from the completion preview.");
@@ -264,7 +304,7 @@ test("partial recovery disables Pin with guidance and cannot silently authorize 
   assert.equal(h.finishes.length, 0);
   h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
   await h.ready();
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: true, pinOnTop: false }]);
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: true, destination: "preview" }]);
 });
 
 test("Pin is available only for a complete captured result or its failed-save retry", async t => {
@@ -313,6 +353,7 @@ test("compact controls keep status and all three actions without building a prev
   assert.ok(h.node("kiri-scroll-capture__status"));
   assert.ok(h.node("kiri-scroll-capture__cancel"));
   assert.equal(h.node("kiri-scroll-capture__pin").props["aria-label"], "Pin Screenshot on Top");
+  assert.equal(h.node("kiri-scroll-capture__edit").props["aria-label"], "Annotate");
   assert.ok(h.node("kiri-primary-button kiri-scroll-capture__done"));
 });
 
@@ -386,7 +427,7 @@ test("Pin persistence cannot be interrupted by Cancel or a second completion", a
   h.node("kiri-scroll-capture__cancel").props.onClick();
   h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
   assert.equal(h.cancellations.length, 0);
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: true }]);
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, destination: "pin" }]);
   pending.resolve();
   await h.ready();
 });
@@ -435,10 +476,11 @@ test("one live preview fits the image width without mode or zoom controls", asyn
   assert.equal(h.viewport.scrollLeft, 0);
   closeTo(h.viewport.scrollTop, (800 * 200 / 1200 - 100) / 2);
   const buttons = nodes(h.render()).filter(node => node?.type === "button");
-  assert.equal(buttons.length, 3, "only Cancel, Pin and Done remain");
+  assert.equal(buttons.length, 4, "only Cancel, Pin, Annotate and Done remain");
   assert.ok(nodes(buttons[0]).includes("Cancel"));
   assert.ok(nodes(buttons[1]).includes("Pin"));
-  assert.ok(nodes(buttons[2]).includes("Done"));
+  assert.ok(nodes(buttons[2]).includes("Annotate"));
+  assert.ok(nodes(buttons[3]).includes("Done"));
   assert.equal(h.finishes.length, 0);
   assert.equal(h.cancellations.length, 0);
 });

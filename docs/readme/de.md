@@ -17,20 +17,25 @@
   <p><a href="../../README.md">简体中文</a> · <a href="en.md">English</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <strong>Deutsch</strong> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
 </div>
 
-![Kiri](../assets/readme-preview.png)
+![Kiris Aufnahmeleiste und Live-Markierungen auf einer Illustration eines Mädchens mit silbernem Haar](../assets/readme-preview.png)
 
 ## Funktionen
 
 - Fenster oder Bereiche aufnehmen, Text, Pfeile und Mosaik hinzufügen und Screenshots als schwebende Referenzen anheften. Nach dem Speichern vergrößern und weiterbearbeiten.
-- Nach oben oder unten scrollen und einen langen Screenshot erstellen; bereits erfasste Bereiche werden nicht doppelt hinzugefügt (macOS, Windows, Linux X11).
+- Nach oben oder unten scrollen und einen langen Screenshot ohne doppelte Inhalte erstellen (macOS, Windows, Linux X11). Nach dem Scrollen mit **Markieren** das Bild bearbeiten und dann **Speichern und kopieren** wählen.
 - Text mit integriertem Offline-OCR aus Bildern kopieren, den Textverlauf nutzen, optional Text in neuen Screenshots suchen und QR-Codes lesen.
 - MP4 mit optionalem Systemton und Mikrofon aufnehmen oder als GIF ohne Ton speichern.
+- Unter macOS und Windows während der Aufnahme live zeichnen. Nach einem Strich die Maustaste loslassen und direkt in der App weiterarbeiten. Alle Markierungen lassen sich mit einem Klick entfernen.
 - Clips eines Videos kürzen und umordnen, dann eine neue MP4-Datei exportieren.
 - Lokale Aufnahmen suchen, mit Tags versehen, favorisieren und exportieren; versehentlich Gelöschtes aus dem Papierkorb wiederherstellen.
 - Globale Tastenkürzel direkt in den Einstellungen festlegen, deaktivieren oder zurücksetzen; unter Windows lässt sich Print Screen (allein oder mit Zusatztasten) direkt erfassen; Aufnahmesteuerungen gelten nur während einer Aufnahme ([Wayland nutzt Desktop-Einstellungen](../linux.md)).
 - Unter Einstellungen → Allgemein lässt sich der Start bei der Anmeldung aktivieren. Er ist standardmäßig aus und startet Kiri im Hintergrund, ohne die Bibliothek zu öffnen.
 
 Die Oberfläche unterstützt 18 Sprachen und folgt der Systemsprache, bis Sie in den Einstellungen eine andere wählen: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
+<p align="center">
+  <img src="../assets/scroll-annotate.png" width="760" alt="Seite während der Scrollaufnahme mit der Schaltfläche „Markieren“ in der Vorschau rechts">
+</p>
 
 ## Erste Schritte
 

@@ -1,7 +1,7 @@
 //! AppModel equivalent — coordinates capture, library operations, recording
 //! state, and transient feedback across the Tauri windows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -65,8 +65,8 @@ pub struct AppState {
     /// One native-save-panel destination per live editor window. The renderer
     /// receives only the opaque token; a save consumes both token and path.
     pub editor_save_destinations: std::sync::Mutex<HashMap<String, ApprovedEditorSave>>,
-    /// QR intents retained until the matching editor registers its listener.
-    pub editor_qr_requests: std::sync::Mutex<HashSet<String>>,
+    /// Retain QR and copy intents until the matching editor registers its listener.
+    pub editor_open_requests: std::sync::Mutex<HashMap<String, crate::commands::EditorOpenRequest>>,
     remote_ocr: std::sync::OnceLock<Option<crate::remote_ocr::RemoteOcrClient>>,
 }
 
@@ -247,6 +247,7 @@ impl Default for RecordingFlow {
             completion_monitor: None,
             session_id: uuid::Uuid::nil(),
             controls_presented: false,
+            ink: Default::default(),
         }
     }
 }
@@ -260,6 +261,7 @@ pub struct RecordingFlow {
     /// Native non-activating show does not update Tao's visibility on Windows.
     /// Track presentation per recording rather than repeatedly showing on resize.
     pub controls_presented: bool,
+    pub ink: crate::recording_annotations::RecordingInk,
     pub is_starting: bool,
     pub is_recording: bool,
     pub is_paused: bool,
@@ -280,6 +282,20 @@ pub struct RecordingFlow {
 }
 
 impl RecordingFlow {
+    /// Called under the same lock that hands the segment to finalization.
+    /// A delayed failure from a previous session cannot stop a new one.
+    pub fn capture_failed(&self, session_id: uuid::Uuid) -> bool {
+        if self.session_id != session_id || self.is_transitioning || self.is_finalizing {
+            return false;
+        }
+        let Some(active) = self.active.as_ref() else { return false };
+        #[cfg(target_os = "linux")]
+        if active.encoder.as_ref().is_some_and(|encoder| encoder.unexpected_failure().is_some()) {
+            return true;
+        }
+        active.recorder.as_ref().is_some_and(|recorder| recorder.unexpected_failure().is_some())
+    }
+
     pub fn shortcuts_active(&self) -> bool {
         !self.is_starting && !self.is_finalizing
             && (self.is_recording || self.is_paused || self.is_transitioning)
@@ -524,6 +540,7 @@ pub struct CompletionPreviewDto {
     pub detail: String,
     pub gif_eligible: bool,
     pub copied: bool,
+    pub copy_deferred: bool,
 }
 
 impl CompletionPreviewDto {
@@ -537,6 +554,7 @@ impl CompletionPreviewDto {
             detail: detail.into(),
             gif_eligible: false,
             copied: false,
+            copy_deferred: false,
         }
     }
 
@@ -557,6 +575,7 @@ impl CompletionPreviewDto {
             gif_eligible: asset.kind == crate::core::asset::CaptureKind::Video
                 && crate::core::policy::RecordingPolicy::is_gif_eligible(asset.duration),
             copied,
+            copy_deferred: false,
         }
     }
 }
@@ -615,7 +634,7 @@ impl AppState {
             ocr_requests: Arc::new(crate::ocr_controller::OcrRequestController::default()),
             editor_annotations: Default::default(),
             editor_save_destinations: Default::default(),
-            editor_qr_requests: Default::default(),
+            editor_open_requests: Default::default(),
             remote_ocr: std::sync::OnceLock::new(),
         })
     }
@@ -951,7 +970,7 @@ fn show_completion_preview_inner(
     let label = "toast";
     let asset_id = preview.asset_id.as_deref().unwrap_or_default();
     let initial_url = format!(
-        "index.html?window=toast&mode=completion&id={}&phase={}&assetId={}&kind={}&title={}&detail={}&gifEligible={}&copied={}",
+        "index.html?window=toast&mode=completion&id={}&phase={}&assetId={}&kind={}&title={}&detail={}&gifEligible={}&copied={}&copyDeferred={}",
         urlencode(&preview.id),
         urlencode(&preview.phase),
         urlencode(asset_id),
@@ -960,6 +979,7 @@ fn show_completion_preview_inner(
         urlencode(&preview.detail),
         preview.gif_eligible,
         preview.copied,
+        preview.copy_deferred,
     );
     let window = match app.get_webview_window(label) {
         Some(window) => window,
@@ -1204,6 +1224,9 @@ pub fn recording_state(state: &RecordingFlow) -> RecordingStateDto {
 
 pub fn emit_recording_state(app: &AppHandle, state: &RecordingFlow) {
     crate::shortcut_settings::update_recording_scope(app, state.shortcuts_active());
+    crate::shortcut_settings::update_annotation_scope(app,
+        state.ink.ready() && state.is_recording && !state.is_paused
+            && !state.is_transitioning && !state.is_finalizing);
     let _ = app.emit("recording-state", recording_state(state));
     #[cfg(target_os = "linux")]
     crate::sync_linux_recording_tray(app, state);
@@ -1664,6 +1687,43 @@ mod tests {
         flow.take_and_reset();
         assert!(!flow.controls_presented);
         assert!(!flow.claim_controls_presentation(session_id));
+    }
+
+    #[test]
+    fn recording_clock_observes_only_unexpected_native_failure_of_its_session() {
+        use crate::capture::{CaptureHealth, PlatformRecorder};
+        use std::sync::Arc;
+        struct Recorder(Arc<CaptureHealth>);
+        impl PlatformRecorder for Recorder {
+            fn stop(&mut self) -> anyhow::Result<()> {
+                self.0.begin_expected_stop();
+                Ok(())
+            }
+            fn unexpected_failure(&self) -> Option<String> {
+                self.0.unexpected_failure()
+            }
+        }
+        let health = Arc::new(CaptureHealth::default());
+        let id = uuid::Uuid::new_v4();
+        let mut flow = RecordingFlow {
+            session_id: id, is_recording: true,
+            active: Some(ActiveRecording {
+                recorder: Some(Box::new(Recorder(health.clone()))),
+                encoder: None,
+            }),
+            ..Default::default()
+        };
+        assert!(!flow.capture_failed(id));
+        health.report_unexpected_stop("capture interrupted".into());
+        assert!(flow.capture_failed(id));
+        assert!(!flow.capture_failed(uuid::Uuid::new_v4()));
+        flow.is_transitioning = true;
+        assert!(!flow.capture_failed(id));
+        flow.is_transitioning = false;
+        flow.is_finalizing = true;
+        assert!(!flow.capture_failed(id));
+        flow.take_and_reset();
+        assert!(!flow.capture_failed(id));
     }
 
     #[test]

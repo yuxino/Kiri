@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "当前桌面不支持滚动截图。",
   "Remove annotations before starting scrolling capture.": "请先移除标注，再开始滚动截图。",
   "Scrolling capture stopped. Save the captured area or cancel.": "滚动截图已停止，可保存已截区域或取消。",
-  "Stop scrolling briefly, then choose Done.": "请停一下滚动，再点击完成。",
+  "Pause scrolling and try again.": "请暂停滚动后重试。",
   "No scrolling content has been captured yet.": "还没有截取到内容。",
   "Could not start scrolling capture.": "无法启动滚动截图。",
   "Scrolling capture requires Windows 10 version 2004 or later.": "滚动截图需要 Windows 10 2004 或更高版本。",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "如果快捷键在管理员窗口中失效，可以试试此选项。若拒绝 Windows 授权请求，Kiri 会以普通权限重新启动。",
   "Relaunch as Administrator": "以管理员身份重新启动",
   "Couldn't relaunch Kiri as administrator.": "无法以管理员身份重新启动 Kiri。",
-  "Finish or cancel the current capture or recording before relaunching.": "请先完成或取消当前的截图或录屏，再重新启动。"
+  "Finish or cancel the current capture or recording before relaunching.": "请先完成或取消当前的截图或录屏，再重新启动。",
+  "Annotate": "标注",
+  "Save and Copy": "保存并复制",
+  "Retry Copy": "重试复制",
+  "Original saved locally. Not copied yet.": "原图已保存在本机，尚未复制。",
+  "Saved. Could not open the editor.": "已保存，无法打开编辑器。",
+  "Mouse": "鼠标",
+  "Keep drawing": "连画",
+  "Strokes are recorded. Clearing only affects future frames.": "笔迹会录进视频，清屏只影响接下来的画面。",
+  "Recording annotations unavailable": "暂时无法在录屏时标注",
+  "Draw Once": "画一笔",
+  "Clear Recording Annotations": "清除录屏标注"
 }

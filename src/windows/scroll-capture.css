@@ -149,7 +149,8 @@
   cursor: default;
 }
 
-.kiri-scroll-capture__pin {
+.kiri-scroll-capture__pin,
+.kiri-scroll-capture__edit {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -167,16 +168,24 @@
   cursor: pointer;
 }
 
-.kiri-scroll-capture__pin:hover:not(:disabled) {
+.kiri-scroll-capture__edit {
+  max-width: 43%;
+  overflow-wrap: anywhere;
+}
+
+.kiri-scroll-capture__pin:hover:not(:disabled),
+.kiri-scroll-capture__edit:hover:not(:disabled) {
   border-color: var(--kiri-secondary-label);
 }
 
-.kiri-scroll-capture__pin:disabled {
+.kiri-scroll-capture__pin:disabled,
+.kiri-scroll-capture__edit:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.kiri-scroll-capture__pin svg {
+.kiri-scroll-capture__pin svg,
+.kiri-scroll-capture__edit svg {
   flex: none;
 }
 
@@ -229,6 +238,7 @@
 
 .kiri-scroll-capture--compact .kiri-scroll-capture__cancel,
 .kiri-scroll-capture--compact .kiri-scroll-capture__pin,
+.kiri-scroll-capture--compact .kiri-scroll-capture__edit,
 .kiri-scroll-capture--compact .kiri-scroll-capture__done {
   font-size: 10px;
   line-height: 12px;
@@ -241,7 +251,8 @@
 }
 
 .kiri-scroll-capture--compact .kiri-scroll-capture__cancel span,
-.kiri-scroll-capture--compact .kiri-scroll-capture__pin span {
+.kiri-scroll-capture--compact .kiri-scroll-capture__pin span,
+.kiri-scroll-capture--compact .kiri-scroll-capture__edit span {
   display: none;
 }
 

@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "L'acquisizione a scorrimento non è disponibile su questo desktop.",
   "Remove annotations before starting scrolling capture.": "Rimuovi le annotazioni prima di avviare l'acquisizione a scorrimento.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Acquisizione a scorrimento interrotta. Salva l'area acquisita o annulla.",
-  "Stop scrolling briefly, then choose Done.": "Ferma brevemente lo scorrimento, poi scegli Fine.",
+  "Pause scrolling and try again.": "Interrompi lo scorrimento per un momento e riprova.",
   "No scrolling content has been captured yet.": "Non è stato ancora acquisito alcun contenuto a scorrimento.",
   "Could not start scrolling capture.": "Impossibile avviare l'acquisizione a scorrimento.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "L'acquisizione a scorrimento richiede Windows 10 versione 2004 o successiva.",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Può essere utile se le scorciatoie non funzionano in una finestra con privilegi di amministratore. Se rifiuti la richiesta di Windows, Kiri si riavvia normalmente.",
   "Relaunch as Administrator": "Riavvia come amministratore",
   "Couldn't relaunch Kiri as administrator.": "Non è stato possibile riavviare Kiri come amministratore.",
-  "Finish or cancel the current capture or recording before relaunching.": "Completa o annulla la cattura o la registrazione corrente prima di riavviare."
+  "Finish or cancel the current capture or recording before relaunching.": "Completa o annulla la cattura o la registrazione corrente prima di riavviare.",
+  "Annotate": "Annota",
+  "Save and Copy": "Salva e copia",
+  "Retry Copy": "Riprova a copiare",
+  "Original saved locally. Not copied yet.": "Originale salvato sul dispositivo. Non ancora copiato.",
+  "Saved. Could not open the editor.": "Immagine salvata. Impossibile aprire l’editor.",
+  "Mouse": "Mouse",
+  "Keep drawing": "Disegno continuo",
+  "Strokes are recorded. Clearing only affects future frames.": "I tratti vengono registrati. Cancellarli non modifica i fotogrammi già registrati.",
+  "Recording annotations unavailable": "Annotazioni non disponibili durante la registrazione",
+  "Draw Once": "Disegna una volta",
+  "Clear Recording Annotations": "Cancella annotazioni della registrazione"
 }

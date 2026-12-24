@@ -196,7 +196,7 @@ export interface ShortcutStatusDto {
   status: "enabled" | "occupied" | "disabled" | "systemManaged";
 }
 
-export type ShortcutAction = "capture" | "record" | "ocr" | "library" | "recordingPauseResume" | "recordingStop";
+export type ShortcutAction = "capture" | "record" | "ocr" | "library" | "recordingPauseResume" | "recordingStop" | "recordingDraw" | "recordingClear";
 
 export interface ShortcutSettingDto {
   action: ShortcutAction;
@@ -401,8 +401,9 @@ export const api = {
   copyAssetFile: (id: string) => invoke<void>("copy_asset_file", { id }),
   openAsset: (id: string) => invoke<void>("open_asset", { id }),
   pinAsset: (id: string) => invoke<void>("pin_asset", { id }),
-  openEditor: (id: string, recognizeQr = false) => invoke<void>("open_editor", { id, recognizeQr }),
-  takeEditorQrRequest: () => invoke<boolean>("take_editor_qr_request"),
+  openEditor: (id: string, recognizeQr = false, copyIntent?: "completion" | "deferred") =>
+    invoke<void>("open_editor", { id, recognizeQr, ...(copyIntent ? { copyIntent } : {}) }),
+  takeEditorOpenRequest: () => invoke<{ recognizeQr: boolean; copyIntent: "completion" | "deferred" | null } | null>("take_editor_open_request"),
   revealAsset: (id: string) => invoke<void>("reveal_asset", { id }),
   loadVideoProject: (id:string) => invoke<VideoProjectSnapshot>("load_video_project",{id}),
   saveVideoProject: (id:string,revision:string,project:VideoProject) => invoke<VideoProjectSnapshot>("save_video_project",{id,revision,project}),
@@ -423,8 +424,8 @@ export const api = {
     invoke<{ x: number; y: number }>("move_scroll_capture_panel", { sessionId, x, y }),
   scrollCaptureStatus: (sessionId: string) =>
     invoke<ScrollCaptureStatusDto>("scroll_capture_status", { sessionId }),
-  finishScrollCapture: (sessionId: string, allowPartial = false, pinOnTop = false) =>
-    invoke<void>("finish_scroll_capture", { sessionId, allowPartial, pinOnTop }),
+  finishScrollCapture: (sessionId: string, allowPartial: boolean, destination: "preview" | "pin" | "edit") =>
+    invoke<void>("finish_scroll_capture", { sessionId, allowPartial, destination }),
   cancelScrollCapture: (sessionId: string) =>
     invoke<void>("cancel_scroll_capture", { sessionId }),
   confirmCapture: async (
@@ -489,8 +490,8 @@ export const api = {
   beginRecording: (sessionId: string) => invoke<void>("begin_recording", { sessionId }),
   getRecordingState: () => invoke<RecordingState>("get_recording_state"),
   positionRecordingControls: (request: {
-    sessionId: string; width: number; height: number; contentScale: number; preservePosition: boolean;
-  }) => invoke<{ maxWidth: number; movable?: boolean }>("position_recording_controls", request),
+    sessionId: string; width: number; height: number; contentScale: number; preservePosition: boolean; expandUp?: boolean;
+  }) => invoke<{ maxWidth: number; movable?: boolean; expandUp?: boolean }>("position_recording_controls", request),
   pauseRecording: () => invoke<void>("pause_recording"),
   resumeRecording: () => invoke<void>("resume_recording"),
   stopRecording: () => invoke<void>("stop_recording"),
@@ -528,12 +529,13 @@ export const api = {
     invoke<string | null>("save_file_dialog", { defaultName }),
   getAssetAnnotationProject: (id: string) =>
     invoke<AnnotationProjectDto>("get_asset_annotation_project", { id }),
+  retryEditorCopy: (revisionSha256: string) => invoke<boolean>("retry_editor_copy", { revisionSha256 }),
   updateAsset: (
     id: string,
     png: Uint8Array,
     document: AnnotationDocumentV1,
     options: {
-      action: "save" | "saveAs";
+      action: "save" | "saveAs" | "saveAndCopy";
       cropPixels: CropPixels | null;
       saveToken: string | null;
       revisionSha256: string;
@@ -548,7 +550,8 @@ export const api = {
       headers: {
         "x-kiri-asset-id": id,
         "x-kiri-annotation-token": annotationToken,
-        "x-kiri-editor-action": options.action === "saveAs" ? "save-as" : "save",
+        "x-kiri-editor-action": options.action === "saveAs" ? "save-as"
+          : options.action === "saveAndCopy" ? "save-and-copy" : "save",
         ...(options.saveToken
           ? { "x-kiri-save-token": options.saveToken }
           : {}),
@@ -601,8 +604,8 @@ export function onPinOnTop(handler: () => void): Promise<UnlistenFn> {
   return listen("pin-on-top", handler);
 }
 
-export function onEditorRecognizeQr(handler: () => void): Promise<UnlistenFn> {
-  return listen("editor-recognize-qr", handler);
+export function onEditorOpenRequest(handler: () => void): Promise<UnlistenFn> {
+  return listen("editor-open-request", handler);
 }
 
 export function onRecordingState(

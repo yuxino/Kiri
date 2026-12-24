@@ -1,12 +1,13 @@
-# README illustration
+# README screenshots
 
-Created on 2026-10-04.
+Both screenshots were captured on a 2× macOS display using signed Kiri v1.7.4 builds, an isolated local library and a sample page. No personal content appears in the images.
 
-- [Original illustration](https://github.com/yuxino/Kiri/blob/c625486ce0dbf1e9eb46a8ca4fb72d76db4e00c7/docs/assets/readme-background.png): generated with the built-in imagegen tool, 1586 × 992 pixels. This completed source asset is archived in Git history; the current README uses the rendered preview below.
-- `readme-preview.png`: 2880 × 1918 pixels; the current application frontend rendered with an isolated demo fixture and the generated illustration. Interface components, icons, and internal styles come from `f9d08e8f0558376b6a682ef624aefa0ee1311243`.
-- This is an interface illustration, not evidence of a native capture or a live recognition session. No personal content or credentials were used.
+- [Recording controls](readme-preview.png) (2280 × 1256) shows the live toolbar and a pen stroke drawn during recording. The sample page supplies the Kiri icon, headline and illustration. The toolbar is visible on the desktop and excluded from the saved video. Captured at `3dd19841659e6569a9ac8bdba84ee60f1d1ae6f6`.
+- [Scrolling capture](scroll-annotate.png) (1888 × 844) shows the selected area and the stitched preview after scrolling in both directions. Select **Annotate** to edit the result before copying it. Captured at `b8a524371c01c8173176c88620e391b4e6d590bf`.
 
-The sample text ("Screenshot. Annotate.") and arrow are ordinary editable annotations rendered by Kiri’s `EditorWindow` and `AnnotationCanvas`.
+## Original artwork
+
+The [original illustration](https://github.com/yuxino/Kiri/blob/c625486ce0dbf1e9eb46a8ca4fb72d76db4e00c7/docs/assets/readme-background.png) was generated with the built-in imagegen tool on 2026-10-04 at 1586 × 992 pixels. The source is preserved in Git history.
 
 ## Illustration prompt
 

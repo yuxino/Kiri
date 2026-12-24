@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Chụp cuộn không khả dụng trên môi trường máy tính này.",
   "Remove annotations before starting scrolling capture.": "Xóa chú thích trước khi bắt đầu chụp cuộn.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Chụp cuộn đã dừng. Hãy lưu vùng đã chụp hoặc hủy.",
-  "Stop scrolling briefly, then choose Done.": "Ngừng cuộn một lát, rồi chọn Xong.",
+  "Pause scrolling and try again.": "Tạm dừng cuộn rồi thử lại.",
   "No scrolling content has been captured yet.": "Chưa chụp được nội dung cuộn nào.",
   "Could not start scrolling capture.": "Không thể bắt đầu chụp cuộn.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Chụp cuộn yêu cầu Windows 10 phiên bản 2004 trở lên.",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Tùy chọn này có thể hữu ích khi phím tắt không hoạt động trong cửa sổ quản trị viên. Nếu bạn từ chối yêu cầu của Windows, Kiri sẽ khởi động lại bình thường.",
   "Relaunch as Administrator": "Khởi chạy lại với quyền quản trị",
   "Couldn't relaunch Kiri as administrator.": "Không thể khởi chạy lại Kiri với quyền quản trị.",
-  "Finish or cancel the current capture or recording before relaunching.": "Hãy hoàn tất hoặc hủy ảnh chụp màn hình hay bản ghi hiện tại trước khi khởi chạy lại."
+  "Finish or cancel the current capture or recording before relaunching.": "Hãy hoàn tất hoặc hủy ảnh chụp màn hình hay bản ghi hiện tại trước khi khởi chạy lại.",
+  "Annotate": "Chú thích",
+  "Save and Copy": "Lưu và sao chép",
+  "Retry Copy": "Thử sao chép lại",
+  "Original saved locally. Not copied yet.": "Đã lưu ảnh gốc trên thiết bị. Chưa sao chép.",
+  "Saved. Could not open the editor.": "Đã lưu. Không thể mở trình chỉnh sửa.",
+  "Mouse": "Chuột",
+  "Keep drawing": "Vẽ liên tục",
+  "Strokes are recorded. Clearing only affects future frames.": "Nét vẽ sẽ được ghi hình. Thao tác xóa không ảnh hưởng đến các khung hình đã ghi.",
+  "Recording annotations unavailable": "Không thể chú thích khi ghi hình",
+  "Draw Once": "Vẽ một nét",
+  "Clear Recording Annotations": "Xóa chú thích khi ghi hình"
 }

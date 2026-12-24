@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Знімок із прокручуванням недоступний на цьому робочому столі.",
   "Remove annotations before starting scrolling capture.": "Приберіть анотації перед початком знімка з прокручуванням.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Знімок із прокручуванням зупинено. Збережіть захоплену область або скасуйте.",
-  "Stop scrolling briefly, then choose Done.": "Зупиніть прокручування на мить і натисніть «Готово».",
+  "Pause scrolling and try again.": "Призупиніть прокручування та спробуйте ще раз.",
   "No scrolling content has been captured yet.": "Вміст із прокручуванням ще не захоплено.",
   "Could not start scrolling capture.": "Не вдалося почати знімок із прокручуванням.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Для знімка з прокручуванням потрібна Windows 10 версії 2004 або новіша.",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Це може допомогти, якщо сполучення клавіш не працюють у вікні адміністратора. Якщо відхилити запит Windows, Kiri перезапуститься у звичайному режимі.",
   "Relaunch as Administrator": "Перезапустити від імені адміністратора",
   "Couldn't relaunch Kiri as administrator.": "Не вдалося перезапустити Kiri від імені адміністратора.",
-  "Finish or cancel the current capture or recording before relaunching.": "Завершіть або скасуйте поточний знімок екрана чи запис перед перезапуском."
+  "Finish or cancel the current capture or recording before relaunching.": "Завершіть або скасуйте поточний знімок екрана чи запис перед перезапуском.",
+  "Annotate": "Розмітка",
+  "Save and Copy": "Зберегти й скопіювати",
+  "Retry Copy": "Повторити копіювання",
+  "Original saved locally. Not copied yet.": "Оригінал збережено на пристрої. Ще не скопійовано.",
+  "Saved. Could not open the editor.": "Збережено. Не вдалося відкрити редактор.",
+  "Mouse": "Миша",
+  "Keep drawing": "Малювати далі",
+  "Strokes are recorded. Clearing only affects future frames.": "Штрихи потрапляють у запис. Після очищення вони залишаються на попередніх кадрах.",
+  "Recording annotations unavailable": "Розмітка під час запису недоступна",
+  "Draw Once": "Один штрих",
+  "Clear Recording Annotations": "Очистити розмітку запису"
 }

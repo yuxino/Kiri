@@ -79,6 +79,21 @@ pub fn controls_frame(
     fit(x - 8.0, y - 8.0)
 }
 
+pub fn expand_controls_up(work_area: Rect, current: Rect) -> bool {
+    current.y + current.height / 2.0 > work_area.y + work_area.height / 2.0
+}
+
+/// Choose an edge at placement or after dragging. Reuse it during resizes
+/// because the expanded panel's midpoint can cross the display midpoint.
+pub fn resize_at_controls(
+    work_area: Rect, current: Rect, size: (f64, f64), expand_up: Option<bool>,
+) -> ((f64, f64), bool) {
+    let up = expand_up.unwrap_or_else(|| expand_controls_up(work_area, current));
+    let x = current.x + current.width - size.0;
+    let y = if up { current.y + current.height - size.1 } else { current.y };
+    ((x, y), up)
+}
+
 const OUTSIDE_GAP: f64 = 8.0;
 const MIN_VISIBLE_CONTROLS_WIDTH: f64 = 96.0;
 const MIN_VISIBLE_CONTROLS_HEIGHT: f64 = 28.0;
@@ -291,6 +306,41 @@ mod tests {
             Rect::new(0.0, 0.0, 3840.0, 2160.0),
             2.0
         ));
+    }
+
+    #[test]
+    fn expanding_tools_preserves_the_dragged_timer_row_and_stop_edge() {
+        let top = Rect::new(240.0, 48.0, 320.0, 52.0);
+        let bottom = Rect::new(240.0, 740.0, 320.0, 52.0);
+        assert_eq!(resize_at_controls(SCREEN, top, (344.0, 144.0), None), ((216.0, 48.0), false));
+        assert_eq!(resize_at_controls(SCREEN, bottom, (344.0, 144.0), None), ((216.0, 648.0), true));
+        let open = Rect::new(216.0, 648.0, 344.0, 144.0);
+        assert_eq!(resize_at_controls(SCREEN, open, (320.0, 52.0), Some(true)), ((240.0, 740.0), true));
+    }
+
+    #[test]
+    fn dock_leaves_room_above_the_capture_for_the_timer_but_not_the_full_palette() {
+        let work = Rect::new(0.0, 24.0, 1280.0, 711.0);
+        let region = Rect::new(172.0, 130.0, 936.0, 540.0);
+        let mut frame = controls_frame(work, region, (354.0, 52.0), None);
+        assert_eq!(frame, Rect::new(754.0, 70.0, 354.0, 52.0));
+        let direction = expand_controls_up(work, frame);
+        for height in [123.0, 100.0, 52.0] {
+            let size = (354.0, height);
+            let (origin, up) = resize_at_controls(work, frame, size, Some(direction));
+            frame = controls_frame(work, region, size, Some(origin));
+            assert!(!up);
+            assert_eq!(frame, Rect::new(754.0, 70.0, 354.0, height));
+        }
+    }
+
+    #[test]
+    fn a_palette_crossing_the_work_area_midpoint_keeps_the_timer_edge() {
+        let start = Rect::new(240.0, 390.0, 354.0, 52.0);
+        let (origin, up) = resize_at_controls(SCREEN, start, (354.0, 123.0), None);
+        assert!(!up);
+        let expanded = Rect::new(origin.0, origin.1, 354.0, 123.0);
+        assert_eq!(resize_at_controls(SCREEN, expanded, (354.0, 100.0), Some(up)), (origin, false));
     }
 
     #[test]

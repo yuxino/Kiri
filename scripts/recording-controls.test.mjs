@@ -5,7 +5,7 @@ import { createLibraryHarness, deferred, nodes, settleRequests } from "./helpers
 
 const read = name => readFileSync(new URL(`../src/windows/${name}`, import.meta.url), "utf8");
 function controlsSource(layout, panel) {
-  return 'import React, { useRef, useState } from "react";\n' + layout
+  return 'import React from "react";\n' + layout
     .replace(/^import .* from "react";\r?\n/m, "")
     .replace(/^import .* from "..\/lib\/ipc";\r?\n/m, "") + panel
     .replace(/^import .* from "\.\/useRecordingControlsLayout";\r?\n/m, "");
@@ -36,6 +36,8 @@ function controls(options = {}) {
   };
   let sequence = 0, observe, scaleChanged, recordingChanged, languageChanged, shortcutsChanged;
   let shortcutReads = 0, shortcutDisposals = 0;
+  let inkChanged;
+  const inkUpdates = [];
   let paused = 0, resumed = 0, stopped = 0;
   const native = {
     outerPosition: options.outerPosition ?? (async () => ({ x: -400, y: 100 })),
@@ -58,7 +60,7 @@ function controls(options = {}) {
         observe() {}
         disconnect() { observe = null; }
       },
-      setTimeout(callback) { const id = ++sequence; timers.set(id, callback); return id; },
+      setTimeout(callback, delay) { const id = ++sequence; timers.set(id, { callback, delay }); return id; },
       clearTimeout(id) { timers.delete(id); },
     },
     modules: {
@@ -83,7 +85,7 @@ function controls(options = {}) {
           stopRecording: async () => { stopped++; },
         },
         onRecordingState: async callback => {
-          recordingChanged = callback; return () => { recordingChanged = null; };
+          recordingChanged = callback; return () => { if (recordingChanged === callback) recordingChanged = null; };
         },
         onShortcutSettingsChanged: async callback => {
           shortcutsChanged = callback;
@@ -94,6 +96,18 @@ function controls(options = {}) {
           };
         },
       },
+      "../lib/recording-ink": {
+        connectRecordingInk(sessionId, target, receive) {
+          assert.equal(sessionId, "recording-1");
+          assert.equal(target, "control-panel");
+          inkChanged = receive;
+          return {
+            async set(patch) { inkUpdates.push(patch); return options.setInk?.(patch); },
+            dispose() { if (inkChanged === receive) inkChanged = null; },
+          };
+        },
+      },
+      "../annotation/model": { COLOR_HEX: {}, COLOR_LABELS: { cherry: "Cherry", mint: "Mint", yellow: "Yellow", blue: "Blue" } },
       "lucide-react": { GripVertical: "grip" },
       "../i18n": { t: value => value, onLanguageChange(callback) {
         languageChanged = callback; return () => { languageChanged = null; };
@@ -103,15 +117,21 @@ function controls(options = {}) {
   h.window.devicePixelRatio = 2.5;
   const component = h.mount("ControlPanelWindow", {});
   component.render();
-  const flush = async () => {
+  const flush = async (maxDelay = Infinity) => {
     await settleRequests();
-    for (const [id, callback] of [...timers]) { timers.delete(id); callback(); }
+    for (const [id, { callback, delay }] of [...timers]) {
+      if (delay > maxDelay) continue;
+      timers.delete(id);
+      callback();
+    }
     await settleRequests();
   };
   return { component, layouts, positions, window: h.window, size, flush, attributes,
     resize: () => observe(), scale: () => scaleChanged(), state: value => recordingChanged(value),
     language: () => languageChanged(),
     shortcuts: value => shortcutsChanged?.(value),
+    ink: patch => inkChanged({ ready: true, hasMarks: false, tool: "mouse", color: "cherry", continuous: false, ...patch }),
+    inkUpdates,
     shortcutListener: () => shortcutsChanged,
     shortcutStats: () => ({ reads: shortcutReads, disposals: shortcutDisposals }),
     calls: () => ({ paused, resumed, stopped }),
@@ -356,4 +376,166 @@ test("shorter translated labels leave compact mode even without a parent resize"
   assert.equal(h.attributes.has("data-compact"), false);
   assert.equal(h.layouts.at(-1).request.width, 204);
   h.component.unmount();
+});
+
+test("ink controls wait for native readiness, use live bindings and never displace the Stop action", async () => {
+  const h = controls({ strictEffects: true });
+  await h.ready();
+  assert.equal(controlButton(h, "Annotate"), undefined);
+  h.ink({ ready: false });
+  assert.equal(controlButton(h, "Annotate"), undefined);
+  h.ink({});
+  h.shortcuts([shortcut("recordingDraw", "Alt+D"), shortcut("recordingClear", "Alt+C")]);
+  const clear = () => controlButton(h, "Clear Recording Annotations");
+  const trigger = () => controlButton(h, "Annotate");
+  assert.equal(trigger().props.title, "Annotate · Alt+D");
+  assert.equal(clear().props.title, "Clear Recording Annotations · Alt+C");
+  assert.ok(clear().props.disabled);
+  trigger().props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "pen", continuous: false });
+  assert.equal(trigger().props["aria-expanded"], false, "wait for native mouse capture");
+  h.ink({ tool: "pen" });
+  assert.equal(trigger().props["aria-expanded"], true);
+  assert.equal(controlButton(h, "Pen").props["aria-pressed"], true);
+  controlButton(h, "Arrow").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "arrow" });
+  h.ink({ tool: "arrow" });
+  h.ink({ hasMarks: true });
+  assert.equal(controlButton(h, "Mouse").props["aria-pressed"], true);
+  assert.equal(trigger().props["aria-expanded"], true);
+  controlButton(h, "Keep drawing").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "arrow", continuous: true });
+  h.ink({ tool: "arrow", hasMarks: true, continuous: true });
+  controlButton(h, "Blue").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { color: "blue" });
+  controlButton(h, "Undo").props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { action: "undo" });
+  trigger().props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { tool: "mouse", continuous: false });
+  h.ink({ hasMarks: true });
+  await settleRequests();
+  assert.equal(trigger().props["aria-expanded"], false);
+  assert.equal(clear().props.disabled, false, "collapsed controls still clear persistent marks");
+  clear().props.onClick();
+  assert.deepEqual(h.inkUpdates.at(-1), { action: "clear" });
+  h.ink({ tool: "pen" });
+  assert.equal(trigger().props["aria-expanded"], true, "a shortcut can re-open the palette");
+  h.state({ ...recording, isRecording: false, isPaused: true });
+  assert.ok(trigger().props.disabled);
+  assert.equal(controlButton(h, "Mouse"), undefined);
+  controlButton(h, "Stop and Save Recording").props.onClick();
+  assert.equal(h.calls().stopped, 1);
+  h.component.unmount();
+});
+
+test("a bottom-anchored panel expands up and updates when dragged", async () => {
+  const h = controls();
+  await h.flush();
+  h.layouts[0].resolve({ maxWidth: 500, expandUp: true });
+  await h.flush();
+  assert.ok(h.attributes.has("data-expand-up"));
+  h.size.height = 120;
+  h.resize(); await h.flush();
+  h.layouts.at(-1).resolve({ maxWidth: 500, expandUp: false });
+  await h.flush();
+  assert.equal(h.attributes.has("data-expand-up"), false);
+  h.component.unmount();
+});
+
+test("a stationary timer stays anchored across pen, hint expiry and pause, but resets on a DPI change", async () => {
+  const h = controls();
+  h.size.width = 354;
+  const placement = { maxWidth: 1264, movable: true, expandUp: false };
+  await h.flush();
+  assert.equal(h.layouts.at(-1).request.preservePosition, false);
+  h.layouts.at(-1).resolve(placement); await h.flush();
+  for (const height of [123, 100, 52]) {
+    h.size.height = height;
+    h.resize(); await h.flush();
+    const layout = h.layouts.at(-1);
+    assert.equal(layout.request.height, height);
+    assert.equal(layout.request.preservePosition, true, "do not search for another side of the selection");
+    assert.equal(layout.request.expandUp, false);
+    layout.resolve(placement); await h.flush();
+  }
+  h.window.devicePixelRatio = 1;
+  h.scale(); await h.flush();
+  assert.equal(h.layouts.at(-1).request.preservePosition, false, "remeasure the recording display at its new scale");
+  h.component.unmount();
+});
+
+test("fixed recording controls always use native outside-capture placement", async () => {
+  const h = controls();
+  await h.flush();
+  h.layouts.at(-1).resolve({ maxWidth: 1264, movable: false });
+  await h.flush();
+  h.size.height = 123;
+  h.resize(); await h.flush();
+  assert.equal(h.layouts.at(-1).request.preservePosition, false);
+  h.component.unmount();
+});
+
+test("upward expansion keeps Stop anchored through wider labels and a disappearing outer hint", async () => {
+  const h = controls();
+  const placement = { maxWidth: 500, expandUp: true };
+  await h.flush();
+  h.layouts.at(-1).resolve(placement);
+  await h.flush();
+  h.ink({ tool: "pen" });
+  const hasHint = () => nodes(h.component.render()).some(node => node?.props?.role === "status");
+  assert.ok(hasHint());
+  h.size.width = 354;
+  h.size.height = 123;
+  h.resize(); await h.flush(4999);
+  assert.ok(h.attributes.has("data-expand-up"), "anchor survives while native resize is pending");
+  assert.equal(h.layouts.at(-1).request.width, 354);
+  assert.equal(h.layouts.at(-1).request.height, 123);
+  assert.equal(h.layouts.at(-1).request.expandUp, true);
+  assert.equal(controlButton(h, "Stop and Save Recording").props.disabled, false);
+  h.layouts.at(-1).resolve(placement); await h.flush(4999);
+  assert.ok(hasHint());
+  await h.flush(5000);
+  assert.equal(hasHint(), false);
+  assert.equal(controlButton(h, "Pen").props["aria-pressed"], true);
+  h.size.height = 100;
+  h.resize(); await h.flush();
+  assert.equal(h.layouts.at(-1).request.height, 100);
+  assert.equal(h.layouts.at(-1).request.expandUp, true);
+  h.layouts.at(-1).resolve(placement); await h.flush();
+  assert.ok(h.attributes.has("data-expand-up"));
+  h.component.unmount();
+
+  // The hook harness does not lay out CSS. Check the actual viewport anchors
+  // and that the disappearing grid item is outside the tool row.
+  const css = read("recording-ink.css");
+  assert.match(css, /\[data-layout-ready\][^{]*\{[^}]*position:\s*absolute;[^}]*right:\s*0;/);
+  assert.match(css, /\[data-expand-up\][^{]*\{[^}]*top:\s*auto;[^}]*bottom:\s*0;/);
+  assert.match(css, /\[data-expand-up\] \.kiri-ink-palette\s*\{[^}]*display:\s*grid;/);
+  assert.match(css, /\[data-expand-up\] \.kiri-ink-palette > \.kiri-ink-hint\s*\{\s*order:\s*-1;/);
+});
+
+test("at 96px the four main actions and ink failure feedback remain available", async () => {
+  const h = controls({ maxWidth: 96, setInk() { throw new Error("capture lost"); } });
+  await h.ready();
+  h.layouts.at(-1).resolve(); await h.flush();
+  h.ink({ tool: "pen" });
+  const buttons = nodes(surface(h)).filter(node => node?.type === "button");
+  assert.deepEqual(buttons.map(node => node.props["aria-label"]), [
+    "Pause Recording", "Annotate", "Clear Recording Annotations", "Stop and Save Recording",
+  ]);
+  assert.ok(h.attributes.has("data-minimal"));
+  controlButton(h, "Arrow").props.onClick();
+  await settleRequests();
+  const tree = nodes(h.component.render());
+  assert.equal(tree.find(node => node?.props?.role === "alert").props.children[0], "Recording annotations unavailable");
+  assert.equal(tree.some(node => node?.props?.role === "status"), false);
+  controlButton(h, "Stop and Save Recording").props.onClick();
+  assert.equal(h.calls().stopped, 1);
+  h.component.unmount();
+
+  const css = read("recording-ink.css");
+  assert.match(css, /\[data-minimal\]\s*\{[^}]*padding-inline:\s*clamp\(0px,[^;]*- 96px\) \/ 2,/);
+  assert.match(css, /\[data-minimal\] \.kiri-record-controls button\s*\{\s*width:\s*25%;/);
+  assert.match(css, /\.kiri-ink-hint\[role=status\]\s*\{\s*display:\s*none;/);
+  assert.doesNotMatch(css, /\.kiri-ink-hint(?:\[role=alert\])?\s*\{[^}]*display:\s*none;/);
 });

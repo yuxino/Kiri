@@ -669,9 +669,40 @@ async fn open_pinned_screenshot(app: AppHandle, id: String) -> Result<(), String
     }).await.map_err(|error| format!("Pinned screenshot window stopped: {error}"))?
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EditorCopyIntent {
+    Completion,
+    Deferred,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorOpenRequest {
+    recognize_qr: bool,
+    copy_intent: Option<EditorCopyIntent>,
+}
+
 #[tauri::command]
-pub fn open_editor(app: AppHandle, id: String, recognize_qr: Option<bool>) -> Result<(), String> {
-    let recognize_qr = recognize_qr.unwrap_or(false);
+pub async fn open_editor(
+    app: AppHandle,
+    id: String,
+    recognize_qr: Option<bool>,
+    copy_intent: Option<EditorCopyIntent>,
+) -> Result<(), String> {
+    // Secondary WebViews must be built off the synchronous IPC handler on
+    // Windows. Await creation so a failed open leaves the completion card usable.
+    tauri::async_runtime::spawn_blocking(move || {
+        open_editor_inner(app, id, recognize_qr.unwrap_or(false), copy_intent)
+    }).await.map_err(|error| format!("The screenshot editor could not be opened: {error}"))?
+}
+
+fn open_editor_inner(
+    app: AppHandle,
+    id: String,
+    recognize_qr: bool,
+    copy_intent: Option<EditorCopyIntent>,
+) -> Result<(), String> {
     let parsed =
         uuid::Uuid::parse_str(&id).map_err(|_| "The capture id is invalid.".to_string())?;
     let state = app.state::<AppState>();
@@ -688,82 +719,69 @@ pub fn open_editor(app: AppHandle, id: String, recognize_qr: Option<bool>) -> Re
     drop(context);
 
     let label = format!("editor-{}", asset.id.to_string().to_lowercase());
-    if let Some(window) = app.get_webview_window(&label) {
+    let copy_intent = copy_intent.filter(|_| asset.ocr_text.is_none());
+    let reuse = |window: WebviewWindow| {
         restore_editor_window(&window)?;
-        if recognize_qr {
-            queue_editor_qr(&window, &app)?;
+        if recognize_qr || copy_intent.is_some() {
+            // Merge both actions while the WebView is loading. Never navigate
+            // an existing editor and lose its draft or undo history.
+            let mut requests = state.editor_open_requests.lock().unwrap();
+            let pending = requests.entry(window.label().to_string()).or_default();
+            pending.recognize_qr |= recognize_qr;
+            pending.copy_intent = copy_intent.or(pending.copy_intent);
+            drop(requests);
+            window.emit_to(window.label(), "editor-open-request", ())
+                .map_err(|_| if recognize_qr { "QR recognition failed." } else { EDITOR_OPEN_FAILED }.to_string())?;
         }
-        return Ok(());
+        Ok(())
+    };
+    if let Some(window) = app.get_webview_window(&label) {
+        return reuse(window);
     }
     let asset_id = asset.id;
-    let read_only = asset.ocr_text.is_some();
-    std::thread::Builder::new()
-        .name("kiri-open-editor".into())
-        .spawn(move || {
-            // See open_asset: secondary WebViews must not be constructed from
-            // the synchronous IPC handler on Windows.
+    let qr_query = if recognize_qr { "&qr=1" } else { "" };
+    let mode = if asset.ocr_text.is_some() {
+        "&readonly=1"
+    } else {
+        match copy_intent {
+            Some(EditorCopyIntent::Completion) => "&copy=completion",
+            Some(EditorCopyIntent::Deferred) => "&copy=deferred",
+            None => "",
+        }
+    };
+    match WebviewWindowBuilder::new(
+        &app,
+        &label,
+        WebviewUrl::App(format!("index.html?window=editor&id={asset_id}{qr_query}{mode}").into()),
+    )
+    .title("kiri")
+    .inner_size(880.0, 620.0)
+    .min_inner_size(520.0, 420.0)
+    .resizable(true)
+    .shadow(true)
+    .decorations(true)
+    .build()
+    {
+        Ok(_) => {
+            log::info!("[editor] window opened asset_id={asset_id}");
+            Ok(())
+        }
+        Err(error) => {
+            // Another opener can win after our reuse check. Retain its draft.
             if let Some(window) = app.get_webview_window(&label) {
-                if let Err(error) = restore_editor_window(&window) {
-                    log::error!("[editor] window restore failed asset_id={asset_id}: {error}");
-                    return;
-                }
-                if recognize_qr {
-                    if let Err(error) = queue_editor_qr(&window, &app) {
-                        log::error!("[editor] QR request failed asset_id={asset_id}: {error}");
-                    }
-                }
-                return;
+                return reuse(window);
             }
-            let qr_query = if recognize_qr { "&qr=1" } else { "" };
-            let read_only_query = if read_only { "&readonly=1" } else { "" };
-            match WebviewWindowBuilder::new(
-                &app,
-                label,
-                WebviewUrl::App(format!("index.html?window=editor&id={asset_id}{qr_query}{read_only_query}").into()),
-            )
-            .title("kiri")
-            .inner_size(880.0, 620.0)
-            .min_inner_size(520.0, 420.0)
-            .resizable(true)
-            .shadow(true)
-            .decorations(true)
-            .build()
-            {
-                Ok(_) => log::info!("[editor] window opened asset_id={asset_id}"),
-                Err(error) => {
-                    // Another opener can win after our reuse check. Deliver
-                    // this QR intent to that window without replacing its draft.
-                    if recognize_qr {
-                        if let Some(window) = app.get_webview_window(&format!("editor-{asset_id}")) {
-                            if queue_editor_qr(&window, &app).is_ok() {
-                                return;
-                            }
-                        }
-                    }
-                    log::error!("[editor] window creation failed asset_id={asset_id}: {error}")
-                }
-            }
-        })
-        .map_err(|error| format!("The screenshot editor could not be opened: {error}"))?;
-    Ok(())
-}
-
-fn queue_editor_qr(window: &WebviewWindow, app: &AppHandle) -> Result<(), String> {
-    app.state::<AppState>()
-        .editor_qr_requests
-        .lock()
-        .unwrap()
-        .insert(window.label().to_string());
-    window
-        .emit_to(window.label(), "editor-recognize-qr", ())
-        .map_err(|_| "QR recognition failed.".to_string())
+            log::error!("[editor] window creation failed asset_id={asset_id}: {error}");
+            Err("The screenshot editor could not be opened.".into())
+        }
+    }
 }
 
 #[tauri::command]
-pub fn take_editor_qr_request(window: WebviewWindow, app: AppHandle) -> Result<bool, String> {
+pub fn take_editor_open_request(window: WebviewWindow, app: AppHandle) -> Result<Option<EditorOpenRequest>, String> {
     editor_window_id(&window)?;
     let state = app.state::<AppState>();
-    let requested = state.editor_qr_requests.lock().unwrap().remove(window.label());
+    let requested = state.editor_open_requests.lock().unwrap().remove(window.label());
     Ok(requested)
 }
 
@@ -1899,8 +1917,7 @@ fn export_gif_file(
 
     #[cfg(windows)]
     {
-        let _ = source_duration;
-        let (gif_path, encoded_duration) = crate::gif::export_gif_controlled(source_path, max_long_edge, fps, control, progress)
+        let (gif_path, encoded_duration) = crate::gif::export_gif_controlled(source_path, max_long_edge, fps, source_duration, control, progress)
             .map_err(|error| format!("{error:#}"))?;
         own_gif_export(gif_path, || {
             let (width, height) = if _source_width > 0 && _source_height > 0 {
@@ -2953,7 +2970,7 @@ pub fn confirm_capture(
     // Errors must be visible: show the library window before emitting.
     let (session, session_feedback) =
         match save_capture_confirmation(&state.capture, has_pending, capture_id, annotation_token,
-            |session| confirm_capture_inner(&app, &state, session, png, pixel_size, editable_project),
+            |session| confirm_capture_inner(&app, &state, session, png, pixel_size, editable_project, CaptureCopy::Immediate),
             |session| invalidate_capture_resources(&app, session)) {
             Ok(completed) => completed,
             Err(error) => {
@@ -3052,6 +3069,18 @@ fn capture_failure_requires_global_error(copied: bool) -> bool {
     !copied
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CaptureCopy {
+    Immediate,
+    AfterEdit,
+}
+
+impl CaptureCopy {
+    fn copy_now(self, write: impl FnOnce() -> bool) -> bool {
+        self == Self::Immediate && write()
+    }
+}
+
 fn confirm_capture_inner(
     app: &AppHandle,
     state: &AppState,
@@ -3059,6 +3088,7 @@ fn confirm_capture_inner(
     png: &[u8],
     pixel_size: (i64, i64),
     editable_project: Option<(Vec<u8>, AnnotationDocument)>,
+    copy: CaptureCopy,
 ) -> Result<CaptureCompletionFeedback, CaptureConfirmationFailure> {
     log::info!("confirm_capture: bytes={}", png.len());
 
@@ -3066,7 +3096,7 @@ fn confirm_capture_inner(
         app.get_webview_window(label)
             .and_then(|window| window.current_monitor().ok().flatten())
     });
-    let copied = match platform::write_image_to_clipboard(png) {
+    let copied = copy.copy_now(|| match platform::write_image_to_clipboard(png) {
         Ok(()) => {
             log::info!("confirm_capture: clipboard write complete");
             true
@@ -3075,7 +3105,7 @@ fn confirm_capture_inner(
             log::error!("confirm_capture: clipboard write failed: {error}");
             false
         }
-    };
+    });
 
     let (pixel_width, pixel_height) = pixel_size;
     let mut context = state.library.lock().unwrap();
@@ -3151,7 +3181,9 @@ fn confirm_capture_inner(
         }
     };
     emit_library_changed(app);
-    if png.len() <= crate::ocr_source::MAX_PREPARED_PNG_BYTES {
+    // The original may contain details the user is about to mask. Index only
+    // the committed editing result when the explicit Annotate path is taken.
+    if copy == CaptureCopy::Immediate && png.len() <= crate::ocr_source::MAX_PREPARED_PNG_BYTES {
         state.screenshot_ocr.enqueue(app, ocr_version);
     }
     log::info!(
@@ -3160,32 +3192,30 @@ fn confirm_capture_inner(
         copied
     );
 
-    let title = if copied {
+    let title = if copy == CaptureCopy::AfterEdit {
+        "Original saved locally. Not copied yet."
+    } else if copied {
         "Copied and Saved"
     } else {
         "Saved — Copy Failed"
     };
-    Ok(CaptureCompletionFeedback {
-        preview: CompletionPreviewDto::ready(
-            uuid::Uuid::new_v4().to_string(),
-            &asset,
-            title,
-            completion_asset_detail(&asset),
-            copied,
-        ),
-        monitor: completion_monitor,
-    })
+    let mut preview = CompletionPreviewDto::ready(
+        uuid::Uuid::new_v4().to_string(), &asset, title, completion_asset_detail(&asset), copied,
+    );
+    preview.copy_deferred = copy == CaptureCopy::AfterEdit;
+    Ok(CaptureCompletionFeedback { preview, monitor: completion_monitor })
 }
 
 /// Saves pixels assembled internally by the bounded scrolling document.
 /// Never accepts a renderer-provided image or relaxes normal capture IPC limits.
 pub(crate) fn save_scroll_capture(
     app: &AppHandle, session: &CaptureSession, png: &[u8], size: (u32, u32),
+    copy: CaptureCopy,
 ) -> Result<CompletionPreviewDto, String> {
     let state = app.state::<AppState>();
     let _transition = state.library_transition.lock().unwrap();
     confirm_capture_inner(app, &state, session, png,
-        (i64::from(size.0), i64::from(size.1)), None)
+        (i64::from(size.0), i64::from(size.1)), None, copy)
         .map(|feedback| feedback.preview)
         .map_err(|failure| failure.message)
 }
@@ -3236,6 +3266,29 @@ pub(crate) fn finalize_confirmed_capture_after_overlay_destroyed(app: &AppHandle
         present_saved_capture(app, completed.preview, completed.monitor, completed.pin_on_top);
         log::info!("confirm_capture: completion flow returned after overlay destruction");
     }
+}
+
+pub(crate) const EDITOR_OPEN_FAILED: &str = "Saved. Could not open the editor.";
+
+/// Only the explicit scrolling Annotate action opens this saved asset. If
+/// window creation fails, retry from the card without copying or importing it.
+pub(crate) fn edit_saved_capture(
+    app: &AppHandle,
+    mut preview: CompletionPreviewDto,
+    monitor: Option<Monitor>,
+) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = match preview.asset_id.clone() {
+            Some(id) => open_editor(app.clone(), id, None, Some(EditorCopyIntent::Deferred)).await,
+            None => Err("The saved screenshot is unavailable.".into()),
+        };
+        if let Err(error) = result {
+            log::error!("capture completion: editor failed: {error}");
+            preview.title = EDITOR_OPEN_FAILED.into();
+            show_completion_preview(&app, &preview, monitor);
+        }
+    });
 }
 
 /// Presents an already-saved capture after its capture windows have gone away
@@ -3480,6 +3533,7 @@ const EDITOR_REVISION_MISMATCH_ERROR: &str = "The screenshot changed after the e
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorSaveAction {
     Save,
+    SaveAndCopy,
     SaveAs,
 }
 
@@ -3489,6 +3543,7 @@ fn parse_editor_save_action(
 ) -> Result<EditorSaveAction, String> {
     match (value, has_save_token) {
         (Some("save"), false) => Ok(EditorSaveAction::Save),
+        (Some("save-and-copy"), false) => Ok(EditorSaveAction::SaveAndCopy),
         (Some("save-as"), true) => Ok(EditorSaveAction::SaveAs),
         _ => Err(EDITOR_ACTION_INVALID_ERROR.into()),
     }
@@ -3826,12 +3881,12 @@ pub fn update_asset(
             action_succeeded,
         });
     }
-    let mutation: Result<(String, bool), LibraryLocationError> = commit_editor_update(
+    let mutation: Result<_, LibraryLocationError> = commit_editor_update(
         || {
             crate::protocol::with_thumbnail_invalidation(&store, parsed, || {
                 let mut context = state.library.lock().unwrap();
                 let library = context.library_mut()?;
-                if let Some(source_png) = staged.replacement_source_png.as_deref() {
+                let saved = if let Some(source_png) = staged.replacement_source_png.as_deref() {
                     library.save_editor_cropped_snapshot(
                         &parsed,
                         &staged.revision_sha256,
@@ -3839,18 +3894,18 @@ pub fn update_asset(
                         source_png,
                         staged.output_size,
                         staged.document.has_marks().then_some(&document_value),
-                    )?;
+                    )?
                 } else {
                     library.save_editor_snapshot(
                         &parsed,
                         &staged.revision_sha256,
                         png,
                         staged.document.has_marks().then_some(&document_value),
-                    )?;
-                }
-                Ok::<String, LibraryLocationError>(
-                    library.load_editor_snapshot(&parsed)?.revision_sha256,
-                )
+                    )?
+                };
+                let revision = library.load_editor_snapshot(&parsed)?.revision_sha256;
+                let version = crate::ocr_source::OcrImageVersion::new(&context, parsed, saved.ocr_revision);
+                Ok::<_, LibraryLocationError>((revision, version))
             })
         },
         || {
@@ -3862,10 +3917,12 @@ pub fn update_asset(
             drop(annotations);
 
             debug_assert!(save_path.is_none());
-            true
+            // Keep the commit and its revision on clipboard failure. No
+            // additional render or re-read may substitute the original pixels.
+            editor_action != EditorSaveAction::SaveAndCopy || platform::write_image_to_clipboard(png).is_ok()
         },
     );
-    let (revision_sha256, action_succeeded) = match mutation {
+    let ((revision_sha256, version), action_succeeded) = match mutation {
         Ok(result) => result,
         Err(LibraryLocationError::Library(AssetLibraryError::AnnotationRevisionMismatch)) => {
             return Err(EDITOR_REVISION_MISMATCH_ERROR.into())
@@ -3874,10 +3931,35 @@ pub fn update_asset(
     };
     emit_asset_content_changed(&app, &parsed);
     emit_library_changed(&app);
+    if editor_action == EditorSaveAction::SaveAndCopy && png.len() <= crate::ocr_source::MAX_PREPARED_PNG_BYTES {
+        state.screenshot_ocr.enqueue(&app, version);
+    }
     Ok(EditorUpdateDto {
         revision_sha256,
         action_succeeded,
     })
+}
+
+#[tauri::command]
+pub fn retry_editor_copy(
+    window: WebviewWindow,
+    app: AppHandle,
+    revision_sha256: String,
+) -> Result<bool, String> {
+    let id = editor_window_id(&window)?;
+    if !is_annotation_revision(&revision_sha256) {
+        return Err(EDITOR_REVISION_MISMATCH_ERROR.into());
+    }
+    let state = app.state::<AppState>();
+    let png = {
+        let mut context = state.library.lock().unwrap();
+        let library = context.library().map_err(|error| error.to_string())?;
+        library.editor_rendered_at_revision(&id, &revision_sha256).map_err(|error| match error {
+            AssetLibraryError::AnnotationRevisionMismatch => EDITOR_REVISION_MISMATCH_ERROR.into(),
+            other => other.to_string(),
+        })?
+    };
+    Ok(platform::write_image_to_clipboard(&png).is_ok())
 }
 
 /// Update the display title and the managed asset's actual file name together.
@@ -4451,6 +4533,7 @@ fn discard_active_recording(mut active: ActiveRecording) {
 }
 
 fn cleanup_abandoned_recording(app: &AppHandle, abandoned: RecordingFlow) {
+    crate::recording_annotations::close_session(abandoned.ink);
     stop_click_monitor(app);
     stop_key_monitor(app);
     close_recording_windows(app);
@@ -4574,6 +4657,8 @@ fn create_control_panel(
     .position(frame.x, frame.y)
     .visible(false)
     .focused(false)
+    .focusable(cfg!(target_os = "linux"))
+    .accept_first_mouse(true)
     .decorations(false)
     .transparent(true)
     .always_on_top(true)
@@ -4603,12 +4688,13 @@ fn recording_region_frame(configuration: &RecordingConfiguration) -> Rect {
 pub fn position_recording_controls(
     app: AppHandle, window: WebviewWindow, session_id: uuid::Uuid,
     width: f64, height: f64, content_scale: f64, preserve_position: bool,
+    expand_up: Option<bool>,
 ) -> Result<RecordingControlsLayout, String> {
     if window.label() != "control-panel" {
         return Err("This command is unavailable from this window.".into());
     }
     if !width.is_finite() || !height.is_finite() || !content_scale.is_finite()
-        || !(96.0..=640.0).contains(&width) || !(40.0..=96.0).contains(&height)
+        || !(96.0..=900.0).contains(&width) || !(40.0..=196.0).contains(&height)
         || !(0.5..=8.0).contains(&content_scale) {
         return Err("Invalid recording control dimensions.".into());
     }
@@ -4640,13 +4726,19 @@ pub fn position_recording_controls(
         Rect::new(f64::from(area.position.x) / scale, f64::from(area.position.y) / scale,
             f64::from(area.size.width) / scale, f64::from(area.size.height) / scale)
     }).unwrap_or(configuration.screen_frame);
-    let preferred = if preserve_position {
-        let position = window.outer_position().map_err(|error| error.to_string())?;
-        Some((f64::from(position.x) / scale, f64::from(position.y) / scale))
-    } else { None };
     // WebView2 may include accessibility text scaling in its CSS pixel ratio.
     // Measure rendered content, rather than assuming it equals monitor DPI.
     let logical_size = (width * content_scale / scale, height * content_scale / scale);
+    let (preferred, anchor_bottom) = if preserve_position {
+        let position = window.outer_position().map_err(|error| error.to_string())?;
+        let size = window.outer_size().map_err(|error| error.to_string())?;
+        let current = Rect::new(f64::from(position.x) / scale, f64::from(position.y) / scale,
+            f64::from(size.width) / scale, f64::from(size.height) / scale);
+        let (origin, up) = crate::core::recording_controls::resize_at_controls(
+            work_area, current, logical_size, expand_up,
+        );
+        (Some(origin), Some(up))
+    } else { (None, None) };
     #[cfg(target_os = "linux")]
     let (frame, show_controls) = {
         let _ = (work_area, preferred);
@@ -4679,6 +4771,7 @@ pub fn position_recording_controls(
         return Ok(RecordingControlsLayout {
             max_width: ((work_area.width - margin * 2.0).max(1.0) * scale / content_scale).floor(),
             movable: false,
+            expand_up: false,
         });
     }
     #[cfg(target_os = "macos")]
@@ -4698,6 +4791,10 @@ pub fn position_recording_controls(
     let present = {
         let state = app.state::<AppState>();
         let mut recording = state.recording.lock().unwrap();
+        if recording.session_id != session_id || recording.is_finalizing {
+            return Err("This recording is no longer active.".into());
+        }
+        recording.ink.set_controls(frame, scale);
         recording.claim_controls_presentation(session_id)
     };
     if present {
@@ -4708,6 +4805,8 @@ pub fn position_recording_controls(
     Ok(RecordingControlsLayout {
         max_width: ((work_area.width - margin * 2.0).max(1.0) * scale / content_scale).floor(),
         movable: cfg!(not(target_os = "linux")),
+        expand_up: anchor_bottom.unwrap_or_else(||
+            crate::core::recording_controls::expand_controls_up(work_area, frame)),
     })
 }
 
@@ -4715,6 +4814,7 @@ pub fn position_recording_controls(
 #[serde(rename_all = "camelCase")]
 pub struct RecordingControlsLayout {
     max_width: f64,
+    expand_up: bool,
     /// Linux keeps the bar outside the encoded region, so it cannot be dragged
     /// into the selection. Other platforms preserve the current drag.
     movable: bool,
@@ -4935,10 +5035,11 @@ fn recording_start_error_notice(error: &str, resuming: bool) -> String {
 fn start_recorder(
     app: &AppHandle,
     configuration: &RecordingConfiguration,
+    session_id: uuid::Uuid,
     senders: RecorderSenders,
 ) -> Result<StartedRecorder, String> {
     #[cfg(any(windows, target_os = "linux"))]
-    let _ = app;
+    let _ = (app, session_id);
     #[cfg(target_os = "macos")]
     let ripple_excepted = ["ripple", "keys"]
         .into_iter()
@@ -4953,11 +5054,13 @@ fn start_recorder(
             configuration.backing_scale,
             configuration.options.clone(),
             &ripple_excepted,
+            crate::recording_annotations::capture_window_id(app, session_id),
             senders.video,
             senders.system_audio,
             senders.microphone,
         )
         .map_err(|e| e.to_string())?;
+        crate::recording_annotations::check_capture(app, session_id, recorder.ink_included);
         let float_audio = crate::record::AudioSpec {
             sample_rate: 48_000,
             channels: 2,
@@ -5143,9 +5246,8 @@ fn spawn_recording_clock(app: &AppHandle, session_id: uuid::Uuid) {
     let handle = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(250));
-        #[cfg(target_os = "linux")]
-        if let Err(error) = stop_failed_linux_recording(&handle, session_id) {
-            log::error!("recording: failed Linux session cleanup: {error}");
+        if let Err(error) = stop_failed_recording(&handle, session_id) {
+            log::error!("recording: failed session cleanup: {error}");
         }
         let should_continue = {
             let state = handle.state::<AppState>();
@@ -5167,6 +5269,7 @@ fn spawn_recording_clock(app: &AppHandle, session_id: uuid::Uuid) {
         if !should_continue {
             break;
         }
+        crate::recording_annotations::watchdog(&handle, session_id);
     });
 }
 
@@ -5254,6 +5357,8 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
             if configuration.options.shows_keystrokes {
                 create_keys_window(&app, &configuration)?;
             }
+            #[cfg(not(target_os = "linux"))]
+            crate::recording_annotations::prepare(&app, &configuration, session_id);
             Ok(())
         }
     };
@@ -5353,7 +5458,7 @@ pub async fn begin_recording(app: AppHandle, session_id: Option<uuid::Uuid>) -> 
     ));
 
     let (senders, receivers) = recording_channels(configuration.options.clone());
-    let mut started = match start_recorder(&app, &configuration, senders) {
+    let mut started = match start_recorder(&app, &configuration, session_id, senders) {
         Ok(started) => started,
         Err(error) => {
             log::error!("recording: start_recorder failed: {error}");
@@ -5429,7 +5534,7 @@ pub async fn pause_recording(app: AppHandle) -> Result<(), String> {
 
 async fn pause_recording_session(app: AppHandle, expected_session: Option<uuid::Uuid>) -> Result<(), String> {
     log::info!("pause_recording: called");
-    let active = {
+    let (active, session_id) = {
         let state = app.state::<AppState>();
         let mut recording = state.recording.lock().unwrap();
         if !recording.accepts_recording_action(expected_session)
@@ -5441,8 +5546,9 @@ async fn pause_recording_session(app: AppHandle, expected_session: Option<uuid::
         recording.is_recording = false;
         recording.is_transitioning = true;
         emit_recording_state(&app, &recording);
-        recording.active.take()
+        (recording.active.take(), recording.session_id)
     };
+    crate::recording_annotations::pause(&app, session_id);
     let Some(mut active) = active else {
         let error = "The active recording session is unavailable.".to_string();
         reset_recording_session(&app);
@@ -5586,7 +5692,7 @@ async fn resume_recording_session(app: AppHandle, expected_session: Option<uuid:
         return Ok(());
     }
 
-    let configuration = {
+    let (configuration, session_id) = {
         let state = app.state::<AppState>();
         let mut recording = state.recording.lock().unwrap();
         if !recording.accepts_recording_action(expected_session)
@@ -5598,7 +5704,7 @@ async fn resume_recording_session(app: AppHandle, expected_session: Option<uuid:
         };
         recording.is_transitioning = true;
         emit_recording_state(&app, &recording);
-        configuration
+        (configuration, recording.session_id)
     };
 
     // Resolve the encoder before recreating bounded capture channels. A
@@ -5620,7 +5726,7 @@ async fn resume_recording_session(app: AppHandle, expected_session: Option<uuid:
     ));
 
     let (senders, receivers) = recording_channels(configuration.options.clone());
-    let mut started = match start_recorder(&app, &configuration, senders) {
+    let mut started = match start_recorder(&app, &configuration, session_id, senders) {
         Ok(started) => started,
         Err(error) => {
             log::error!("recording: start_recorder failed: {error}");
@@ -5676,14 +5782,15 @@ pub(crate) async fn perform_recording_shortcut(
 ) -> Result<(), String> {
     match action {
         ShortcutAction::RecordingStop => stop_recording_session(app, None, Some(session_id)),
+        ShortcutAction::RecordingDraw | ShortcutAction::RecordingClear if !paused =>
+            crate::recording_annotations::shortcut(&app, session_id, action == ShortcutAction::RecordingClear),
         ShortcutAction::RecordingPauseResume if paused => resume_recording_session(app, Some(session_id)).await,
         ShortcutAction::RecordingPauseResume => pause_recording_session(app, Some(session_id)).await,
         _ => Ok(()),
     }
 }
 
-#[cfg(target_os = "linux")]
-fn stop_failed_linux_recording(app: &AppHandle, session_id: uuid::Uuid) -> Result<(), String> {
+fn stop_failed_recording(app: &AppHandle, session_id: uuid::Uuid) -> Result<(), String> {
     stop_recording_session(app.clone(), Some(session_id), Some(session_id))
 }
 
@@ -5718,7 +5825,8 @@ fn stop_recording_session(
 
     let (
         segments,
-        active,
+        mut active,
+        ink,
         needs_active_segment,
         return_pid,
         was_kiri_frontmost,
@@ -5730,19 +5838,8 @@ fn stop_recording_session(
         let state = app.state::<AppState>();
         let mut recording = state.recording.lock().unwrap();
         if !recording.accepts_recording_action(expected_session) { return Ok(()); }
-        #[cfg(target_os = "linux")]
-        if let Some(expected_session) = failed_session {
-            if recording.session_id != expected_session
-                || !recording
-                    .active
-                    .as_ref()
-                    .is_some_and(|active| {
-                        active.recorder.as_ref().is_some_and(|recorder| recorder.unexpected_failure().is_some())
-                            || active.encoder.as_ref().is_some_and(|encoder| encoder.unexpected_failure().is_some())
-                    })
-            {
-                return Ok(());
-            }
+        if failed_session.is_some_and(|id| !recording.capture_failed(id)) {
+            return Ok(());
         }
         if !(recording.is_recording || recording.is_paused) || recording.is_transitioning {
             return Ok(());
@@ -5781,6 +5878,7 @@ fn stop_recording_session(
         (
             recording.take_completed_segments(),
             recording.active.take(),
+            std::mem::take(&mut recording.ink),
             needs_active_segment,
             recording.return_pid,
             recording.was_kiri_frontmost,
@@ -5795,6 +5893,7 @@ fn stop_recording_session(
         )
     };
 
+    crate::recording_annotations::release(&ink);
     stop_click_monitor(&app);
     stop_key_monitor(&app);
     close_recording_windows(&app);
@@ -5821,7 +5920,7 @@ fn stop_recording_session(
         let _save_job = save_job;
         let mut failure = None;
         let mut final_segments = segments;
-        if let Some(mut active) = active {
+        if let Some(active) = active.as_mut() {
             #[cfg(target_os = "linux")]
             {
                 failure = active.encoder.as_ref().and_then(|encoder| encoder.unexpected_failure());
@@ -5837,6 +5936,11 @@ fn stop_recording_session(
                 }
                 None => {}
             }
+        }
+        // The source no longer samples the desktop. Remove visible marks
+        // immediately even when the encoder needs time to drain or cancel.
+        crate::recording_annotations::close_session(ink);
+        if let Some(mut active) = active {
             if failure.is_none() {
                 match active.encoder.take() {
                     Some(encoder) => match encoder.finish() {
@@ -6310,7 +6414,7 @@ fn require_known_frontend_window(window: &WebviewWindow) -> Result<(), String> {
     if matches!(
         label,
         "library" | "overlay" | "countdown" | "control-panel" | "recording-region" | "ripple" | "confirm" | "toast"
-            | "keys"
+            | "keys" | "recording-ink"
     ) || ["viewer-", "editor-"]
         .iter()
         .any(|prefix| label.starts_with(prefix))
@@ -6590,7 +6694,7 @@ pub fn reset_action_shortcut(
     window: WebviewWindow,
     action: ShortcutAction,
 ) -> Result<Vec<ShortcutSettingDto>, String> {
-    set_action_shortcut(window, action, Some(action.default_binding().to_string()))
+    set_action_shortcut(window, action, action.default_binding().map(|key| key.to_string()))
 }
 
 #[tauri::command]
@@ -7225,6 +7329,20 @@ mod command_security_tests {
     }
 
     #[test]
+    fn annotate_defers_clipboard_access_including_when_save_fails() {
+        let writes = Cell::new(0);
+        let write = || {
+            writes.set(writes.get() + 1);
+            true
+        };
+        assert!(!super::CaptureCopy::AfterEdit.copy_now(write));
+        assert_eq!(commit_editor_update(|| Err::<(), _>("save failed"), write), Err("save failed"));
+        assert_eq!(writes.get(), 0);
+        assert!(super::CaptureCopy::Immediate.copy_now(write));
+        assert_eq!(writes.get(), 1);
+    }
+
+    #[test]
     fn editor_save_action_matches_its_native_destination() {
         assert_eq!(
             parse_editor_save_action(None, false).unwrap_err(),
@@ -7239,6 +7357,8 @@ mod command_security_tests {
             EditorSaveAction::SaveAs
         );
         assert!(parse_editor_save_action(Some("save"), true).is_err());
+        assert_eq!(parse_editor_save_action(Some("save-and-copy"), false).unwrap(), EditorSaveAction::SaveAndCopy);
+        assert!(parse_editor_save_action(Some("save-and-copy"), true).is_err());
         assert!(parse_editor_save_action(Some("save-as"), false).is_err());
     }
 

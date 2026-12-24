@@ -35,6 +35,7 @@ interface CompletionPreviewPayload {
   detail: string;
   gifEligible: boolean;
   copied: boolean;
+  copyDeferred: boolean;
 }
 
 interface UndoState {
@@ -80,6 +81,7 @@ function initialCompletionFromUrl(): CompletionPreviewPayload | null {
     detail: params.get("detail") ?? "",
     gifEligible: booleanParam(params, "gifEligible"),
     copied: booleanParam(params, "copied"),
+    copyDeferred: booleanParam(params, "copyDeferred"),
   };
 }
 
@@ -420,7 +422,7 @@ export function ToastWindow(props: { title?: string; symbol?: string; dwellMs?: 
       "open",
       () =>
         visibleCompletion.kind === "image"
-          ? api.openEditor(assetId)
+          ? api.openEditor(assetId, false, visibleCompletion.copyDeferred ? "deferred" : "completion")
           : api.openAsset(assetId),
       () => hideWindow(),
     );
@@ -432,7 +434,7 @@ export function ToastWindow(props: { title?: string; symbol?: string; dwellMs?: 
       setCopiedNow(true);
       const current = completionRef.current;
       if (!current || current.id !== visibleCompletion.id) return;
-      const copiedCompletion = { ...current, copied: true };
+      const copiedCompletion = { ...current, copied: true, copyDeferred: false };
       completionRef.current = copiedCompletion;
       setCompletion(copiedCompletion);
     });
@@ -518,6 +520,11 @@ export function ToastWindow(props: { title?: string; symbol?: string; dwellMs?: 
                     alt=""
                     draggable={false}
                   />
+                )}
+                {visibleCompletion.kind === "image" && (
+                  <span className="kiri-completion-annotate" aria-hidden="true">
+                    <KiriIcon name="pencil.tip" size={12} /><span>{t("Annotate")}</span>
+                  </span>
                 )}
                 {(visibleCompletion.kind === "video" || visibleCompletion.kind === "gif") && (
                   <span className="kiri-completion-play" aria-hidden="true">
@@ -746,6 +753,21 @@ function ToastStyles() {
         display: block;
         object-fit: contain;
       }
+
+      .kiri-completion-annotate {
+        position: absolute;
+        inset: auto 0 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 5px 3px;
+        background: rgba(0, 0, 0, 0.72);
+        color: white;
+        font: 500 11px/14px var(--kiri-font-ui);
+      }
+      .kiri-completion-annotate svg { flex: none; }
+      .kiri-completion-annotate span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
       .kiri-completion-play {
         position: absolute;

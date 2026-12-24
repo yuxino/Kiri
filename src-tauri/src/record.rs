@@ -548,7 +548,7 @@ impl ActiveRecordingClock {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 fn recording_frame_count(elapsed: Duration, fps: u32) -> i64 {
     // At least one frame represents even a very short completed recording.
     let count = elapsed.as_nanos().saturating_mul(u128::from(fps))
@@ -811,29 +811,31 @@ impl MacosNativeSegmentEncoder {
         let worker_shutdown = Arc::clone(&shutdown);
         let system_spec = config.audio;
         let microphone_spec = config.mic;
+        // Pausing ends this segment and resuming starts a fresh clock.
+        let started = Instant::now();
+        let fps = config.fps;
+        let frame_interval = Duration::from_secs_f64(1.0 / f64::from(fps));
         let worker = std::thread::spawn(move || -> Result<()> {
             let mut encoder = encoder;
-            let mut frame_index = 0i64;
+            let mut latest_frame = None;
+            let mut next_frame_index = 0i64;
+            let mut changed = false;
             let mut mixer = NativeAudioMixer::new(system_spec.is_some(), microphone_spec.is_some());
             let mut resamplers = [NativeAudioResampler::default(), NativeAudioResampler::default()];
-            while let Ok(input) = input_rx.recv() {
+            loop {
+                let input = input_rx.recv_timeout(frame_interval);
                 if worker_shutdown.load(Ordering::Acquire) {
                     encoder.cancel();
                     return Ok(());
                 }
+                let closed = matches!(input, Err(mpsc::RecvTimeoutError::Disconnected));
+                let elapsed = started.elapsed();
                 match input {
-                    MacosNativeInput::Video(frame) => {
-                        if !encoder
-                            .append_video(&frame, frame_index)
-                            .context("macOS H.264 encoder rejected a video frame")?
-                        {
-                            log::warn!(
-                                "record: macOS encoder dropped a video frame under backpressure"
-                            );
-                        }
-                        frame_index = frame_index.saturating_add(1);
+                    Ok(MacosNativeInput::Video(frame)) => {
+                        latest_frame = Some(frame);
+                        changed = true;
                     }
-                    MacosNativeInput::Audio(index, bytes) => {
+                    Ok(MacosNativeInput::Audio(index, bytes)) => {
                         let spec = if index == 0 {
                             system_spec
                         } else {
@@ -850,6 +852,29 @@ impl MacosNativeSegmentEncoder {
                             }
                         }
                     }
+                    Err(_) => {}
+                }
+                // ScreenCaptureKit's frame interval is a rate limit. Unchanged displays
+                // may produce no pixels for seconds. Hold the last image on the MP4
+                // timeline, refreshing it occasionally to let audio keep interleaving
+                // without copying a full Retina frame 30 times per idle second.
+                if let Some(frame) = latest_frame.as_ref() {
+                    let target = recording_frame_count(elapsed, fps) - 1;
+                    let index = if next_frame_index == 0 { 0 } else { target };
+                    let refresh = index - next_frame_index + 1 >= i64::from(fps.div_ceil(4));
+                    if index >= next_frame_index && (changed || refresh || closed) {
+                        if encoder.append_video(frame, index)
+                            .context("macOS H.264 encoder rejected a video frame")?
+                        {
+                            changed = false;
+                            next_frame_index = index + 1;
+                        } else {
+                            log::warn!("record: macOS encoder dropped a video frame under backpressure");
+                        }
+                    }
+                }
+                if closed {
+                    break;
                 }
             }
             if worker_shutdown.load(Ordering::Acquire) {
@@ -1301,6 +1326,87 @@ mod tests {
         assert_eq!(recording_frame_count(Duration::from_secs(1), 30), 30);
         assert_eq!(recording_frame_count(Duration::from_millis(1001), 30), 31);
         assert_eq!(recording_frame_count(Duration::from_secs(3600), 30), 108000);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_static_recording_preserves_elapsed_time_and_late_screen_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("static.mp4");
+        let config = EncoderConfig {
+            width: 128, height: 96, fps: 30, bitrate: 500_000, audio: None, mic: None,
+        };
+        let (tx, rx) = mpsc::sync_channel(2);
+        let encoder = SegmentEncoder::start_macos_native(&config, path.clone(), rx, None, None).unwrap();
+        let started = Instant::now();
+        // ScreenCaptureKit need not deliver pixels until the display changes again.
+        tx.send([0, 0, 255, 255].repeat(128 * 96)).unwrap();
+        std::thread::sleep(Duration::from_millis(600));
+        let changed = started.elapsed();
+        tx.send([0, 255, 0, 255].repeat(128 * 96)).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let expected = started.elapsed();
+        drop(tx);
+        assert_eq!(encoder.finish().unwrap(), path);
+        let seconds = probe_video_native(&path).unwrap().2.unwrap();
+        assert!((seconds - expected.as_secs_f64()).abs() < 0.15,
+            "encoded duration {seconds}, active elapsed {expected:?}");
+
+        // Padding only the tail would still show the change too early.
+        assert_green_transition(&path, changed);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_static_recording_with_audio_keeps_only_the_two_active_segments() {
+        let folder = tempfile::tempdir().unwrap();
+        let spec = AudioSpec { sample_rate: 48_000, channels: 2, format: AudioSampleFormat::F32 };
+        let config = EncoderConfig {
+            width: 128, height: 96, fps: 30, bitrate: 500_000, audio: Some(spec), mic: None,
+        };
+        let segment = |name: &str, color: [u8; 4]| {
+            let (tx, rx) = mpsc::sync_channel(2);
+            let (audio_tx, audio_rx) = bounded_audio_channel();
+            audio_tx.configure(spec).unwrap();
+            let encoder = SegmentEncoder::start_macos_native(
+                &config, folder.path().join(name), rx, Some(audio_rx), None,
+            ).unwrap();
+            let start = Instant::now();
+            tx.send(color.repeat(128 * 96)).unwrap();
+            for tick in 1..=15 {
+                let due = Duration::from_millis(tick * 40);
+                std::thread::sleep(due.saturating_sub(start.elapsed()));
+                audio_tx.try_send(vec![0; 1_920 * 2 * 4]).unwrap(); // 40 ms of stereo silence.
+            }
+            let elapsed = start.elapsed();
+            drop((tx, audio_tx));
+            (encoder.finish().unwrap(), elapsed)
+        };
+        let (red, first) = segment("before.mp4", [0, 0, 255, 255]);
+        std::thread::sleep(Duration::from_millis(350)); // Paused between segments.
+        let (green, second) = segment("after.mp4", [0, 255, 0, 255]);
+        let path = folder.path().join("resumed.mp4");
+        merge_segments_native(&[red, green], &path).unwrap();
+        let seconds = probe_video_native(&path).unwrap().2.unwrap();
+        assert!((seconds - (first + second).as_secs_f64()).abs() < 0.2,
+            "encoded duration {seconds}, active segments {first:?} and {second:?}");
+        assert_green_transition(&path, first);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn assert_green_transition(path: &Path, changed: Duration) {
+        use image::AnimationDecoder;
+
+        let (gif, ..) = crate::macos_media::export_gif(path, 64, 10).unwrap();
+        let gif = tempfile::TempPath::try_from_path(gif).unwrap();
+        let reader = std::io::BufReader::new(std::fs::File::open(&gif).unwrap());
+        let mut frames = image::codecs::gif::GifDecoder::new(reader).unwrap().into_frames();
+        let green = frames.position(|frame| {
+            let pixel = frame.unwrap().buffer().get_pixel(10, 10).0;
+            pixel[1] > pixel[0]
+        }).expect("the second screen update should be visible");
+        assert!((green as f64 / 10.0 - changed.as_secs_f64()).abs() < 0.2,
+            "first green GIF frame {green}, screen changed at {changed:?}");
     }
 
     #[cfg(windows)]

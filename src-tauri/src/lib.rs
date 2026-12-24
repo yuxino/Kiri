@@ -39,6 +39,7 @@ mod media_playback;
 #[cfg(windows)]
 mod media_source_windows;
 mod record;
+mod recording_annotations;
 mod scroll_capture;
 mod remote_ocr;
 mod shortcut_settings;
@@ -199,7 +200,7 @@ pub fn run() {
                         state.qr_requests.clear(label);
                         state.editor_annotations.lock().unwrap().remove(label);
                         state.editor_save_destinations.lock().unwrap().remove(label);
-                        state.editor_qr_requests.lock().unwrap().remove(label);
+                        state.editor_open_requests.lock().unwrap().remove(label);
                         let destroyed_overlay = {
                             let mut capture = state.capture.lock().unwrap();
                             capture.destroy_overlay(label)
@@ -303,7 +304,7 @@ pub fn run() {
             commands::open_asset,
             commands::pin_asset,
             commands::open_editor,
-            commands::take_editor_qr_request,
+            commands::take_editor_open_request,
             commands::reveal_asset,
             commands::convert_to_gif,
             commands::cancel_gif_conversion,
@@ -325,6 +326,7 @@ pub fn run() {
             commands::get_asset_annotation_project,
             commands::prepare_asset_annotation,
             commands::update_asset,
+            commands::retry_editor_copy,
             commands::rename_asset,
             commands::edit_asset_tag,
             commands::edit_asset_tags,
@@ -359,6 +361,10 @@ pub fn run() {
             commands::start_recording_flow,
             commands::recording_countdown_ready,
             commands::get_recording_state,
+            recording_annotations::get_recording_ink,
+            recording_annotations::recording_ink_ready,
+            recording_annotations::set_recording_ink,
+            recording_annotations::report_recording_ink,
             commands::position_recording_controls,
             commands::cancel_recording_flow,
             commands::begin_recording,
@@ -519,6 +525,8 @@ pub fn ensure_click_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     let callback: std::sync::Arc<dyn Fn(f64, f64) + Send + Sync> =
         std::sync::Arc::new(move |x, y| {
+            #[cfg(target_os = "macos")]
+            let y = main_height - y;
             // Read the active recording configuration.
             let (active, region, frame, scale) = {
                 let state = handle.state::<AppState>();
@@ -526,6 +534,7 @@ pub fn ensure_click_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
                 let config = recording.configuration.as_ref();
                 (
                     recording.is_recording
+                        && !recording.ink.suppress_click(x, y)
                         && config.map(|c| c.options.highlights_clicks).unwrap_or(false),
                     config.map(|c| c.region),
                     config.map(|c| c.screen_frame),
@@ -542,7 +551,7 @@ pub fn ensure_click_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
             // Platform callbacks deliver platform-native global coordinates:
             // macOS Quartz bottom-left points; Windows/Linux physical pixels.
             #[cfg(target_os = "macos")]
-            let (gx, gy) = (x, main_height - y);
+            let (gx, gy) = (x, y);
             #[cfg(any(windows, target_os = "linux"))]
             let (gx, gy) = (x / scale, y / scale);
             #[cfg(target_os = "macos")]
@@ -566,7 +575,7 @@ pub fn ensure_click_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
 /// Event contract with the overlay window (`index.html?window=keys`): event
 /// `keys-press`, payload `{ "combo": "<keycap label>" }`. It is emitted only
 /// while a recording is actively capturing, for the first key-down of a
-/// non-modifier key, and never for Kiri's own pause/stop shortcuts. The label
+/// non-modifier key, and never for Kiri's own recording shortcuts. The label
 /// is formatted here and exists only for the overlay: it is never logged or
 /// written anywhere.
 pub fn ensure_key_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
@@ -603,15 +612,10 @@ pub fn ensure_key_monitor(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 /// Kiri's own recording controls must stay out of the exported video, so the
-/// keys that pause or stop the recording are never shown in the overlay.
+/// keys that control recording or annotations stay out of the overlay.
 fn is_recording_control_shortcut(app: &tauri::AppHandle, stroke: &crate::core::key_combo::KeyStroke) -> bool {
-    [
-        shortcut_settings::ShortcutAction::RecordingPauseResume,
-        shortcut_settings::ShortcutAction::RecordingStop,
-    ]
-    .into_iter()
-    .filter_map(|action| shortcut_settings::current(app, action))
-    .any(|shortcut| stroke.matches_shortcut(shortcut))
+    app.state::<shortcut_settings::ShortcutBindings>()
+        .matches_recording_control(|key| stroke.matches_shortcut(key))
 }
 
 /// Explicit local commands use the same guarded action dispatch as native
@@ -1091,7 +1095,8 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
         ShortcutAction::Capture => schedule_capture_start(app, source),
         ShortcutAction::Record => schedule_capture_mode(app, source, state::CaptureMode::Record),
         ShortcutAction::Ocr => schedule_capture_mode(app, source, state::CaptureMode::Ocr),
-        ShortcutAction::RecordingPauseResume | ShortcutAction::RecordingStop => {
+        ShortcutAction::RecordingPauseResume | ShortcutAction::RecordingStop
+        | ShortcutAction::RecordingDraw | ShortcutAction::RecordingClear => {
             let epoch = app.state::<shortcut_settings::ShortcutBindings>().recording_epoch();
             let app = app.clone();
             std::mem::drop(tauri::async_runtime::spawn(async move {

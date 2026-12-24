@@ -264,10 +264,21 @@ struct FinishRequest {
     reply: mpsc::Sender<Result<(), String>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CompletionDestination {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CompletionDestination {
     Preview,
     Pin,
+    Edit,
+}
+
+impl CompletionDestination {
+    fn copy_policy(self) -> crate::commands::CaptureCopy {
+        match self {
+            Self::Edit => crate::commands::CaptureCopy::AfterEdit,
+            Self::Preview | Self::Pin => crate::commands::CaptureCopy::Immediate,
+        }
+    }
 }
 
 struct CompletedCapture {
@@ -293,8 +304,12 @@ impl Requests {
         if self.saving || self.finishing {
             return Err("Scrolling capture is already finishing.".into());
         }
-        if request.allow_partial && request.destination == CompletionDestination::Pin {
-            return Err(PIN_PARTIAL.into());
+        if request.allow_partial {
+            match request.destination {
+                CompletionDestination::Pin => return Err(PIN_PARTIAL.into()),
+                CompletionDestination::Edit => return Err(RECONNECT.into()),
+                CompletionDestination::Preview => {}
+            }
         }
         self.finishing = true;
         self.finish = Some(request);
@@ -520,13 +535,8 @@ pub async fn finish_scroll_capture(
     app: AppHandle,
     session_id: uuid::Uuid,
     allow_partial: bool,
-    pin_on_top: Option<bool>,
+    destination: CompletionDestination,
 ) -> Result<(), String> {
-    let destination = if pin_on_top.unwrap_or(false) {
-        CompletionDestination::Pin
-    } else {
-        CompletionDestination::Preview
-    };
     finish_session(owner(&window, &app, session_id)?, allow_partial, destination).await
 }
 
@@ -1127,7 +1137,7 @@ fn run(
             session.requests.lock().unwrap().finish_failed();
             let _ = request
                 .reply
-                .send(Err("Stop scrolling briefly, then choose Done.".into()));
+                .send(Err("Pause scrolling and try again.".into()));
             continue;
         }
         if !frozen {
@@ -1211,8 +1221,9 @@ fn run(
         }
         session.status.lock().unwrap().phase = "saving";
         let size = image.dimensions();
-        let result = encode(image)
-            .and_then(|png| crate::commands::save_scroll_capture(app, capture, &png, size));
+        let result = encode(image).and_then(|png| {
+            crate::commands::save_scroll_capture(app, capture, &png, size, request.destination.copy_policy())
+        });
         match result {
             Ok(preview) => {
                 if let Some(asset_id) = preview.asset_id.as_ref()
@@ -1420,12 +1431,15 @@ fn completion_after_teardown(
     mut completed: CompletedCapture,
     capture_windows_gone: bool,
 ) -> CompletedCapture {
-    if completed.destination == CompletionDestination::Pin && !capture_windows_gone {
-        // Keep the saved asset available, but do not open a reference while
-        // capture windows still own their native resources. The completion
-        // card retains its ordinary Pin action for an explicit later retry.
+    if !capture_windows_gone {
+        // Keep the saved asset and original clipboard policy. Don't open
+        // secondary windows while capture windows still own native resources.
+        completed.preview.title = match completed.destination {
+            CompletionDestination::Preview => return completed,
+            CompletionDestination::Pin => "Could not pin this screenshot.",
+            CompletionDestination::Edit => crate::commands::EDITOR_OPEN_FAILED,
+        }.into();
         completed.destination = CompletionDestination::Preview;
-        completed.preview.title = "Could not pin this screenshot.".into();
     }
     completed
 }
@@ -1503,12 +1517,16 @@ fn cleanup(
         crate::commands::restore_capture_origin(&app, &hidden, was_front, pid);
         if let Some(completed) = completion {
             let completed = completion_after_teardown(completed, capture_windows_gone);
-            crate::commands::present_saved_capture(
-                &app,
-                completed.preview,
-                monitor,
-                completed.destination == CompletionDestination::Pin,
-            );
+            if completed.destination == CompletionDestination::Edit {
+                crate::commands::edit_saved_capture(&app, completed.preview, monitor);
+            } else {
+                crate::commands::present_saved_capture(
+                    &app,
+                    completed.preview,
+                    monitor,
+                    completed.destination == CompletionDestination::Pin,
+                );
+            }
         }
         Ok(())
     });
@@ -1998,10 +2016,13 @@ mod tests {
     }
 
     #[test]
-    fn direct_pin_requires_removed_capture_windows_and_otherwise_retains_retryable_asset() {
+    fn direct_actions_require_removed_capture_windows_and_otherwise_retain_retryable_asset() {
         for capture_windows_gone in [false, true] {
-            for destination in [CompletionDestination::Preview, CompletionDestination::Pin] {
+            for destination in [CompletionDestination::Preview, CompletionDestination::Pin, CompletionDestination::Edit] {
+                let deferred = destination == CompletionDestination::Edit;
+                assert_eq!(destination.copy_policy() == crate::commands::CaptureCopy::AfterEdit, deferred);
                 for copied in [false, true] {
+                    if deferred && copied { continue; }
                     let preview = CompletionPreviewDto {
                         id: "completed-scroll".into(),
                         phase: "ready".into(),
@@ -2011,17 +2032,22 @@ mod tests {
                         detail: "1200 × 5400".into(),
                         gif_eligible: false,
                         copied,
+                        copy_deferred: deferred,
                     };
                     let mut expected_preview = serde_json::to_value(&preview).unwrap();
-                    let pin_blocked = destination == CompletionDestination::Pin && !capture_windows_gone;
-                    if pin_blocked {
-                        expected_preview["title"] = "Could not pin this screenshot.".into();
+                    let blocked = destination != CompletionDestination::Preview && !capture_windows_gone;
+                    if blocked {
+                        expected_preview["title"] = if deferred {
+                            crate::commands::EDITOR_OPEN_FAILED.into()
+                        } else {
+                            "Could not pin this screenshot.".into()
+                        };
                     }
                     let completed = completion_after_teardown(
                         CompletedCapture { preview, destination }, capture_windows_gone,
                     );
                     assert_eq!(completed.destination,
-                        if pin_blocked { CompletionDestination::Preview } else { destination });
+                        if blocked { CompletionDestination::Preview } else { destination });
                     assert_eq!(serde_json::to_value(completed.preview).unwrap(), expected_preview,
                         "teardown fallback must preserve the saved asset, copied state and ready card");
                 }
@@ -2378,6 +2404,8 @@ mod tests {
         for (first_destination, other_destination) in [
             (CompletionDestination::Preview, CompletionDestination::Pin),
             (CompletionDestination::Pin, CompletionDestination::Preview),
+            (CompletionDestination::Edit, CompletionDestination::Preview),
+            (CompletionDestination::Pin, CompletionDestination::Edit),
         ] {
             let mut requests = Requests::default();
             let (first, first_reply) = make_request(first_destination);
@@ -2403,7 +2431,7 @@ mod tests {
     }
 
     #[test]
-    fn partial_pin_is_rejected_without_claiming_the_finish_gate() {
+    fn partial_pin_and_edit_are_rejected_without_claiming_the_finish_gate() {
         let mut requests = Requests::default();
         let (reply, _) = mpsc::channel();
         let error = requests.finish(FinishRequest {
@@ -2413,6 +2441,14 @@ mod tests {
             reply,
         }).unwrap_err();
         assert_eq!(error, PIN_PARTIAL);
+        assert!(!requests.finishing && requests.finish.is_none());
+        let (reply, _) = mpsc::channel();
+        assert!(requests.finish(FinishRequest {
+            since: Instant::now(),
+            allow_partial: true,
+            destination: CompletionDestination::Edit,
+            reply,
+        }).is_err());
         assert!(!requests.finishing && requests.finish.is_none());
 
         let (reply, _) = mpsc::channel();

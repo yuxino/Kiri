@@ -1,4 +1,8 @@
 /* Image navigation is independent of annotation/document coordinates. */
+.kiri-image-editor-actions .kiri-image-editor-copy { display:inline-flex; align-items:center; justify-content:center; min-height:32px; gap:5px; padding:4px 10px; font-size:12px; }
+.kiri-image-editor-tools[inert] { opacity:.45; }
+.kiri-image-editor-status { flex:none; display:flex; align-items:center; justify-content:center; gap:8px; min-height:29px; box-sizing:border-box; padding:3px 10px; border-bottom:1px solid #303030; background:#151515; color:#d2d2d2; font:500 12px/1.4 var(--kiri-font-ui); text-align:center; overflow-wrap:anywhere; }
+.kiri-image-editor-status[role="alert"] { color:color-mix(in srgb, var(--kiri-coral) 54%, white); }
 .kiri-image-editor-stage { flex:1; min-width:0; min-height:0; position:relative; background:#171717; }
 .kiri-image-editor-viewport { position:absolute; inset:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#666 #171717; outline:none; }
 .kiri-image-editor-viewport[data-pan-ready] *, .kiri-image-editor-viewport[data-pan-ready] { cursor:grab !important; }

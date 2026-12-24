@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "La capture défilante n’est pas disponible sur ce bureau.",
   "Remove annotations before starting scrolling capture.": "Supprimez les annotations avant de démarrer la capture défilante.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Capture arrêtée. Enregistrez la zone capturée ou annulez.",
-  "Stop scrolling briefly, then choose Done.": "Arrêtez de défiler, puis choisissez Terminé.",
+  "Pause scrolling and try again.": "Arrêtez le défilement un instant, puis réessayez.",
   "No scrolling content has been captured yet.": "Aucun contenu n’a encore été capturé.",
   "Could not start scrolling capture.": "Impossible de démarrer la capture défilante.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "La capture défilante nécessite Windows 10 version 2004 ou une version ultérieure.",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Cette option peut aider si les raccourcis ne fonctionnent pas dans une fenêtre administrateur. Si vous refusez la demande de Windows, Kiri redémarre normalement.",
   "Relaunch as Administrator": "Relancer en tant qu’administrateur",
   "Couldn't relaunch Kiri as administrator.": "Impossible de relancer Kiri en tant qu’administrateur.",
-  "Finish or cancel the current capture or recording before relaunching.": "Terminez ou annulez la capture ou l’enregistrement en cours avant de relancer."
+  "Finish or cancel the current capture or recording before relaunching.": "Terminez ou annulez la capture ou l’enregistrement en cours avant de relancer.",
+  "Annotate": "Annoter",
+  "Save and Copy": "Enregistrer et copier",
+  "Retry Copy": "Réessayer la copie",
+  "Original saved locally. Not copied yet.": "Original enregistré sur cet appareil, pas encore copié.",
+  "Saved. Could not open the editor.": "Image enregistrée. Impossible d’ouvrir l’éditeur.",
+  "Mouse": "Souris",
+  "Keep drawing": "Tracé continu",
+  "Strokes are recorded. Clearing only affects future frames.": "Les traits sont enregistrés. Les effacer ne modifie pas les images déjà enregistrées.",
+  "Recording annotations unavailable": "Annotations indisponibles pendant l’enregistrement",
+  "Draw Once": "Tracer une fois",
+  "Clear Recording Annotations": "Effacer les annotations de l’enregistrement"
 }

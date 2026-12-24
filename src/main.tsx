@@ -32,6 +32,9 @@ const RippleWindow = React.lazy(() =>
 const KeysWindow = React.lazy(() =>
   import("./windows/KeysWindow").then((module) => ({ default: module.KeysWindow })),
 );
+const RecordingInkWindow = React.lazy(() =>
+  import("./windows/RecordingInkWindow").then((module) => ({ default: module.RecordingInkWindow })),
+);
 const RecordingRegionWindow = React.lazy(() =>
   import("./windows/RecordingRegionWindow").then((module) => ({ default: module.RecordingRegionWindow })),
 );
@@ -109,6 +112,8 @@ function App() {
     case "scroll-capture-region":
       return <ScrollCaptureRegionWindow x={Number(params.get("x"))} y={Number(params.get("y"))}
         width={Number(params.get("width"))} height={Number(params.get("height"))} />;
+    case "recording-ink":
+      return <RecordingInkWindow sessionId={params.get("session") ?? ""} />;
     case "recording-region":
       return <RecordingRegionWindow />;
     case "ripple":

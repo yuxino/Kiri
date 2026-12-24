@@ -17,20 +17,25 @@
   <p><strong>简体中文</strong> · <a href="docs/readme/en.md">English</a> · <a href="docs/readme/zh-TW.md">繁體中文</a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/ru.md">Русский</a></p>
 </div>
 
-![Kiri](docs/assets/readme-preview.png)
+![Kiri 录屏工具栏和银发少女插画上的实时标注](docs/assets/readme-preview.png)
 
 ## 功能
 
 - 截取窗口或区域，添加文字、箭头和马赛克，也能把截图置顶作参考。保存后可放大查看并继续编辑。
-- 上下自由滚动并拼成长截图，返回已截内容不会重复拼接（macOS、Windows、Linux X11）。
+- 上下滚动拼成长截图，滚回已截区域不会重复拼接（macOS、Windows、Linux X11）。滚动后点「标注」编辑长图，再点「保存并复制」。
 - 用内置离线 OCR 提取图片里的文字，支持文字历史、可选截图文字搜索和二维码识别。
 - 录制 MP4，可选系统声音和麦克风；也可保存为无声 GIF。
+- 在 macOS 和 Windows 上，可边录屏边标注。画完一笔，松手即可继续操作原应用，也能一键清空所有标注。
 - 裁切、重排同一视频的片段，导出新的 MP4。
 - 搜索、打标签、收藏和导出本地素材，误删可从回收站恢复。
 - 在设置中直接录入、停用或恢复全局快捷键，Windows 上 Print Screen（单独或组合）可直接录入；录屏控制按键仅在录制时生效（[Wayland 由桌面管理](docs/linux.md)）。
 - 可在「设置 → 通用」手动开启登录时启动，默认关闭；登录后在后台运行，不弹出素材库。
 
 界面支持 18 种语言，默认跟随系统，也可在设置中切换：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська。
+
+<p align="center">
+  <img src="docs/assets/scroll-annotate.png" width="760" alt="滚动截图中的页面和右侧预览栏里的「标注」按钮">
+</p>
 
 ## 开始使用
 

@@ -17,20 +17,25 @@
   <p><a href="../../README.md">简体中文</a> · <a href="en.md">English</a> · <strong>繁體中文</strong> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
 </div>
 
-![Kiri](../assets/readme-preview.png)
+![Kiri 錄影工具列與銀髮少女插畫上的即時標註](../assets/readme-preview.png)
 
 ## 功能
 
 - 擷取視窗或區域，加入文字、箭頭與馬賽克，也能將截圖置頂作為參考。儲存後可放大檢視並繼續編輯。
-- 上下自由捲動並拼成長截圖，返回已擷取內容不會重複拼接（macOS、Windows、Linux X11）。
+- 上下捲動拼成長截圖，捲回已擷取的區域也不會重複拼接（macOS、Windows、Linux X11）。捲動後按「標註」編輯長圖，再按「儲存並複製」。
 - 使用內建離線 OCR 擷取圖片中的文字，支援文字歷史、可選截圖文字搜尋與辨識 QR Code。
 - 錄製 MP4，可選系統音訊與麥克風；也能儲存為無聲 GIF。
+- 在 macOS 和 Windows 上，可邊錄影邊標註。畫完一筆，放開滑鼠即可繼續操作原本的應用程式，也能一鍵清除所有標註。
 - 裁切、重新排列同一部影片的片段，再匯出新的 MP4。
 - 搜尋、加標籤、加入收藏與匯出本機素材，誤刪可從垃圾桶還原。
 - 在設定中直接錄入、停用或還原全域快捷鍵，Windows 上 Print Screen（單獨或組合）可直接錄入；錄影控制按鍵僅在錄影時生效（[Wayland 由桌面管理](../linux.md)）。
 - 可在「設定 → 一般」手動開啟登入時啟動，預設關閉；登入後在背景執行，不開啟素材庫。
 
 介面支援 18 種語言，預設跟隨系統，也可在設定中切換：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська。
+
+<p align="center">
+  <img src="../assets/scroll-annotate.png" width="760" alt="捲動截圖中的頁面與右側預覽列裡的「標註」按鈕">
+</p>
 
 ## 開始使用
 

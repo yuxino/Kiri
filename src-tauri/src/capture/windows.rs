@@ -765,6 +765,10 @@ impl WindowsRecorder {
 }
 
 impl PlatformRecorder for WindowsRecorder {
+    fn unexpected_failure(&self) -> Option<String> {
+        self.capture_health.unexpected_failure()
+    }
+
     fn stop(&mut self) -> Result<()> {
         // `CaptureControl::stop` consumes itself, so take it out of the slot
         // and drop it after the capture thread has been joined.

@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Scrollend vastleggen is niet beschikbaar op dit bureaublad.",
   "Remove annotations before starting scrolling capture.": "Verwijder annotaties voordat je een scrollende opname start.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Scrollende opname gestopt. Sla het vastgelegde gebied op of annuleer.",
-  "Stop scrolling briefly, then choose Done.": "Stop even met scrollen en kies vervolgens Gereed.",
+  "Pause scrolling and try again.": "Stop even met scrollen en probeer het opnieuw.",
   "No scrolling content has been captured yet.": "Er is nog geen scrollende inhoud vastgelegd.",
   "Could not start scrolling capture.": "Scrollende opname kon niet worden gestart.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Scrollend vastleggen vereist Windows 10 versie 2004 of hoger.",
@@ -925,5 +925,16 @@
   "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.": "Dit kan helpen als sneltoetsen niet werken in een beheerdersvenster. Als u het verzoek van Windows weigert, start Kiri normaal opnieuw op.",
   "Relaunch as Administrator": "Opnieuw starten als beheerder",
   "Couldn't relaunch Kiri as administrator.": "Kiri kon niet opnieuw worden gestart als beheerder.",
-  "Finish or cancel the current capture or recording before relaunching.": "Voltooi of annuleer de huidige schermafbeelding of opname voordat u opnieuw start."
+  "Finish or cancel the current capture or recording before relaunching.": "Voltooi of annuleer de huidige schermafbeelding of opname voordat u opnieuw start.",
+  "Annotate": "Annoteren",
+  "Save and Copy": "Bewaar en kopieer",
+  "Retry Copy": "Opnieuw kopiëren",
+  "Original saved locally. Not copied yet.": "Origineel lokaal bewaard. Nog niet gekopieerd.",
+  "Saved. Could not open the editor.": "Bewaard. De editor kon niet worden geopend.",
+  "Mouse": "Muis",
+  "Keep drawing": "Blijf tekenen",
+  "Strokes are recorded. Clearing only affects future frames.": "Lijnen worden opgenomen. Wissen verandert eerder opgenomen beelden niet.",
+  "Recording annotations unavailable": "Annotaties tijdens de opname niet beschikbaar",
+  "Draw Once": "Eenmaal tekenen",
+  "Clear Recording Annotations": "Opnameannotaties wissen"
 }

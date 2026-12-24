@@ -1,0 +1,135 @@
+/* Keep Stop at the trailing edge while the native window catches up with
+   label or palette changes. Leave both dimensions content-sized so the
+   layout observer can still measure a larger row in the old viewport. */
+.kiri-record-controls-window[data-layout-ready]:not([data-fixed]) {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.kiri-record-controls-window[data-layout-ready][data-expand-up]:not([data-fixed]) {
+  top: auto;
+  bottom: 0;
+}
+.kiri-record-controls-window[data-ink] {
+  flex-direction: column;
+  gap: 4px;
+}
+.kiri-record-controls-window[data-ink][data-expand-up] { flex-direction: column-reverse; }
+.kiri-record-controls-window[data-ink] .kiri-record-controls { flex: none; }
+
+/* Keep the tools next to the timer when the first-use hint disappears. */
+.kiri-record-controls-window[data-expand-up] .kiri-ink-palette {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kiri-record-controls-window[data-expand-up] .kiri-ink-palette > .kiri-ink-hint { order: -1; }
+.kiri-record-controls-window[data-expand-up] .kiri-ink-hint[role=status] { padding: 7px 9px 0; }
+
+.kiri-record-controls-window:not([data-compact]) .kiri-ink-trigger,
+.kiri-ink-tools .kiri-ink-repeat {
+  width: auto;
+  padding-inline: 6px;
+  gap: 5px;
+}
+.kiri-ink-trigger[aria-expanded=true] {
+  background: var(--kiri-group-fill);
+}
+.kiri-ink-trigger[aria-pressed=true]:not(:disabled),
+.kiri-ink-tools .kiri-record-control-button:not(.kiri-ink-color)[aria-pressed=true] {
+  background: var(--kiri-accent);
+  color: var(--kiri-on-accent);
+}
+
+.kiri-ink-palette {
+  container: ink-palette / inline-size;
+  border-radius: 10px;
+  border: 1px solid var(--kiri-surface-border);
+  background: var(--kiri-card);
+  color: var(--kiri-label);
+  max-height: 132px;
+  overflow: auto;
+}
+.kiri-ink-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 5px;
+  gap: 2px;
+}
+.kiri-ink-tools .kiri-ink-color { width: 23px; }
+.kiri-ink-color span {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #141414;
+  border-radius: 50%;
+}
+.kiri-ink-color[aria-pressed=true] span {
+  box-shadow: 0 0 0 1px var(--kiri-card), 0 0 0 2px var(--kiri-label);
+}
+.kiri-ink-repeat span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: calc(100cqi - 322px);
+}
+.kiri-ink-hint {
+  contain: inline-size;
+  box-sizing: border-box;
+  padding: 0 9px 7px;
+  color: var(--kiri-secondary-label);
+  text-align: center;
+  font: 12px/16px var(--kiri-font-ui);
+  overflow-wrap: anywhere;
+}
+.kiri-ink-hint[role=alert] {
+  max-height: 36px;
+  overflow: auto;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--kiri-card);
+  color: var(--kiri-coral);
+}
+
+@container ink-palette (min-width: 320px) and (max-width: 380px) {
+  .kiri-ink-tools { gap: 1px; }
+  .kiri-ink-tools .kiri-record-control-button:not(.kiri-ink-repeat):not(.kiri-ink-color) { width: 26px; }
+  .kiri-ink-repeat span { max-width: calc(100cqi - 291px); }
+}
+@container ink-palette (max-width: 319px) {
+  .kiri-ink-tools .kiri-ink-repeat { width: 30px; padding-inline: 0; }
+  .kiri-ink-repeat span { display: none; }
+  .kiri-ink-tools .kiri-record-controls__divider { display: none; }
+  .kiri-ink-tools .kiri-record-control-button:not(.kiri-ink-color) { width: 24px; }
+  .kiri-ink-tools { gap: 0; }
+}
+@container ink-palette (max-width: 247px) {
+  .kiri-ink-tools { display: grid; grid-template-columns: repeat(5, 1fr); justify-items: center; gap: 1px; }
+  .kiri-ink-tools .kiri-ink-color { width: 24px; }
+}
+@container ink-palette (max-width: 136px) {
+  .kiri-ink-tools { grid-template-columns: repeat(2, 1fr); padding: 3px; }
+  .kiri-ink-tools .kiri-record-control-button { height: 24px; }
+  /* Four rows and two lines of feedback fit the 132px palette. */
+  .kiri-ink-tools:has(+ [role=alert]) { grid-template-columns: repeat(3, 1fr); gap: 0; padding: 1px; }
+  .kiri-ink-hint[role=alert] { max-height: 32px; padding-block: 0; }
+}
+@container ink-palette (max-width: 270px) {
+  .kiri-ink-hint[role=status] { display: none; }
+}
+.kiri-record-controls-window[data-ink][data-minimal] {
+  min-width: min(166px, var(--kiri-record-controls-max-width, 166px));
+  /* Reserve four 24px targets even at the 96px native minimum. */
+  padding-inline: clamp(0px, (var(--kiri-record-controls-max-width, 166px) - 96px) / 2, 4px);
+}
+.kiri-record-controls-window[data-ink][data-minimal] .kiri-record-controls {
+  gap: 0;
+  padding-inline: 0;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--kiri-surface-border);
+}
+.kiri-record-controls-window[data-ink][data-minimal] .kiri-record-controls button {
+  width: 25%;
+}
