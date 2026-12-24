@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Знімок із прокручуванням недоступний на цьому робочому столі.",
   "Remove annotations before starting scrolling capture.": "Приберіть анотації перед початком знімка з прокручуванням.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Знімок із прокручуванням зупинено. Збережіть захоплену область або скасуйте.",
-  "Stop scrolling briefly, then choose Done.": "Зупиніть прокручування на мить і натисніть «Готово».",
+  "Pause scrolling and try again.": "Призупиніть прокручування та спробуйте ще раз.",
   "No scrolling content has been captured yet.": "Вміст із прокручуванням ще не захоплено.",
   "Could not start scrolling capture.": "Не вдалося почати знімок із прокручуванням.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Для знімка з прокручуванням потрібна Windows 10 версії 2004 або новіша.",

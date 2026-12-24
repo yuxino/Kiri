@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Scrollend vastleggen is niet beschikbaar op dit bureaublad.",
   "Remove annotations before starting scrolling capture.": "Verwijder annotaties voordat je een scrollende opname start.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Scrollende opname gestopt. Sla het vastgelegde gebied op of annuleer.",
-  "Stop scrolling briefly, then choose Done.": "Stop even met scrollen en kies vervolgens Gereed.",
+  "Pause scrolling and try again.": "Stop even met scrollen en probeer het opnieuw.",
   "No scrolling content has been captured yet.": "Er is nog geen scrollende inhoud vastgelegd.",
   "Could not start scrolling capture.": "Scrollende opname kon niet worden gestart.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Scrollend vastleggen vereist Windows 10 versie 2004 of hoger.",

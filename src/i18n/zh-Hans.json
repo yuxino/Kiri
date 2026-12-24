@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "当前桌面不支持滚动截图。",
   "Remove annotations before starting scrolling capture.": "请先移除标注，再开始滚动截图。",
   "Scrolling capture stopped. Save the captured area or cancel.": "滚动截图已停止，可保存已截区域或取消。",
-  "Stop scrolling briefly, then choose Done.": "请停一下滚动，再点击完成。",
+  "Pause scrolling and try again.": "请暂停滚动后重试。",
   "No scrolling content has been captured yet.": "还没有截取到内容。",
   "Could not start scrolling capture.": "无法启动滚动截图。",
   "Scrolling capture requires Windows 10 version 2004 or later.": "滚动截图需要 Windows 10 2004 或更高版本。",

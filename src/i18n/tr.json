@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Kaydırmalı yakalama bu masaüstünde kullanılamıyor.",
   "Remove annotations before starting scrolling capture.": "Kaydırmalı yakalamayı başlatmadan önce ek açıklamaları kaldırın.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Kaydırmalı yakalama durduruldu. Yakalanan alanı kaydedin veya iptal edin.",
-  "Stop scrolling briefly, then choose Done.": "Kaydırmayı kısaca durdurun, ardından Bitti'yi seçin.",
+  "Pause scrolling and try again.": "Kaydırmayı kısa süreliğine durdurup tekrar deneyin.",
   "No scrolling content has been captured yet.": "Henüz kaydırılan içerik yakalanmadı.",
   "Could not start scrolling capture.": "Kaydırmalı yakalama başlatılamadı.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Kaydırmalı yakalama için Windows 10 sürüm 2004 veya üzeri gerekir.",

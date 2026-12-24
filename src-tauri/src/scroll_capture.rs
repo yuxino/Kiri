@@ -1137,7 +1137,7 @@ fn run(
             session.requests.lock().unwrap().finish_failed();
             let _ = request
                 .reply
-                .send(Err("Stop scrolling briefly, then choose Done.".into()));
+                .send(Err("Pause scrolling and try again.".into()));
             continue;
         }
         if !frozen {

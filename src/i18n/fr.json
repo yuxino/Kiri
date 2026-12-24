@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "La capture défilante n’est pas disponible sur ce bureau.",
   "Remove annotations before starting scrolling capture.": "Supprimez les annotations avant de démarrer la capture défilante.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Capture arrêtée. Enregistrez la zone capturée ou annulez.",
-  "Stop scrolling briefly, then choose Done.": "Arrêtez de défiler, puis choisissez Terminé.",
+  "Pause scrolling and try again.": "Arrêtez le défilement un instant, puis réessayez.",
   "No scrolling content has been captured yet.": "Aucun contenu n’a encore été capturé.",
   "Could not start scrolling capture.": "Impossible de démarrer la capture défilante.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "La capture défilante nécessite Windows 10 version 2004 ou une version ultérieure.",

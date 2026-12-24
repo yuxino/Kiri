@@ -192,6 +192,21 @@ test("Done is single-flight and normal completion never authorizes partial savin
   assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, false);
 });
 
+test("ongoing motion keeps Annotate retryable without directing users to copy the original", async t => {
+  const pending = deferred();
+  let attempts = 0;
+  const h = panel(t, { finish: () => ++attempts === 1 ? pending.promise : Promise.resolve() });
+  await h.ready();
+  h.node("kiri-scroll-capture__edit").props.onClick();
+  pending.reject(new Error("Pause scrolling and try again."));
+  await h.ready();
+  assert.ok(nodes(h.node("kiri-scroll-capture__status")).includes("Pause scrolling and try again."));
+  const retry = h.node("kiri-scroll-capture__edit");
+  assert.equal(retry.props.disabled, false);
+  retry.props.onClick();
+  assert.deepEqual(h.finishes.map(request => request.destination), ["edit", "edit"]);
+});
+
 test("Annotate owns one full result and a failed save allows retry without losing the session", async t => {
   const pending = deferred();
   let count = 0;

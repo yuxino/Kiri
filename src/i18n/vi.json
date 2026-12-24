@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Chụp cuộn không khả dụng trên môi trường máy tính này.",
   "Remove annotations before starting scrolling capture.": "Xóa chú thích trước khi bắt đầu chụp cuộn.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Chụp cuộn đã dừng. Hãy lưu vùng đã chụp hoặc hủy.",
-  "Stop scrolling briefly, then choose Done.": "Ngừng cuộn một lát, rồi chọn Xong.",
+  "Pause scrolling and try again.": "Tạm dừng cuộn rồi thử lại.",
   "No scrolling content has been captured yet.": "Chưa chụp được nội dung cuộn nào.",
   "Could not start scrolling capture.": "Không thể bắt đầu chụp cuộn.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Chụp cuộn yêu cầu Windows 10 phiên bản 2004 trở lên.",

@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Scrollaufnahme ist auf diesem Desktop nicht verfügbar.",
   "Remove annotations before starting scrolling capture.": "Vor der Scrollaufnahme Anmerkungen entfernen.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Aufnahme gestoppt. Erfassten Bereich speichern oder abbrechen.",
-  "Stop scrolling briefly, then choose Done.": "Kurz anhalten, dann „Fertig“ wählen.",
+  "Pause scrolling and try again.": "Halten Sie das Scrollen kurz an und versuchen Sie es erneut.",
   "No scrolling content has been captured yet.": "Noch kein Inhalt erfasst.",
   "Could not start scrolling capture.": "Scrollaufnahme konnte nicht gestartet werden.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Scrollaufnahmen erfordern Windows 10 Version 2004 oder neuer.",

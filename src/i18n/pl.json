@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "Przewijane przechwytywanie jest niedostępne na tym pulpicie.",
   "Remove annotations before starting scrolling capture.": "Usuń adnotacje przed rozpoczęciem przewijanego przechwytywania.",
   "Scrolling capture stopped. Save the captured area or cancel.": "Zatrzymano przewijane przechwytywanie. Zapisz przechwycony obszar lub anuluj.",
-  "Stop scrolling briefly, then choose Done.": "Zatrzymaj na chwilę przewijanie, a następnie wybierz Gotowe.",
+  "Pause scrolling and try again.": "Wstrzymaj przewijanie i spróbuj ponownie.",
   "No scrolling content has been captured yet.": "Nie przechwycono jeszcze żadnej przewijanej zawartości.",
   "Could not start scrolling capture.": "Nie udało się rozpocząć przewijanego przechwytywania.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "Przewijane przechwytywanie wymaga systemu Windows 10 w wersji 2004 lub nowszej.",

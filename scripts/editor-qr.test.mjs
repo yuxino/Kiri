@@ -214,6 +214,47 @@ test("deferred long image opens at reading width and Save and Copy commits the o
   h.component.unmount();
 });
 
+test("a deferred save error replaces the original status until dismissed", async () => {
+  const h = await loadedEditor({ search: "?copy=deferred", containerWidth: 520 });
+  button(h.component.render(), "Save and Copy").props.onClick();
+  await settleRequests();
+  const tree = h.component.render();
+  const alert = nodes(tree).find(node => node?.props?.role === "alert");
+  assert.ok(nodes(alert).includes("Couldn't save the edited image. Try again."));
+  assert.ok(!nodes(tree).includes("Original saved locally. Not copied yet."));
+  assert.notEqual(alert.props.style?.position, "absolute");
+  tool(alert, "Close").props.onClick();
+  assert.ok(nodes(h.component.render()).includes("Original saved locally. Not copied yet."));
+  h.component.unmount();
+});
+
+test("loading a long image allows Escape but ignores Enter and tool shortcuts until ready", async () => {
+  const opening = deferred();
+  const h = editor({ search: "?copy=deferred", snapshot: opening.promise });
+  h.component.render();
+  h.key("Enter");
+  h.key("c");
+  let tree = h.component.render();
+  assert.ok(!nodes(tree).includes("The screenshot changed. Close and reopen the editor."));
+  assert.equal(tool(tree, "Save As…").props.disabled, true);
+  assert.equal(button(tree, "Save and Copy").props.disabled, true);
+  assert.deepEqual(h.mutations, []);
+  opening.resolve({ state: "valid", revisionSha256: "ready", documentJson: JSON.stringify(h.document) });
+  await settleRequests();
+  tree = h.component.render();
+  assert.equal(find(tree, "annotation-canvas").props.interactionDisabled, false);
+  assert.equal(button(tree, "Save and Copy").props.disabled, false);
+  h.key("c");
+  assert.ok(find(h.component.render(), "crop-overlay"));
+  h.component.unmount();
+
+  const pending = editor({ search: "?copy=deferred", snapshot: deferred().promise });
+  pending.component.render();
+  pending.key("Escape");
+  assert.deepEqual(pending.mutations, ["closeEditor"]);
+  pending.component.unmount();
+});
+
 test("a clipboard failure preserves the commit, retries that revision only and guards stale retries", async () => {
   for (const changed of [false, true]) {
     const h = await loadedEditor({

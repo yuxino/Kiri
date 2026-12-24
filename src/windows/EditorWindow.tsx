@@ -281,6 +281,7 @@ export function EditorWindow(props: { id: string }) {
     alignLongImagesToTop: copyIntent === "deferred",
   });
   const {containerRef, viewSize, size: containerSize} = viewport;
+  const canSave = !!document && !!revisionRef.current && !qrActive && !completing;
   const hasToolOptions = !readOnly && tool !== "crop" && (tool !== "select" || selectedMark !== null);
   useEffect(() => { setOptionsOpen(true); }, [tool, selectedMark?.id]);
 
@@ -323,9 +324,12 @@ export function EditorWindow(props: { id: string }) {
         void closeWindow();
         return;
       }
+      // A long PNG can still be decoding when the window receives focus.
+      // Escape remains available, but no shortcut may start an edit yet.
+      if (!document) return;
       if (e.key === "Enter" && !e.isComposing) {
         // Holding Enter after an inline text editor closes must not also save.
-        if (e.repeat) return;
+        if (e.repeat || !canSave) return;
         // Focused controls own Enter (notably export and crop cancellation).
         // Saving here before their native click could persist unintended edits.
         if (e.target instanceof Element && e.target.closest("button,input,select,textarea,[contenteditable]")) return;
@@ -369,11 +373,11 @@ export function EditorWindow(props: { id: string }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closeQr, completionLock, copyPending, cropRedo, cropSelection, cropUndo, document, primaryAction, tool]);
+  }, [canSave, closeQr, completionLock, copyPending, cropRedo, cropSelection, cropUndo, document, primaryAction, tool]);
 
   function selectTool(next: EditorTool) {
+    if (!document || readOnlyRef.current || qrRequestRef.current) return;
     setOptionsOpen(true);
-    if (readOnlyRef.current || qrRequestRef.current) return;
     canvasRef.current?.finishAppearanceAdjustment();
     if (next === "watermark") {
       setTool(next);
@@ -383,7 +387,7 @@ export function EditorWindow(props: { id: string }) {
     canvasRef.current?.commitTextEditing();
     if (next !== "select") canvasRef.current?.clearSelection();
     setTool(next);
-    if (next === "crop" && document) {
+    if (next === "crop") {
       setCropSelection((current) => current ?? fullCropRect(document));
     }
   }
@@ -444,7 +448,7 @@ export function EditorWindow(props: { id: string }) {
   }
 
   async function complete(action: "save" | "saveAs" | "saveAndCopy") {
-    if (readOnlyRef.current || qrRequestRef.current) return;
+    if (!document || readOnlyRef.current || qrRequestRef.current) return;
     if (!completionLock.acquire()) return;
     setCompleting(true);
     const failureMessage = "Couldn't save the edited image. Try again.";
@@ -514,7 +518,7 @@ export function EditorWindow(props: { id: string }) {
       style={{ height: "100%", display: "flex", flexDirection: "column", background: "#080808", position: "relative" }}
     >
       <div className="kiri-image-editor-toolbar" style={{opacity: completing ? 0.62 : 1}}>
-        {!readOnly && <div className="kiri-image-editor-tools" inert={qrActive}>
+        {!readOnly && <div className="kiri-image-editor-tools" inert={!document || qrActive}>
           <div className="kiri-annotation-tool-group">
             {TOOLS.slice(0, 2).map(({tool: value, icon, title, shortcut}) => <EditorToolButton key={value} icon={icon} title={t(title)} shortcut={shortcut} active={tool === value} onClick={() => selectTool(value)}/>)}
           </div>
@@ -546,13 +550,13 @@ export function EditorWindow(props: { id: string }) {
             onClick={() => qrRequestRef.current ? closeQr() : runQr()}/>}
           {!readOnly && <EditorToolButton icon="text.viewfinder" title={t("Recognize Saved Image Locally")} disabled={!image || completing || qrActive}
             onClick={() => { void api.getAsset(props.id).then(setOcrAsset).catch(() => setActionError(t("Can't read this file."))); }}/>}
-          {!readOnly && <EditorToolButton icon="doc.on.doc" title={t("Save As…")} disabled={qrActive} onClick={() => void complete("saveAs")}/>}
+          {!readOnly && <EditorToolButton icon="doc.on.doc" title={t("Save As…")} disabled={!canSave} onClick={() => void complete("saveAs")}/>}
           <EditorToolButton icon="xmark" title={t(readOnly ? "Close" : "Cancel (Esc)")} shortcut="Escape" onClick={() => qrRequestRef.current ? closeQr() : closeWindow()}/>
-          {!readOnly && primaryAction === "save" && <EditorToolButton icon="checkmark" title={t("Save")} shortcut="Enter" primary disabled={qrActive}
+          {!readOnly && primaryAction === "save" && <EditorToolButton icon="checkmark" title={t("Save")} shortcut="Enter" primary disabled={!canSave}
             onClick={() => void complete("save")}/>}
           {(!readOnly && primaryAction === "saveAndCopy" || copyPending) &&
             <button type="button" className="kiri-primary-button kiri-image-editor-copy" aria-keyshortcuts="Enter"
-              disabled={completing || qrActive || !image || !revisionRef.current}
+              disabled={!canSave}
               onKeyDown={event => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
               onClick={() => void (copyPending ? retryCopy() : complete("saveAndCopy"))}>
               <KiriIcon name="checkmark" size={15} />
@@ -561,54 +565,18 @@ export function EditorWindow(props: { id: string }) {
         </div>
       </div>
 
-
-      {copyIntent === "deferred" && !readOnly && <div role="status" className="kiri-image-editor-status">
-        {t("Original saved locally. Not copied yet.")}
-      </div>}
-      {ocrAsset && <OcrDialog asset={ocrAsset} onClose={() => setOcrAsset(null)} />}
-
-      {actionError && (
-        <div
-          role="alert"
-          style={{
-            position: "absolute",
-            top: 66,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 20,
-            maxWidth: "min(420px, calc(100% - 24px))",
-            minHeight: 30,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "5px 7px 5px 11px",
-            boxSizing: "border-box",
-            border: "1px solid var(--kiri-surface-border)",
-            borderRadius: 10,
-            background: "var(--kiri-elevated)",
-            color: "var(--kiri-coral)",
-            font: "500 11.5px/16px var(--kiri-font-ui)",
-          }}
-        >
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {t(actionError)}
-          </span>
-          <button
-            type="button"
-            className="kiri-icon-button kiri-inline-dismiss"
-            aria-label={t("Close")}
-            title={t("Close")}
-            onClick={() => setActionError(null)}
-            style={{
-              width: 20,
-              height: 20,
-              flexBasis: 20,
-            }}
-          >
+      {actionError ? (
+        <div role="alert" className="kiri-image-editor-status">
+          <span>{t(actionError)}</span>
+          <button type="button" className="kiri-icon-button kiri-inline-dismiss"
+            aria-label={t("Close")} title={t("Close")} onClick={() => setActionError(null)}>
             <KiriIcon name="xmark" size={9} />
           </button>
         </div>
+      ) : copyIntent === "deferred" && !readOnly && (
+        <div role="status" className="kiri-image-editor-status">{t("Original saved locally. Not copied yet.")}</div>
       )}
+      {ocrAsset && <OcrDialog asset={ocrAsset} onClose={() => setOcrAsset(null)} />}
 
       <div className="kiri-image-editor-stage">
         <div ref={containerRef} className="kiri-image-editor-viewport" aria-label={t("Image")}

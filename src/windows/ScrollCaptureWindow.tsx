@@ -43,7 +43,7 @@ function actionError(error: unknown, fallback: string): string {
     "Return to captured content to continue.",
     "Could not save scrolling capture. Try again.",
     "Capture limit reached.",
-    "Stop scrolling briefly, then choose Done.",
+    "Pause scrolling and try again.",
     "No scrolling content has been captured yet.",
     "Save the captured area first, then pin it from the completion preview.",
   ]) if (message.includes(known)) return known;

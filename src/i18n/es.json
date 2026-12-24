@@ -877,7 +877,7 @@
   "Scrolling capture is unavailable on this desktop.": "La captura con desplazamiento no está disponible en este escritorio.",
   "Remove annotations before starting scrolling capture.": "Elimina las anotaciones antes de iniciar la captura con desplazamiento.",
   "Scrolling capture stopped. Save the captured area or cancel.": "La captura con desplazamiento se detuvo. Guarda el área capturada o cancela.",
-  "Stop scrolling briefly, then choose Done.": "Deja de desplazarte un momento y luego elige Listo.",
+  "Pause scrolling and try again.": "Deja de desplazarte un momento y vuelve a intentarlo.",
   "No scrolling content has been captured yet.": "Aún no se ha capturado contenido con desplazamiento.",
   "Could not start scrolling capture.": "No se pudo iniciar la captura con desplazamiento.",
   "Scrolling capture requires Windows 10 version 2004 or later.": "La captura con desplazamiento requiere Windows 10 versión 2004 o posterior.",
