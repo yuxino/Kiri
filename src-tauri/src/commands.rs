@@ -1917,8 +1917,7 @@ fn export_gif_file(
 
     #[cfg(windows)]
     {
-        let _ = source_duration;
-        let (gif_path, encoded_duration) = crate::gif::export_gif_controlled(source_path, max_long_edge, fps, control, progress)
+        let (gif_path, encoded_duration) = crate::gif::export_gif_controlled(source_path, max_long_edge, fps, source_duration, control, progress)
             .map_err(|error| format!("{error:#}"))?;
         own_gif_export(gif_path, || {
             let (width, height) = if _source_width > 0 && _source_height > 0 {

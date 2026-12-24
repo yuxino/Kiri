@@ -6,7 +6,7 @@
 #[cfg(windows)]
 use std::path::{Path, PathBuf};
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use anyhow::{bail, Context, Result};
 
 pub const GIF_CANCELLED: &str = "GIF_CONVERSION_CANCELLED";
@@ -178,6 +178,10 @@ impl WindowsVideoReader {
     }
 
     pub(crate) fn read_frame(&self) -> Result<Option<(i64, image::RgbaImage)>> {
+        Ok(self.read_timed_frame()?.map(|(time, _, image)| (time, image)))
+    }
+
+    fn read_timed_frame(&self) -> Result<Option<(i64, Option<i64>, image::RgbaImage)>> {
         use windows::Win32::Media::MediaFoundation::{
             MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
         };
@@ -203,7 +207,7 @@ impl WindowsVideoReader {
             let buffer = unsafe { sample.ConvertToContiguousBuffer() }
                 .context("could not read a decoded Windows video frame")?;
             let rgba = self.copy_bgra_frame(&buffer)?;
-            return Ok(Some((timestamp, rgba)));
+            return Ok(Some((timestamp, unsafe { sample.GetSampleDuration() }.ok(), rgba)));
         }
     }
 
@@ -287,19 +291,15 @@ pub fn video_first_frame(video: &Path, max_long_edge: u32) -> Result<Vec<u8>> {
 /// Exports a Windows MP4 to a looping GIF without FFmpeg.
 #[cfg(windows)]
 pub fn export_gif(video: &Path, max_long_edge: u32, fps: u32) -> Result<(PathBuf, f64)> {
-    export_gif_controlled(video, max_long_edge, fps, &GifControl::default(), &mut |_, _| {})
+    export_gif_controlled(video, max_long_edge, fps, None, &GifControl::default(), &mut |_, _| {})
 }
 
 #[cfg(windows)]
 pub fn export_gif_controlled(video: &Path, max_long_edge: u32, fps: u32,
-    control: &GifControl, progress: GifProgress<'_>) -> Result<(PathBuf, f64)> {
+    source_duration: Option<f64>, control: &GifControl, progress: GifProgress<'_>) -> Result<(PathBuf, f64)> {
     use image::codecs::gif::{GifEncoder, Repeat};
     use std::io::Write;
-    use image::imageops::FilterType;
-    use image::{Delay, Frame};
 
-    let mut clock = crate::core::gif_timing::GifFrameClock::new(fps)
-        .context("GIF frame rate must be between 1 and 60")?;
     control.check()?;
     progress("checking", None);
     {
@@ -318,61 +318,83 @@ pub fn export_gif_controlled(video: &Path, max_long_edge: u32, fps: u32,
     let (output_width, output_height) =
         scaled_dimensions(reader.width, reader.height, max_long_edge);
     let out_path = temporary_gif_path();
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<f64> {
         let file = std::fs::File::create(&out_path).context("could not create the GIF file")?;
         let mut writer = std::io::BufWriter::new(file);
         let mut encoder = GifEncoder::new_with_speed(&mut writer, 10);
         encoder
             .set_repeat(Repeat::Infinite)
             .context("could not configure GIF looping")?;
-        let frame_interval = 10_000_000i64 / i64::from(fps);
-        let mut next_timestamp = None;
-        let mut encoded_frames = 0u64;
-        loop {
-            control.check()?;
-            let Some((timestamp, mut rgba)) = reader.read_frame()? else { break };
-            control.check()?;
-            let due = next_timestamp.map(|next| timestamp >= next).unwrap_or(true);
-            if !due {
-                continue;
-            }
-            if rgba.width() != output_width || rgba.height() != output_height {
-                rgba = image::imageops::resize(
-                    &rgba,
-                    output_width,
-                    output_height,
-                    FilterType::Lanczos3,
-                );
-            }
-            encoder
-                .encode_frame(Frame::from_parts(
-                    rgba,
-                    0,
-                    0,
-                    Delay::from_numer_denom_ms(clock.next_delay_ms(), 1),
-                ))
-                .context("could not encode a GIF frame")?;
-            encoded_frames = encoded_frames.saturating_add(1);
-            let mut next = next_timestamp.unwrap_or(timestamp);
-            while next <= timestamp {
-                next = next.saturating_add(frame_interval.max(1));
-            }
-            next_timestamp = Some(next);
-        }
+        let duration = encode_windows_frames(&mut encoder, || reader.read_timed_frame(),
+            (output_width, output_height), fps, source_duration, control)?;
         control.check()?;
         progress("finalizing", Some(1.0));
         drop(encoder);
         writer.flush().context("could not finish writing the GIF")?;
-        if encoded_frames == 0 {
-            bail!("the video did not contain a decodable frame");
-        }
-        Ok(())
+        Ok(duration)
     })();
-    if let Err(error) = result {
-        let _ = std::fs::remove_file(&out_path);
-        return Err(error).context("Kiri could not create the GIF file.");
+    if result.is_err() { let _ = std::fs::remove_file(&out_path); }
+    Ok((out_path, result.context("Kiri could not create the GIF file.")?))
+}
+
+// Hold one decoded image until the next timestamp gives its actual duration.
+// Only resize images visible on the output grid. Sparse frames need a longer
+// GIF delay, not a queue of repeated images.
+#[cfg(any(windows, test))]
+fn encode_windows_frames(
+    encoder: &mut image::codecs::gif::GifEncoder<impl std::io::Write>,
+    mut read: impl FnMut() -> Result<Option<(i64, Option<i64>, image::RgbaImage)>>,
+    size: (u32, u32),
+    fps: u32,
+    source_duration: Option<f64>,
+    control: &GifControl,
+) -> Result<f64> {
+    const SECOND: i64 = 10_000_000;
+    const MAX_HOLD: i64 = u16::MAX as i64 * (SECOND / 100);
+    let mut clock = crate::core::gif_timing::GifFrameClock::new(fps)
+        .context("GIF frame rate must be between 1 and 60")?;
+    control.check()?;
+    let (origin, mut duration, mut image) = read()?.context("the video did not contain a decodable frame")?;
+    let mut start = 0;
+    let mut written = 0u128;
+    loop {
+        control.check()?;
+        let next = read()?;
+        control.check()?;
+        let end = if let Some((time, _, _)) = &next {
+            time.checked_sub(origin).filter(|&t| t >= start)
+                .context("invalid Windows video timestamps")?
+        } else {
+            // A source edit list can trim the last decoded sample. Ignore stale
+            // metadata and still present the final sample if both lengths are absent.
+            let remaining = source_duration.filter(|s| s.is_finite() && *s > 0.0)
+                .map(|s| (s * SECOND as f64).round() as i64 - start)
+                .filter(|&d| d > 0 && d <= MAX_HOLD);
+            let tail = match (duration.filter(|&d| d > 0 && d <= MAX_HOLD), remaining) {
+                (Some(sample), Some(container)) => sample.min(container),
+                (sample, container) => sample.or(container).unwrap_or(1),
+            };
+            start.checked_add(tail).context("invalid Windows video duration")?
+        };
+        // Use absolute 100 ns timestamps, avoiding cumulative rounding drift.
+        // Bound a corrupt gap before iterating. GIF delays are 16-bit centiseconds.
+        if end - start > MAX_HOLD { bail!("GIF frame delay is too long"); }
+        let slot = (end as u128 * u128::from(fps)).div_ceil(SECOND as u128);
+        if slot > written {
+            let delay: u32 = (written..slot).map(|_| clock.next_delay_ms()).sum();
+            if delay > u32::from(u16::MAX) * 10 { bail!("GIF frame delay is too long"); }
+            if image.dimensions() != size {
+                image = image::imageops::resize(&image, size.0, size.1, image::imageops::FilterType::Lanczos3);
+            }
+            encoder.encode_frame(image::Frame::from_parts(image, 0, 0,
+                image::Delay::from_numer_denom_ms(delay, 1))).context("could not encode a GIF frame")?;
+            written = slot;
+        }
+        let Some((_, sample_duration, pixels)) = next else { return Ok(clock.duration_seconds()); };
+        start = end;
+        duration = sample_duration;
+        image = pixels;
     }
-    Ok((out_path, clock.duration_seconds()))
 }
 
 #[cfg(test)]
@@ -401,6 +423,50 @@ mod tests {
         assert_eq!(scaled_dimensions(1920, 1080, 720), (720, 405));
         assert_eq!(scaled_dimensions(1080, 1920, 720), (405, 720));
         assert_eq!(scaled_dimensions(640, 480, 720), (640, 480));
+    }
+
+    fn timed_gif(samples: &[(i64, Option<i64>)], seconds: Option<f64>) -> Result<(f64, Vec<image::Frame>)> {
+        use image::AnimationDecoder;
+        let mut bytes = Vec::new();
+        let mut samples = samples.iter().enumerate();
+        let duration = encode_windows_frames(&mut image::codecs::gif::GifEncoder::new(&mut bytes),
+            || Ok(samples.next().map(|(i, &(time, duration))| {
+                (time, duration, image::RgbaImage::from_pixel(1, 1, image::Rgba([i as u8, 0, 0, 255])))
+            })), (1, 1), 12, seconds, &GifControl::default())?;
+        let frames = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes))?
+            .into_frames().collect_frames()?;
+        Ok((duration, frames))
+    }
+
+    #[test]
+    fn windows_gif_keeps_sparse_screen_updates_for_their_actual_duration() {
+        let samples: Vec<_> = (0..40).map(|i| (i * 2_500_000 - 42, Some(2_500_000))).collect();
+        let (duration, frames) = timed_gif(&samples, None).unwrap();
+        assert_eq!(duration, 10.0);
+        assert_eq!(frames.len(), 40);
+        assert!(frames.iter().all(|f| f.delay().numer_denom_ms() == (250, 1)));
+
+        // A burst followed by a long hold must show the newest image in the gap.
+        let (duration, frames) = timed_gif(&[(0, None), (100_000, None), (200_000, None),
+            (5_000_000, None)], Some(1.0)).unwrap();
+        assert_eq!(duration, 1.0);
+        assert_eq!(frames[1].buffer().get_pixel(0, 0).0[0], 2);
+        assert_eq!(frames[1].delay().numer_denom_ms(), (420, 1));
+        assert_eq!(frames[2].delay().numer_denom_ms(), (500, 1));
+    }
+
+    #[test]
+    fn windows_gif_bounds_bad_timestamps_and_handles_missing_or_trimmed_tails() {
+        let single = [(123, Some(5_000_000))];
+        assert_eq!(timed_gif(&single, Some(0.25)).unwrap().0, 0.25);
+        for invalid in [None, Some(-1.0), Some(f64::NAN), Some(f64::INFINITY), Some(f64::MAX)] {
+            assert_eq!(timed_gif(&single, invalid).unwrap().0, 0.5);
+            assert_eq!(timed_gif(&[(0, None)], invalid).unwrap().0, 0.08);
+        }
+        assert!(timed_gif(&[(1, None), (0, None)], None).is_err());
+        assert!(timed_gif(&[(i64::MIN, None), (i64::MAX, None)], None).is_err());
+        assert!(timed_gif(&[(0, None), (i64::MAX, None)], None).is_err());
+        assert!(timed_gif(&[], None).is_err());
     }
 
     #[cfg(windows)]
