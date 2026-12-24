@@ -17,20 +17,25 @@
   <p><a href="../../README.md">简体中文</a> · <a href="en.md">English</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <strong>Français</strong> · <a href="ru.md">Русский</a></p>
 </div>
 
-![Kiri](../assets/readme-preview.png)
+![Barre d’enregistrement de Kiri et annotations en direct sur une illustration de jeune fille aux cheveux argentés](../assets/readme-preview.png)
 
 ## Fonctions
 
 - Capturez une fenêtre ou une zone, ajoutez du texte, des flèches ou une mosaïque, et épinglez les images comme références flottantes. Zoomez et poursuivez les retouches après l’enregistrement.
-- Faites défiler vers le haut ou le bas pour créer une longue capture ; revenir sur une zone capturée ne l’ajoute pas deux fois (macOS, Windows, Linux X11).
+- Faites défiler la page dans les deux sens pour créer une longue capture sans doublons (macOS, Windows, Linux X11). Après le défilement, cliquez sur **Annoter** pour modifier l’image, puis sur **Enregistrer et copier**.
 - Extrayez le texte avec l’OCR hors ligne intégré, conservez l’historique du texte, recherchez en option du texte dans les nouvelles captures et lisez les codes QR.
 - Enregistrez un MP4 avec le son du système et le microphone en option, ou un GIF sans son.
+- Sous macOS et Windows, annotez l’écran en direct pendant l’enregistrement. Dessinez un trait, puis relâchez le bouton de la souris pour revenir à votre application. Effacez toutes les annotations en un clic.
 - Coupez et réorganisez les clips d’une même vidéo, puis exportez un nouveau MP4.
 - Recherchez, étiquetez, ajoutez aux favoris et exportez vos captures locales ; récupérez les suppressions accidentelles dans la corbeille.
 - Définissez, désactivez ou rétablissez les raccourcis globaux dans les réglages ; sous Windows, la touche Print Screen (seule ou combinée) peut être enregistrée directement ; les commandes d’enregistrement ne sont actives que pendant celui-ci ([Wayland utilise les réglages du bureau](../linux.md)).
 - Activez le lancement à la connexion dans Réglages → Général si nécessaire. Désactivé par défaut, il démarre Kiri en arrière-plan sans ouvrir la bibliothèque.
 
 L’interface propose 18 langues et suit celle du système tant que vous n’en choisissez pas une dans les réglages : English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
+<p align="center">
+  <img src="../assets/scroll-annotate.png" width="760" alt="Capture par défilement d’une page avec le bouton Annoter dans l’aperçu à droite">
+</p>
 
 ## Premiers pas
 

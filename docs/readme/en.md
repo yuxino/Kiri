@@ -17,20 +17,25 @@
   <p><a href="../../README.md">简体中文</a> · <strong>English</strong> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
 </div>
 
-![Kiri](../assets/readme-preview.png)
+![Kiri’s recording toolbar and live annotations over an illustration of a silver-haired girl](../assets/readme-preview.png)
 
 ## Features
 
 - Capture a window or region, add text, arrows or mosaic, and pin screenshots as floating references. Zoom and continue editing after saving.
-- Scroll up or down to build a long screenshot; revisiting captured content does not add it twice (macOS, Windows, Linux X11).
+- Scroll up or down to capture a long screenshot without duplicating content (macOS, Windows, Linux X11). When you finish scrolling, choose **Annotate** to edit the image, then **Save and Copy**.
 - Extract text with built-in offline OCR, keep Text History, optionally search text in new screenshots, and read QR codes.
 - Record MP4 with optional system audio and microphone, or save a silent GIF.
+- Annotate live while recording on macOS and Windows. Draw a single stroke and release the mouse to keep using your app. Clear all marks in one click.
 - Trim and reorder clips from one video, then export a new MP4.
 - Search, tag, favorite and export local captures, with Trash for accidental deletions.
 - Set, disable or restore global shortcuts directly in Settings; on Windows, Print Screen (alone or with modifiers) can be recorded directly; recording controls are active only while recording ([Wayland uses desktop settings](../linux.md)).
 - Enable Start at login in Settings → General when needed. It is off by default and starts Kiri in the background without opening the library.
 
 The interface supports 18 languages, following your system until you choose one in Settings: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+
+<p align="center">
+  <img src="../assets/scroll-annotate.png" width="760" alt="A page in scrolling capture mode with the Annotate button in the preview on the right">
+</p>
 
 ## Get started
 
