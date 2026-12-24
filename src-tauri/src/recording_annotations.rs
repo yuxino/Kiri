@@ -2,6 +2,7 @@
 //! The capture-excluded control panel owns the tools. No pointer coordinates
 //! or document contents have to cross IPC or outlive the recording.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -115,11 +116,43 @@ impl InkState {
     }
 }
 
+// Keep native WebView ownership out of the recording state machine. On
+// Windows, dropping a WebviewWindow pulls GUI-only imports into headless
+// test binaries that do not carry the application's activation manifest.
+trait InkSurface: Send + Sync {
+    fn set_drawing(&self, drawing: bool) -> Result<(), String>;
+    fn hide_surface(&self);
+    fn close_surface(&self);
+    #[cfg(target_os = "macos")]
+    fn capture_id(&self) -> Option<u32>;
+}
+
+impl InkSurface for WebviewWindow {
+    fn set_drawing(&self, drawing: bool) -> Result<(), String> {
+        set_input(self, drawing)
+    }
+    fn hide_surface(&self) {
+        let _ = self.hide();
+    }
+    fn close_surface(&self) {
+        let _ = self.close();
+    }
+    #[cfg(target_os = "macos")]
+    fn capture_id(&self) -> Option<u32> {
+        let window = self.clone();
+        dispatch2::run_on_main(move |_| {
+            let ptr = window.ns_window().ok()?;
+            let native = unsafe { ptr.cast::<objc2_app_kit::NSWindow>().as_ref() }?;
+            u32::try_from(native.windowNumber()).ok()
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct RecordingInk {
     // Keep the actual handle. Cleanup of a stale session must never find a
     // replacement window by label and turn off its input.
-    window: Option<WebviewWindow>,
+    window: Option<Arc<dyn InkSurface>>,
     renderer_ready: bool,
     state: InkState,
     last_report: Option<Instant>,
@@ -183,7 +216,7 @@ impl RecordingInk {
 
 enum Change {
     RendererReady,
-    Installed(WebviewWindow),
+    Installed(Arc<dyn InkSurface>),
     Set {
         tool: Option<Tool>,
         continuous: Option<bool>,
@@ -287,7 +320,7 @@ fn apply(app: &AppHandle, id: Uuid, change: Change) -> Result<InkState, String> 
     };
     if switched {
         let window = window.ok_or(UNAVAILABLE)?;
-        if let Err(error) = set_input(&window, snapshot.drawing()) {
+        if let Err(error) = window.set_drawing(snapshot.drawing()) {
             log::warn!("Could not change live drawing input: {error}");
             disable(app, id);
             return Err(UNAVAILABLE.into());
@@ -432,8 +465,8 @@ fn detach(app: &AppHandle, id: Uuid, destroyed: bool) {
 /// Release immediately, but keep the last painted frame until capture drains.
 pub fn release(ink: &RecordingInk) {
     if let Some(window) = &ink.window {
-        if set_input(window, false).is_err() {
-            let _ = window.hide();
+        if window.set_drawing(false).is_err() {
+            window.hide_surface();
         }
     }
 }
@@ -444,10 +477,10 @@ pub fn close_session(ink: RecordingInk) {
     }
 }
 
-fn close(window: WebviewWindow) {
-    let _ = set_input(&window, false);
-    let _ = window.hide();
-    let _ = window.close();
+fn close(window: Arc<dyn InkSurface>) {
+    let _ = window.set_drawing(false);
+    window.hide_surface();
+    window.close_surface();
 }
 
 #[cfg(target_os = "macos")]
@@ -547,11 +580,11 @@ fn create(
         if !window.is_visible().unwrap_or(false) {
             return Err(UNAVAILABLE.into());
         }
-        submit(app, id, Change::Installed(window.clone()))?;
+        submit(app, id, Change::Installed(Arc::new(window.clone())))?;
         Ok(())
     };
     if let Err(error) = install() {
-        close(window);
+        close(Arc::new(window));
         return Err(error);
     }
     Ok(())
@@ -565,11 +598,7 @@ pub fn capture_window_id(app: &AppHandle, id: Uuid) -> Option<u32> {
         require_session(&flow, id).ok()?;
         flow.ink.window.clone()?
     };
-    dispatch2::run_on_main(move |_| {
-        let ptr = window.ns_window().ok()?;
-        let native = unsafe { ptr.cast::<objc2_app_kit::NSWindow>().as_ref() }?;
-        u32::try_from(native.windowNumber()).ok()
-    })
+    window.capture_id()
 }
 
 #[cfg(target_os = "macos")]
@@ -613,6 +642,41 @@ mod tests {
         let before = ink.state;
         ink.state.apply(change);
         ink.changed(before, now, Some(42));
+    }
+
+    #[test]
+    fn failed_passthrough_hides_the_surface_before_capture_drains() {
+        #[derive(Default)]
+        struct Surface(std::sync::Mutex<Vec<&'static str>>);
+        impl InkSurface for Surface {
+            fn set_drawing(&self, drawing: bool) -> Result<(), String> {
+                assert!(!drawing);
+                self.0.lock().unwrap().push("release");
+                Err("native window unavailable".into())
+            }
+            fn hide_surface(&self) {
+                self.0.lock().unwrap().push("hide");
+            }
+            fn close_surface(&self) {
+                self.0.lock().unwrap().push("close");
+            }
+            #[cfg(target_os = "macos")]
+            fn capture_id(&self) -> Option<u32> {
+                None
+            }
+        }
+        let surface = Arc::new(Surface::default());
+        let ink = RecordingInk {
+            window: Some(surface.clone()),
+            ..Default::default()
+        };
+        release(&ink);
+        assert_eq!(*surface.0.lock().unwrap(), ["release", "hide"]);
+        close_session(ink);
+        assert_eq!(
+            *surface.0.lock().unwrap(),
+            ["release", "hide", "release", "hide", "close"]
+        );
     }
 
     #[test]
