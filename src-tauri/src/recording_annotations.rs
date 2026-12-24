@@ -110,7 +110,6 @@ impl InkState {
                 }
             }
             Change::Pause => self.clear(),
-            Change::Release => self.release(),
             _ => {}
         }
     }
@@ -200,6 +199,23 @@ impl RecordingInk {
                 .is_none_or(|time| now.saturating_duration_since(time) >= INPUT_TIMEOUT)
     }
 
+    fn observe_foreground(&mut self, revision: u64, pid: u32) {
+        if revision != self.state.revision || !self.state.drawing() {
+            return;
+        }
+        if self.foreground_pid.is_none_or(|previous| previous == pid) {
+            return;
+        }
+        // The first mouse-down after a global shortcut can activate Kiri's
+        // overlay on macOS. Track that handoff without invalidating pointer-up
+        // or renewing the input timeout. Switching back still ends drawing.
+        if cfg!(target_os = "macos") && pid == std::process::id() {
+            self.foreground_pid = Some(pid);
+        } else {
+            self.state.release();
+        }
+    }
+
     fn changed(&mut self, before: InkState, now: Instant, foreground: Option<u32>) -> bool {
         self.state.ready = self.window.is_some() && self.renderer_ready;
         if self.state == before {
@@ -229,7 +245,10 @@ enum Change {
         release: bool,
     },
     Pause,
-    Release,
+    Foreground {
+        revision: u64,
+        pid: u32,
+    },
 }
 
 fn require_session(flow: &RecordingFlow, id: Uuid) -> Result<(), String> {
@@ -267,7 +286,9 @@ fn submit(app: &AppHandle, id: Uuid, change: Change) -> Result<InkState, String>
     let issued = Instant::now();
     app.run_on_main_thread(move || {
         // Do not arm an overlay after an IPC/shortcut caller already timed out.
-        if issued.elapsed() < INPUT_TIMEOUT || matches!(change, Change::Pause | Change::Release) {
+        if issued.elapsed() < INPUT_TIMEOUT
+            || matches!(change, Change::Pause | Change::Foreground { .. })
+        {
             let _ = sender.send(apply(&handle, id, change));
         }
     })
@@ -294,8 +315,11 @@ fn apply(app: &AppHandle, id: Uuid, change: Change) -> Result<InkState, String> 
         match change {
             Change::RendererReady => ink.renderer_ready = true,
             Change::Installed(window) => ink.window = Some(window),
-            Change::Pause | Change::Release if ink.window.is_none() => return Ok(ink.snapshot(id)),
-            Change::Pause | Change::Release => ink.state.apply(change),
+            Change::Pause | Change::Foreground { .. } if ink.window.is_none() => {
+                return Ok(ink.snapshot(id));
+            }
+            Change::Foreground { revision, pid } => ink.observe_foreground(revision, pid),
+            Change::Pause => ink.state.apply(change),
             _ if !live || !ink.ready() => return Err(UNAVAILABLE.into()),
             Change::Report { revision, .. } if revision != before.revision => {
                 return Ok(ink.snapshot(id));
@@ -418,19 +442,25 @@ pub fn pause(app: &AppHandle, session_id: Uuid) {
 }
 
 pub fn watchdog(app: &AppHandle, session_id: Uuid) {
-    let (expired, pid) = {
+    let (expired, pid, revision) = {
         let state = app.state::<AppState>();
         let flow = state.recording.lock().unwrap();
         if flow.session_id != session_id || !flow.is_recording || !flow.ink.ready() {
             return;
         }
-        (flow.ink.expired(Instant::now()), flow.ink.foreground_pid)
+        (
+            flow.ink.expired(Instant::now()),
+            flow.ink.foreground_pid,
+            flow.ink.state.revision,
+        )
     };
     if expired {
         disable(app, session_id);
-    } else if let Some(pid) = pid {
-        if platform::frontmost_application().is_some_and(|(current, _)| current != pid) {
-            let _ = submit(app, session_id, Change::Release);
+    } else if let Some(previous) = pid {
+        if let Some((pid, _)) =
+            platform::frontmost_application().filter(|(pid, _)| *pid != previous)
+        {
+            let _ = submit(app, session_id, Change::Foreground { revision, pid });
         }
     }
 }
@@ -648,7 +678,11 @@ mod tests {
 
     fn transition(ink: &mut RecordingInk, change: Change, now: Instant) {
         let before = ink.state;
-        ink.state.apply(change);
+        if let Change::Foreground { revision, pid } = change {
+            ink.observe_foreground(revision, pid);
+        } else {
+            ink.state.apply(change);
+        }
         ink.changed(before, now, Some(42));
     }
 
@@ -746,6 +780,63 @@ mod tests {
     }
 
     #[test]
+    fn first_click_after_a_shortcut_preserves_the_mac_stroke_until_pointer_up() {
+        let now = Instant::now();
+        let mut ink = RecordingInk::default();
+        transition(&mut ink, set(Tool::Pen, false), now);
+        let revision = ink.state.revision;
+        let kiri = std::process::id();
+        ink.foreground_pid = Some(kiri + 1);
+        transition(
+            &mut ink,
+            Change::Foreground {
+                revision,
+                pid: kiri,
+            },
+            now,
+        );
+        assert_eq!(ink.state.drawing(), cfg!(target_os = "macos"));
+        if cfg!(target_os = "macos") {
+            assert_eq!(ink.foreground_pid, Some(kiri));
+            assert_eq!(ink.state.revision, revision);
+            assert!(ink.expired(now + INPUT_TIMEOUT));
+            transition(&mut ink, report(revision, true, true), now);
+            assert_eq!(ink.foreground_pid, None);
+            assert!(ink.state.has_marks);
+            assert!(!ink.state.drawing());
+        }
+    }
+
+    #[test]
+    fn switching_apps_ends_continuous_drawing_but_a_stale_focus_sample_cannot() {
+        let now = Instant::now();
+        let kiri = std::process::id();
+        let origin = kiri + 1;
+        for (start, next) in [(origin, origin), (origin, kiri + 2), (kiri, origin)] {
+            let mut ink = RecordingInk::default();
+            transition(&mut ink, set(Tool::Pen, true), now);
+            let revision = ink.state.revision;
+            ink.foreground_pid = Some(start);
+            let focus = |pid| Change::Foreground { revision, pid };
+            transition(&mut ink, focus(start), now);
+            assert!(ink.state.drawing());
+            if next == start && cfg!(target_os = "macos") {
+                transition(&mut ink, focus(kiri), now);
+                assert!(ink.state.drawing());
+            } else if next == start {
+                continue;
+            }
+            transition(&mut ink, focus(next), now);
+            assert!(!ink.state.drawing());
+            assert!(!ink.state.continuous);
+            transition(&mut ink, set(Tool::Arrow, true), now);
+            transition(&mut ink, focus(next), now);
+            assert_eq!(ink.state.tool, Tool::Arrow);
+            assert!(ink.state.continuous);
+        }
+    }
+
+    #[test]
     fn active_input_has_a_native_deadline_and_idle_input_does_not() {
         let mut ink = RecordingInk::default();
         let now = Instant::now();
@@ -753,7 +844,9 @@ mod tests {
         transition(&mut ink, set(Tool::Pen, true), now);
         assert!(!ink.expired(now + INPUT_TIMEOUT - Duration::from_millis(1)));
         assert!(ink.expired(now + INPUT_TIMEOUT));
-        transition(&mut ink, Change::Release, now);
+        let revision = ink.state.revision;
+        let pid = std::process::id() + 43;
+        transition(&mut ink, Change::Foreground { revision, pid }, now);
         assert!(!ink.expired(now + INPUT_TIMEOUT));
         assert!(!ink.state.continuous);
         ink.state.has_marks = true;
