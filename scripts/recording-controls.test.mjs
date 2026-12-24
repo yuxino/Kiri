@@ -442,6 +442,39 @@ test("a bottom-anchored panel expands up and updates when dragged", async () => 
   h.component.unmount();
 });
 
+test("a stationary timer stays anchored across pen, hint expiry and pause, but resets on a DPI change", async () => {
+  const h = controls();
+  h.size.width = 354;
+  const placement = { maxWidth: 1264, movable: true, expandUp: false };
+  await h.flush();
+  assert.equal(h.layouts.at(-1).request.preservePosition, false);
+  h.layouts.at(-1).resolve(placement); await h.flush();
+  for (const height of [123, 100, 52]) {
+    h.size.height = height;
+    h.resize(); await h.flush();
+    const layout = h.layouts.at(-1);
+    assert.equal(layout.request.height, height);
+    assert.equal(layout.request.preservePosition, true, "do not search for another side of the selection");
+    assert.equal(layout.request.expandUp, false);
+    layout.resolve(placement); await h.flush();
+  }
+  h.window.devicePixelRatio = 1;
+  h.scale(); await h.flush();
+  assert.equal(h.layouts.at(-1).request.preservePosition, false, "remeasure the recording display at its new scale");
+  h.component.unmount();
+});
+
+test("fixed recording controls always use native outside-capture placement", async () => {
+  const h = controls();
+  await h.flush();
+  h.layouts.at(-1).resolve({ maxWidth: 1264, movable: false });
+  await h.flush();
+  h.size.height = 123;
+  h.resize(); await h.flush();
+  assert.equal(h.layouts.at(-1).request.preservePosition, false);
+  h.component.unmount();
+});
+
 test("upward expansion keeps Stop anchored through wider labels and a disappearing outer hint", async () => {
   const h = controls();
   const placement = { maxWidth: 500, expandUp: true };
@@ -457,6 +490,7 @@ test("upward expansion keeps Stop anchored through wider labels and a disappeari
   assert.ok(h.attributes.has("data-expand-up"), "anchor survives while native resize is pending");
   assert.equal(h.layouts.at(-1).request.width, 354);
   assert.equal(h.layouts.at(-1).request.height, 123);
+  assert.equal(h.layouts.at(-1).request.expandUp, true);
   assert.equal(controlButton(h, "Stop and Save Recording").props.disabled, false);
   h.layouts.at(-1).resolve(placement); await h.flush(4999);
   assert.ok(hasHint());
@@ -466,6 +500,7 @@ test("upward expansion keeps Stop anchored through wider labels and a disappeari
   h.size.height = 100;
   h.resize(); await h.flush();
   assert.equal(h.layouts.at(-1).request.height, 100);
+  assert.equal(h.layouts.at(-1).request.expandUp, true);
   h.layouts.at(-1).resolve(placement); await h.flush();
   assert.ok(h.attributes.has("data-expand-up"));
   h.component.unmount();

@@ -39,7 +39,7 @@ export function useRecordingControlsLayout(sessionId: string) {
     let operations = Promise.resolve();
     let layoutTimer: ReturnType<typeof setTimeout> | undefined;
     let forceLayout = false;
-    let appliedSize = "";
+    let applied: { width: number; height: number; contentScale: number; expandUp?: boolean } | undefined;
     let maxWidth: number | undefined;
 
     function measure() {
@@ -80,18 +80,23 @@ export function useRecordingControlsLayout(sessionId: string) {
           if (width <= 0 || height <= 0) return;
           const contentScale = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
             ? window.devicePixelRatio : 1;
-          const size = `${width}x${height}@${contentScale}`;
-          if (!forceLayout && appliedSize === size) return;
+          const previous = applied?.contentScale === contentScale ? applied : undefined;
+          if (!forceLayout && previous?.width === width && previous.height === height) return;
           forceLayout = false;
+          // Reuse the timer's edge when the palette or its hint changes height.
+          // Initial placement and automatic DPI changes still use the capture display.
+          const resizePalette = previous && previous.height !== height;
           const available = await api.positionRecordingControls({
-            sessionId, width, height, contentScale, preservePosition: manuallyPlaced && movableRef.current,
+            sessionId, width, height, contentScale,
+            preservePosition: movableRef.current && (manuallyPlaced || !!resizePalette),
+            ...(movableRef.current && resizePalette ? { expandUp: previous.expandUp } : {}),
           });
           if (disposed) return;
           movableRef.current = available.movable !== false;
           setMovable(movableRef.current);
           if (available.expandUp) element!.setAttribute("data-expand-up", "");
           else element!.removeAttribute("data-expand-up");
-          appliedSize = size;
+          applied = { width, height, contentScale, expandUp: available.expandUp };
           if (Number.isFinite(available.maxWidth) && available.maxWidth > 0 && maxWidth !== available.maxWidth) {
             maxWidth = available.maxWidth;
             measure();

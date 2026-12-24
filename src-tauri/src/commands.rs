@@ -4688,6 +4688,7 @@ fn recording_region_frame(configuration: &RecordingConfiguration) -> Rect {
 pub fn position_recording_controls(
     app: AppHandle, window: WebviewWindow, session_id: uuid::Uuid,
     width: f64, height: f64, content_scale: f64, preserve_position: bool,
+    expand_up: Option<bool>,
 ) -> Result<RecordingControlsLayout, String> {
     if window.label() != "control-panel" {
         return Err("This command is unavailable from this window.".into());
@@ -4734,7 +4735,7 @@ pub fn position_recording_controls(
         let current = Rect::new(f64::from(position.x) / scale, f64::from(position.y) / scale,
             f64::from(size.width) / scale, f64::from(size.height) / scale);
         let (origin, up) = crate::core::recording_controls::resize_at_controls(
-            work_area, current, logical_size,
+            work_area, current, logical_size, expand_up,
         );
         (Some(origin), Some(up))
     } else { (None, None) };
@@ -4804,10 +4805,8 @@ pub fn position_recording_controls(
     Ok(RecordingControlsLayout {
         max_width: ((work_area.width - margin * 2.0).max(1.0) * scale / content_scale).floor(),
         movable: cfg!(not(target_os = "linux")),
-        expand_up: anchor_bottom.unwrap_or_else(|| {
-            let region = recording_region_frame(&configuration);
-            frame.y < region.y + region.height
-        }),
+        expand_up: anchor_bottom.unwrap_or_else(||
+            crate::core::recording_controls::expand_controls_up(work_area, frame)),
     })
 }
 
