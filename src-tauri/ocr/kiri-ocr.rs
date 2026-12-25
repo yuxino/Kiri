@@ -22,6 +22,10 @@ const SMALL_MODEL_FILES: [&str; 3] = [
 ];
 
 const DEVICE_MARKER: &[u8] = b"The device supports:";
+const MNN_WARNINGS: [&[u8]; 2] = [
+    b"Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus",
+    b"Init Metal Error",
+];
 
 fn main() {
     // SAFETY: SIGPIPE is 13 on Linux and macOS. Restoring the default handler
@@ -265,6 +269,19 @@ fn route_line(line: &[u8], stdout: &mut Vec<u8>, stderr: &mut Vec<u8>) {
 }
 
 fn diagnostic_split(line: &[u8]) -> Option<usize> {
+    // MNN can flush a hardware probe warning after the result, sometimes
+    // without a separating newline. Preserve filenames and OCR text verbatim.
+    let end = trim_ascii_end(line);
+    for warning in MNN_WARNINGS {
+        if let Some(prefix) = end.strip_suffix(warning) {
+            if trim_ascii_end(prefix).is_empty() {
+                return Some(0);
+            }
+            if matches!(prefix.last(), Some(b'}' | b']')) {
+                return Some(prefix.len());
+            }
+        }
+    }
     if is_mnn_device_line(line) {
         return Some(0);
     }
@@ -533,6 +550,31 @@ mod tests {
     }
 
     const DIAGNOSTIC: &str = "The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0\n";
+
+    #[test]
+    fn routes_hardware_warnings_without_changing_recognized_text() {
+        for warning in [
+            "Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus",
+            "Init Metal Error",
+        ] {
+            for body in [
+                "{\"results\":[]}\n",
+                "{\n  \"results\": []\n}",
+                "[1] KIRI LINUX 123 (99%)\n",
+            ] {
+                let (stdout, stderr) =
+                    filter_all(format!("{body}{warning}\r\n{DIAGNOSTIC}").as_bytes());
+                assert_eq!(stdout, body.as_bytes());
+                assert_eq!(stderr, format!("{warning}\r\n{DIAGNOSTIC}").as_bytes());
+            }
+            let body = format!(
+                "{{\"text\":\"{warning}\"}}\n[1] {warning}\nCan't open file:/tmp/photo.png\n"
+            );
+            let (stdout, stderr) = filter_all(format!("{body}{warning}").as_bytes());
+            assert_eq!(stdout, body.as_bytes());
+            assert_eq!(stderr, warning.as_bytes());
+        }
+    }
 
     #[test]
     fn moves_hardware_diagnostic_off_stdout_for_every_format() {
