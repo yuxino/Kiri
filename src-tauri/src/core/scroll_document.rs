@@ -264,10 +264,7 @@ impl ScrollDocument {
 
         // An identical viewport has no measurable displacement. In particular,
         // a blank/repeated page must never extend merely because time passed.
-        if self
-            .last_frame
-            .as_ref()
-            .is_some_and(|last| same_row(last.as_raw(), frame.as_raw(), self.display_dither))
+        if self.last_frame.as_ref() == Some(&frame)
             // A stopped native viewport may still have conflicting animated rows.
             // Repeating it provides no new displacement or repair evidence.
             && (self.display_dither || (self.unresolved.is_empty() && self.viewport_equals(&frame)))
@@ -306,6 +303,13 @@ impl ScrollDocument {
         }
         // A byte-exact offset always wins over a nearby soft gradient.
         if verified.is_empty() && self.display_dither {
+            if self
+                .last_frame
+                .as_ref()
+                .is_some_and(|last| same_row(last.as_raw(), frame.as_raw(), true))
+            {
+                return Ok(ScrollUpdate::Unchanged);
+            }
             for &(position, body, visible, evidence) in &evaluated {
                 if position != self.viewport_top
                     && self.overlap_equals(&frame, position, evidence, true)
@@ -530,24 +534,31 @@ impl ScrollDocument {
         ((body.bottom - body.top) / 5).clamp(16, 192)
     }
 
-    /// UI hint only. Never use a failed match to move the viewport or append rows.
+    /// A local flicker may preserve an existing connection, never restore one.
     pub fn stationary_rejection(&self) -> bool {
         self.stationary_rejection
     }
 
     fn unmatched(&mut self, frame: RgbaImage) -> Result<ScrollUpdate> {
         if let Some(last) = self.last_frame.as_ref().filter(|_| self.display_dither) {
-            // After scrolling stops, the compositor can settle to a different
-            // raster. Require nearly all pixels to stay at the same coordinates.
+            // A changed paragraph number on each of several repeated lines
+            // can fit the pixel budget even after a large jump. Only tolerate
+            // a local flicker shorter than a measurable overlap, and apply
+            // the same channel bound as the stopped-viewport comparison.
             let budget = frame.as_raw().len() / 4 / 1000;
-            let changes = last
+            let max_span = self.minimum_overlap() as usize;
+            let mut first_row = None;
+            self.stationary_rejection = last
                 .as_raw()
                 .chunks_exact(4)
                 .zip(frame.as_raw().chunks_exact(4))
-                .filter(|(a, b)| pixel_differs(a, b))
-                .take(budget + 1)
-                .count();
-            self.stationary_rejection = changes <= budget;
+                .enumerate()
+                .filter(|(_, (a, b))| !same_row(a, b, true))
+                .enumerate()
+                .all(|(count, (pixel, _))| {
+                    let row = pixel / self.width as usize;
+                    count < budget && row - *first_row.get_or_insert(row) < max_span
+                });
         }
         if u64::from(frame.width()) * u64::from(frame.height()) <= MAX_REJECTED_FRAME_PIXELS {
             self.last_unmatched = Some(frame);
@@ -857,8 +868,11 @@ impl ScrollDocument {
                 if strip.observed_at[local_y] == position
                     && !self.unresolved.get(&y).is_some_and(|observation| {
                         observation.position != position
-                            && observation.pixels.as_deref() == Some(incoming)
-                            && known != incoming
+                            && observation
+                                .pixels
+                                .as_deref()
+                                .is_some_and(|old| same_row(old, incoming, self.display_dither))
+                            && !same_row(known, incoming, self.display_dither)
                     })
                 {
                     continue;
@@ -983,13 +997,8 @@ impl ScrollDocument {
     fn viewport_equals(&self, frame: &RgbaImage) -> bool {
         let stride = self.width as usize * 4;
         (self.body.top..self.body.bottom).all(|y| {
-            self.row(self.viewport_top + i64::from(y)).is_some_and(|row| {
-                same_row(
-                    row,
-                    &frame.as_raw()[y as usize * stride..(y as usize + 1) * stride],
-                    self.display_dither,
-                )
-            })
+            self.row(self.viewport_top + i64::from(y))
+                == Some(&frame.as_raw()[y as usize * stride..(y as usize + 1) * stride])
         })
     }
 
@@ -1176,7 +1185,7 @@ impl ScrollDocument {
         let keys: Vec<_> = (start..end + i64::from(KEY_HEIGHT))
             .map(|y| {
                 self.row(y)
-                    .map(|row| row_keys(row, self.width))
+                    .map(|row| row_keys(row, self.width, self.display_dither))
                     .unwrap_or([None; BANDS])
             })
             .collect();
@@ -1209,7 +1218,7 @@ impl ScrollDocument {
         let keys: Vec<_> = frame
             .as_raw()
             .chunks_exact(stride)
-            .map(|row| row_keys(row, self.width))
+            .map(|row| row_keys(row, self.width, self.display_dither))
             .collect();
         for y in 0..self.frame_height - KEY_HEIGHT {
             for key in compound_keys(&keys, y as usize).into_iter().flatten() {
@@ -1415,7 +1424,7 @@ fn pixel_differs(left: &[u8], right: &[u8]) -> bool {
         .any(|(left, right)| left.abs_diff(*right) > CHANNEL_TOLERANCE)
 }
 
-fn row_keys(row: &[u8], width: u32) -> [Option<RowKey>; BANDS] {
+fn row_keys(row: &[u8], width: u32, dither: bool) -> [Option<RowKey>; BANDS] {
     std::array::from_fn(|band| {
         let start = width * band as u32 / BANDS as u32;
         let end = width * (band + 1) as u32 / BANDS as u32;
@@ -1423,6 +1432,7 @@ fn row_keys(row: &[u8], width: u32) -> [Option<RowKey>; BANDS] {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         let mut low = u8::MAX;
         let mut high = 0_u8;
+        let mut light_sum = 0_u16;
         for sample in 0..SAMPLES_PER_BAND {
             let x = start
                 + ((u64::from(sample * 2 + 1) * u64::from(band_width))
@@ -1431,9 +1441,21 @@ fn row_keys(row: &[u8], width: u32) -> [Option<RowKey>; BANDS] {
             let light = luminance(pixel);
             low = low.min(light);
             high = high.max(light);
-            for channel in &pixel[..3] {
-                hash ^= u64::from(channel >> 3);
-                hash = hash.wrapping_mul(0x100_0000_01b3);
+            if dither {
+                // One low-bit change in any of 216 channels could otherwise
+                // discard a whole three-row proposal before verification.
+                // Use coarse average luminance only to nominate positions.
+                light_sum += u16::from(light);
+                if sample % 3 == 2 {
+                    hash ^= u64::from((light_sum / 3) >> 5);
+                    hash = hash.wrapping_mul(0x100_0000_01b3);
+                    light_sum = 0;
+                }
+            } else {
+                for channel in &pixel[..3] {
+                    hash ^= u64::from(channel >> 3);
+                    hash = hash.wrapping_mul(0x100_0000_01b3);
+                }
             }
         }
         Some(RowKey {
@@ -2326,6 +2348,46 @@ mod tests {
     }
 
     #[test]
+    fn dense_display_dither_still_nominates_the_native_offset() {
+        let source = page(640, 600);
+        for delta in [1, 4] {
+            let mut doc = ScrollDocument::new(640, 480).unwrap().with_display_dither();
+            doc.push(frame(&source, 0, 480)).unwrap();
+            let mut next = frame(&source, 72, 480);
+            for (i, p) in next.pixels_mut().enumerate() {
+                for channel in &mut p.0[..3] {
+                    *channel = if i % 2 == 0 {
+                        channel.saturating_add(delta)
+                    } else {
+                        channel.saturating_sub(delta)
+                    };
+                }
+            }
+            assert_eq!(
+                doc.push(next.clone()).unwrap(),
+                ScrollUpdate::Extended { top: 0, bottom: 72 }
+            );
+            assert!(!doc.has_unresolved_patches());
+            assert!(doc.preview_region(0, 480, 640, 72).unwrap() == frame(&next, 408, 72));
+        }
+    }
+
+    #[test]
+    fn exact_one_pixel_gradient_motion_takes_priority_over_dither() {
+        let source = RgbaImage::from_fn(200, 141, |x, y| {
+            let shade = (y + x / 4) as u8;
+            Rgba([shade, shade, shade, 255])
+        });
+        let mut doc = ScrollDocument::new(200, 140).unwrap().with_display_dither();
+        doc.push(frame(&source, 0, 140)).unwrap();
+        assert_eq!(
+            doc.push(frame(&source, 1, 140)).unwrap(),
+            ScrollUpdate::Extended { top: 0, bottom: 1 }
+        );
+        assert!(doc.image().unwrap() == source);
+    }
+
+    #[test]
     fn stopped_view_does_not_hide_a_real_gap() {
         let source = page(640, 1800);
         let mut doc = ScrollDocument::new(640, 480).unwrap().with_display_dither();
@@ -2345,6 +2407,40 @@ mod tests {
         );
         assert!(!doc.stationary_rejection());
         assert!(doc.image().unwrap() == first);
+    }
+
+    #[test]
+    fn stationary_hint_rejects_changed_paragraph_numbers_and_broad_color_shifts() {
+        let source = numbered_paragraphs(50);
+        let mut doc = ScrollDocument::new(600, 600).unwrap().with_display_dither();
+        let first = frame(&source, 0, 600);
+        doc.push(first.clone()).unwrap();
+        let mut shifted = first.clone();
+        for p in shifted.pixels_mut() {
+            p[0] = p[0].saturating_sub(10);
+        }
+        for incoming in [frame(&source, 40 * 120, 600), shifted] {
+            assert_eq!(doc.push(incoming).unwrap(), ScrollUpdate::Unmatched);
+            assert!(!doc.stationary_rejection());
+        }
+        assert!(doc.image().unwrap() == first);
+    }
+
+    #[test]
+    fn dithered_return_confirms_an_independently_observed_clean_repair() {
+        let source = page(200, 700);
+        let mut doc = ScrollDocument::new(200, 400).unwrap().with_display_dither();
+        let mut dirty = frame(&source, 100, 400);
+        dirty.put_pixel(40, 150, Rgba([0, 0, 0, 255]));
+        doc.push(dirty).unwrap();
+        doc.push(frame(&source, 150, 400)).unwrap();
+        assert!(doc.has_unresolved_patches());
+        let mut clean = frame(&source, 100, 400);
+        let pixel = clean.get_pixel_mut(40, 150);
+        pixel[0] ^= 1;
+        assert_eq!(doc.push(clean.clone()).unwrap(), ScrollUpdate::Reframed);
+        assert!(!doc.has_unresolved_patches());
+        assert!(doc.preview_region(0, 0, 200, 400).unwrap() == clean);
     }
 
     #[test]

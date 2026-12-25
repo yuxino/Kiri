@@ -305,7 +305,6 @@ pub fn run() {
             commands::pin_asset,
             commands::close_all_pins,
             commands::save_pinned_asset_as,
-            commands::pin_clipboard_image,
             commands::open_editor,
             commands::take_editor_open_request,
             commands::reveal_asset,
@@ -1052,10 +1051,9 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(error) = commands::pin_clipboard_image(handle.clone()).await {
-                        log::warn!("[tray] pin clipboard image failed: {error}");
                         crate::state::emit_notice(
                             &handle,
-                            error,
+                            error.into(),
                             "exclamationmark.triangle".into(),
                         );
                     }
@@ -1244,10 +1242,10 @@ fn pin_clipboard_tray_label(language: &str) -> &'static str {
         "zh-Hans" => "贴剪贴板图片",
         "zh-Hant" => "貼上剪貼簿圖片",
         "ja" => "クリップボード画像をピン留め",
-        "de" => "Zwischenablage anheften",
+        "de" => "Bild aus Zwischenablage anheften",
         "ko" => "클립보드 이미지 고정",
-        "fr" => "Épingler le presse-papiers",
-        "ru" => "Закрепить из буфера",
+        "fr" => "Épingler l’image du presse-papiers",
+        "ru" => "Закрепить изображение из буфера",
         "es" => "Fijar imagen del portapapeles",
         "pt-BR" => "Fixar imagem da área de transferência",
         "it" => "Fissa immagine dagli appunti",

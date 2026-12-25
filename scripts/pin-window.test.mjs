@@ -26,6 +26,9 @@ function pinWindow(options = {}) {
     getClientRects() { return this.props.className?.includes("pin-window__zoom-step") && (container.clientWidth <= 180 || container.clientHeight <= 100) ? [] : [{}]; }
   }
   const root = new PinElement(), menu = new PinElement(), viewButton = new PinElement("button");
+  const contextMenu = Object.assign(new PinElement(), {
+    style: {}, offsetWidth: 188, offsetHeight: options.contextMenuHeight ?? 280, querySelector() { return null; },
+  });
   const container = Object.assign(new PinElement(), {
     clientWidth: options.containerWidth ?? 400, clientHeight: options.containerHeight ?? 200,
     rectWidth: options.containerWidth ?? 400, rectHeight: options.containerHeight ?? 200,
@@ -66,6 +69,7 @@ function pinWindow(options = {}) {
         copyAsset: async id => { apiCalls.push(["copyAsset", id]); },
         savePinnedAssetAs: async id => { apiCalls.push(["savePinnedAssetAs", id]); return true; },
         closeAllPins: async () => { apiCalls.push(["closeAllPins"]); },
+        ...options.api,
       },
       mediaUrl: () => "image:test", onAssetContentChanged: async callback => { changed = callback; return () => { changed = null; }; },
       onPinOnTop: async callback => { pinned = callback; return () => { pinned = null; }; }},
@@ -78,6 +82,7 @@ function pinWindow(options = {}) {
     if (!node.props?.ref) return;
     if (node.props.className === "pin-window") { rootTree = node; node.props.ref.current = root; }
     if (node.props.className === "pin-window__menu") { menuTree = node; node.props.ref.current = menu; }
+    if (node.props.className === "pin-window__context-menu") node.props.ref.current = contextMenu;
     if (node.props.className?.includes("pin-window__zoom-value")) { viewButton.props = node.props; node.props.ref.current = viewButton; }
     if (node.props.className === "pin-window__viewport") node.props.ref.current = container;
   }});
@@ -92,11 +97,12 @@ function pinWindow(options = {}) {
     keyboard: extra => { const event = {type: "keydown", defaultPrevented: false, repeat: false, target: null,
       preventDefault() { this.defaultPrevented = true; }, ...extra}; h.window.dispatchEvent(event); return event; },
     reads: () => reads, pinned: () => pinned(), changed: id => changed(id),
-    window: h.window, container, root, menu, viewButton, element: tag => new PinElement(tag), focused: () => focused,
+    window: h.window, container, root, menu, contextMenu, viewButton, element: tag => new PinElement(tag), focused: () => focused,
     resize(width, height) { container.clientWidth = container.rectWidth = width; container.clientHeight = container.rectHeight = height; resize(); component.render(); },
     density(dpr) { h.window.devicePixelRatio = dpr; [...densityListeners].forEach(callback => callback()); component.render(); },
-    wheel(deltaY, extra = {}) { const event = {deltaY, deltaMode: 0, clientX: container.clientWidth / 2, clientY: container.clientHeight / 2,
-      defaultPrevented: false, preventDefault() {this.defaultPrevented = true;}, ...extra}; containerListeners.get("wheel")(event); component.render(); return event; },
+    wheel(deltaY, extra = {}) { const event = {type: "wheel", deltaY, deltaMode: 0, clientX: container.clientWidth / 2, clientY: container.clientHeight / 2,
+      defaultPrevented: false, preventDefault() {this.defaultPrevented = true;}, ...extra};
+      containerListeners.get("wheel")(event); h.window.dispatchEvent(event); component.render(); return event; },
     pinch(type, scale) { const event = {type, scale, clientX: container.clientWidth / 2, clientY: container.clientHeight / 2,
       defaultPrevented: false, preventDefault() {this.defaultPrevented = true;}}; containerListeners.get(type)(event); component.render(); return event; },
   };
@@ -612,17 +618,48 @@ test("normal resize release retains its final ratio after automatic capture loss
 });
 
 test("Alt+wheel adjusts pin opacity within 10%-100% and shows a transient badge", async () => {
-  const h = await loadedPin();
-  let prevented = 0;
-  h.component.render().props.onWheel({ altKey: true, ctrlKey: false, metaKey: false, deltaY: 100, preventDefault: () => prevented++ });
+  const h = await loadedPin({ imageHeight: 4000 });
+  assert.equal(h.wheel(100, { altKey: true }).defaultPrevented, true, "consume the native scroll of a long image");
   const tree = h.component.render();
-  assert.equal(prevented, 1);
-  assert.equal(tree.props.style.opacity, 0.95);
+  assert.equal(pinImage(h).props.style.opacity, 0.95);
+  assert.equal(tree.props.style?.opacity, undefined, "keep menus and controls opaque");
   assert.ok(nodes(tree).some(node => node?.props?.className === "pin-window__opacity-badge" && nodes(node).includes(95)));
+  h.wheel(-100, { altKey: true, ctrlKey: true });
+  assert.equal(pinImage(h).props.style.opacity, 0.95, "zoom does not adjust opacity");
   for (let i = 0; i < 25; i++) {
-    h.component.render().props.onWheel({ altKey: true, ctrlKey: false, metaKey: false, deltaY: 100, preventDefault() {} });
+    h.wheel(100, { altKey: true });
   }
-  assert.equal(h.component.render().props.style.opacity, 0.1, "opacity clamps at 10%");
+  assert.equal(pinImage(h).props.style.opacity, 0.1, "opacity clamps at 10%");
+  h.component.unmount();
+});
+
+test("the full measured pin menu stays in view near the bottom right and after resizing", async () => {
+  const h = await loadedPin({containerWidth: 500, containerHeight: 400, contextMenuHeight: 322});
+  h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 499, clientY: 399 });
+  h.component.render();
+  assert.equal(h.contextMenu.style.top, "72px");
+  assert.equal(h.contextMenu.style.left, "306px");
+  h.resize(390, 350);
+  assert.equal(h.contextMenu.style.top, "22px");
+  assert.equal(h.contextMenu.style.left, "196px");
+  viewMenu(h).props.onKeyDown({ key: "Tab" });
+  assert.equal(viewMenu(h), undefined);
+  h.component.unmount();
+});
+
+test("pin action failures are visible locally and a cancelled save is silent", async () => {
+  const h = await loadedPin({api: {
+    copyAsset: async () => { throw new Error("private details"); },
+    savePinnedAssetAs: async () => false,
+  }});
+  const runAction = async label => {
+    h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 40, clientY: 40 });
+    nodes(viewMenu(h)).find(node => node?.props?.role === "menuitem" && nodes(node).includes(label)).props.onClick();
+    await settleRequests();
+    return nodes(h.component.render()).find(node => node?.props?.role === "alert");
+  };
+  assert.ok(nodes(await runAction("Copy Image")).includes("The image could not be copied to the clipboard."));
+  assert.equal(await runAction("Save As…"), undefined);
   h.component.unmount();
 });
 

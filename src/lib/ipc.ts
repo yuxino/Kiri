@@ -403,7 +403,6 @@ export const api = {
   pinAsset: (id: string) => invoke<void>("pin_asset", { id }),
   closeAllPins: () => invoke<void>("close_all_pins"),
   savePinnedAssetAs: (id: string) => invoke<boolean>("save_pinned_asset_as", { id }),
-  pinClipboardImage: () => invoke<void>("pin_clipboard_image"),
   openEditor: (id: string, recognizeQr = false, copyIntent?: "completion" | "deferred") =>
     invoke<void>("open_editor", { id, recognizeQr, ...(copyIntent ? { copyIntent } : {}) }),
   takeEditorOpenRequest: () => invoke<{ recognizeQr: boolean; copyIntent: "completion" | "deferred" | null } | null>("take_editor_open_request"),
@@ -420,8 +419,8 @@ export const api = {
   setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
 
   startCapture: () => invoke<CaptureContextDto>("start_capture"),
-  syncCaptureMode: (mode: "screenshot" | "record" | "ocr") =>
-    invoke<void>("sync_capture_mode", { mode }),
+  syncCaptureMode: (captureId: string, mode: CaptureContextDto["initialMode"]) =>
+    invoke<void>("sync_capture_mode", { captureId, mode }),
   cancelCapture: () => invoke<void>("cancel_capture"),
   startScrollCapture: (captureId: string, selection: RectDto) =>
     invoke<void>("start_scroll_capture", { captureId, selection }),
@@ -637,11 +636,12 @@ export function onPortalShortcutsChanged(handler: (status: PortalShortcutsDto) =
   return listen<PortalShortcutsDto>("portal-shortcuts-changed", (event) => handler(event.payload));
 }
 
-export function onCaptureModeChanged(
-  handler: (payload: { captureId: string; mode: "screenshot" | "record" | "ocr" }) => void,
-): Promise<UnlistenFn> {
-  return listen<{ captureId: string; mode: "screenshot" | "record" | "ocr" }>(
-    "capture-mode-changed",
-    (event) => handler(event.payload),
-  );
+export interface CaptureModeChangedDto {
+  captureId: string;
+  mode: CaptureContextDto["initialMode"];
+}
+
+export function onCaptureModeChanged(target: string, handler: (payload: CaptureModeChangedDto) => void): Promise<UnlistenFn> {
+  // The default Any listener also receives events targeted at other windows.
+  return listen<CaptureModeChangedDto>("capture-mode-changed", event => handler(event.payload), { target });
 }

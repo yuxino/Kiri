@@ -451,7 +451,9 @@ pub fn copy_asset(app: AppHandle, window: WebviewWindow, id: String) -> Result<(
         }
     }
     drop(context);
-    if window.label() != "toast" {
+    if window.label().starts_with("pin-") {
+        emit_notice(&app, "Copied to Clipboard".into(), "checkmark.circle.fill".into());
+    } else if window.label() != "toast" {
         emit_notice_local(
             &app,
             "Copied to Clipboard".into(),
@@ -574,12 +576,13 @@ pub fn close_all_pins(window: WebviewWindow, app: AppHandle) -> Result<(), Strin
     if !window.label().starts_with("pin-") && window.label() != "library" {
         return Err("Only pinned screenshots or the library can close pins.".into());
     }
+    let mut result = Ok(());
     for (label, pin_window) in app.webview_windows() {
-        if label.starts_with("pin-") {
-            let _ = pin_window.close();
+        if label.starts_with("pin-") && pin_window.close().is_err() {
+            result = Err("Could not close all pinned screenshots.".into());
         }
     }
-    Ok(())
+    result
 }
 
 #[tauri::command]
@@ -590,29 +593,31 @@ pub async fn save_pinned_asset_as(
 ) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
     let parsed = uuid::Uuid::parse_str(&id).map_err(|_| "Invalid screenshot.".to_string())?;
-    if window.label() != format!("pin-{}", parsed.to_string().to_lowercase()) {
+    if window.label() != format!("pin-{parsed}") {
         return Err("Only the owning pinned screenshot can use this save action.".into());
     }
-    let (source_path, default_name) = {
+    let (source, default_name, generation) = {
         let state = app.state::<AppState>();
         let mut context = state.library.lock().unwrap();
         let library = context.library().map_err(|error| error.to_string())?;
         let asset = library
             .asset_by_id(&parsed)
-            .cloned()
             .ok_or_else(|| "Screenshot not found.".to_string())?;
-        if asset.kind != CaptureKind::Image || asset.trashed_at.is_some() {
+        if asset.kind != CaptureKind::Image || asset.ocr_text.is_some() || asset.trashed_at.is_some() {
             return Err("Only active screenshots can be saved.".into());
         }
         let path = library
-            .readable_asset_url(&asset)
+            .readable_asset_url(asset)
             .map_err(|error| error.to_string())?;
-        let default_name = path
+        let default_name = path.with_extension("png")
             .file_name()
             .and_then(|name| name.to_str())
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| format!("{}.png", asset.id));
-        (path, default_name)
+        // Hold the selected file, not a path that may point at a different
+        // revision or library by the time the user finishes the save dialog.
+        let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+        (file, default_name, context.expected_library_generation())
     };
     let language = crate::core::locale::preferred_language(
         &crate::state::load_language(&app),
@@ -634,66 +639,63 @@ pub async fn save_pinned_asset_as(
     let Some(destination) = destination else {
         return Ok(false);
     };
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let bytes = std::fs::read(&source_path).map_err(|error| error.to_string())?;
-        if let Some(parent) = destination.parent() {
-            let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
-            use std::io::Write;
-            temp.write_all(&bytes).map_err(|error| error.to_string())?;
-            temp.as_file().sync_all().map_err(|error| error.to_string())?;
-            temp.persist(&destination)
-                .map_err(|error| error.error.to_string())?;
-        } else {
-            std::fs::write(&destination, &bytes).map_err(|error| error.to_string())?;
+    let library_root = {
+        let state = app.state::<AppState>();
+        let mut context = state.library.lock().unwrap();
+        context.library().map_err(|error| error.to_string())?;
+        if context.expected_library_generation() != generation {
+            return Err("Library changed during export.".into());
         }
-        Ok(())
+        context.root().to_owned()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        write_pin_export(source, &destination, &library_root).map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| format!("Could not save screenshot: {error}"))??;
-    emit_notice_local(&app, "Saved".into(), "checkmark.circle.fill".into());
+    emit_notice(&app, "Saved".into(), "checkmark.circle.fill".into());
     Ok(true)
 }
 
-#[tauri::command]
-pub async fn pin_clipboard_image(app: AppHandle) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let (identity, generation) = {
-        let context = state.library.lock().unwrap();
-        (context.expected_library_id(), context.expected_library_generation())
-    };
-    let import_app = app.clone();
-    let asset_id = tauri::async_runtime::spawn_blocking(move || {
-        let png = platform::read_image_from_clipboard().map_err(|error| error.to_string())?;
-        let prepared =
-            crate::media_import::prepare_clipboard_png(&png).map_err(|error| error.to_string())?;
-        let state = import_app.state::<AppState>();
-        let mut context = state.library.lock().unwrap();
-        if context.expected_library_id() != identity
-            || context.expected_library_generation() != generation
-        {
-            return Err("Library changed during import.".to_string());
-        }
-        let asset = context
-            .library_mut()
-            .map_err(|error| error.to_string())?
-            .import_file_with_title(
-                &prepared.file,
-                CaptureKind::Image,
-                "png",
-                prepared.width,
-                prepared.height,
-                None,
-                None,
-                None,
-            )
-            .map_err(|error| error.to_string())?;
-        drop(context);
-        emit_library_changed(&import_app);
-        Ok::<String, String>(asset.id.to_string())
+fn write_pin_export(source: std::fs::File, destination: &Path, library_root: &Path) -> anyhow::Result<()> {
+    use image::{ImageDecoder, ImageFormat, ImageReader};
+    let parent = destination.parent().ok_or_else(|| anyhow::anyhow!("Invalid destination."))?.canonicalize()?;
+    anyhow::ensure!(!parent.starts_with(library_root.canonicalize()?), "Choose a location outside the library.");
+    let name = destination.file_name().ok_or_else(|| anyhow::anyhow!("Invalid filename."))?;
+    anyhow::ensure!(destination.extension().is_none_or(|ext| ext.eq_ignore_ascii_case("png")), "Choose a PNG filename.");
+    let mut temp = tempfile::NamedTempFile::new_in(&parent)?;
+    let mut reader = ImageReader::new(std::io::BufReader::new(source)).with_guessed_format()?;
+    if reader.format() == Some(ImageFormat::Png) {
+        // Keep the exact original PNG, including its profile, even for very long images.
+        std::io::copy(&mut reader.into_inner(), temp.as_file_mut())?;
+    } else {
+        // Current imports are normalized to PNG. Older libraries can contain other formats.
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(crate::core::scroll_document::MAX_SCROLL_WIDTH);
+        limits.max_image_height = Some(crate::core::scroll_document::MAX_SCROLL_HEIGHT);
+        limits.max_alloc = Some(128 * 1024 * 1024);
+        reader.limits(limits);
+        let mut decoder = reader.into_decoder()?;
+        let orientation = decoder.orientation()?;
+        let mut image = image::DynamicImage::from_decoder(decoder)?;
+        image.apply_orientation(orientation);
+        image.write_to(temp.as_file_mut(), ImageFormat::Png)?;
+    }
+    temp.as_file().sync_all()?;
+    temp.persist(parent.join(name))?;
+    Ok(())
+}
+
+// Native tray entry only. WebViews must use the library-scoped paste command.
+pub(crate) async fn pin_clipboard_image(app: AppHandle) -> Result<(), &'static str> {
+    let asset = import_clipboard_image(app.clone()).await.map_err(|error| {
+        log::warn!("[tray] clipboard image import failed: {error}");
+        "Could not paste an image from the clipboard."
+    })?;
+    open_pinned_screenshot(app, asset.id).await.map_err(|error| {
+        log::warn!("[tray] pinning clipboard image failed: {error}");
+        "Could not pin this screenshot."
     })
-    .await
-    .map_err(|_| "Clipboard image import stopped unexpectedly.".to_string())??;
-    open_pinned_screenshot(app, asset_id).await
 }
 
 async fn open_pinned_screenshot(app: AppHandle, id: String) -> Result<(), String> {
@@ -1671,6 +1673,10 @@ pub async fn import_media(
 #[tauri::command]
 pub async fn paste_clipboard_image(window: WebviewWindow, app: AppHandle) -> Result<AssetDto, String> {
     require_library_window(&window)?;
+    import_clipboard_image(app).await
+}
+
+async fn import_clipboard_image(app: AppHandle) -> Result<AssetDto, String> {
     let state = app.state::<AppState>();
     let (identity, generation) = {
         let context = state.library.lock().unwrap();
@@ -2207,14 +2213,32 @@ fn capture_context(session: &CaptureSession) -> CaptureContextDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CaptureModeChangedPayload {
-    capture_id: String,
+    capture_id: uuid::Uuid,
     mode: crate::state::CaptureMode,
+}
+
+fn update_capture_mode(
+    session: &mut CaptureSession,
+    capture_id: uuid::Uuid,
+    sender: &str,
+    mode: crate::state::CaptureMode,
+) -> Result<Vec<String>, String> {
+    // Window labels are reused between captures. A delayed message from a
+    // previous overlay must not change the next session's initial mode.
+    if session.capture_id != capture_id || !session.overlay_labels.iter().any(|label| label == sender) {
+        return Err("Only an active capture overlay can change capture mode.".into());
+    }
+    session.initial_mode = mode;
+    // The sender already applied this change. A late echo could otherwise
+    // discard a newer local selection or cancel an in-flight OCR request.
+    Ok(session.overlay_labels.iter().filter(|label| label.as_str() != sender).cloned().collect())
 }
 
 #[tauri::command]
 pub fn sync_capture_mode(
     window: WebviewWindow,
     app: AppHandle,
+    capture_id: uuid::Uuid,
     mode: crate::state::CaptureMode,
 ) -> Result<(), String> {
     let state = app.state::<AppState>();
@@ -2223,17 +2247,10 @@ pub fn sync_capture_mode(
         let Some(session) = capture.session.as_mut() else {
             return Ok(());
         };
-        if !session.overlay_labels.iter().any(|label| label == window.label()) {
-            return Err("Only an active capture overlay can change capture mode.".into());
-        }
-        session.initial_mode = mode;
-        (session.capture_id.to_string(), session.overlay_labels.clone())
+        update_capture_mode(session, capture_id, window.label(), mode)?
     };
-    let payload = CaptureModeChangedPayload {
-        capture_id: targets.0,
-        mode,
-    };
-    for label in targets.1 {
+    let payload = CaptureModeChangedPayload { capture_id, mode };
+    for label in targets {
         let _ = app.emit_to(&label, "capture-mode-changed", payload.clone());
     }
     Ok(())
@@ -7250,6 +7267,23 @@ mod command_security_tests {
     }
 
     #[test]
+    fn capture_mode_changes_are_scoped_to_the_active_session_and_exclude_the_sender() {
+        use crate::state::CaptureMode::{Ocr, Record, Screenshot};
+        let (capture, _, _, _) = retryable_capture_fixture();
+        let mut capture = capture.lock().unwrap();
+        let session = capture.session.as_mut().unwrap();
+        let id = session.capture_id;
+        assert!(super::update_capture_mode(session, uuid::Uuid::new_v4(), "overlay", Ocr).is_err());
+        assert!(super::update_capture_mode(session, id, "library", Ocr).is_err());
+        assert_eq!(session.initial_mode, Screenshot);
+        assert!(super::update_capture_mode(session, id, "overlay", Record).unwrap().is_empty());
+        assert_eq!(super::capture_context(session).initial_mode, Record);
+        session.overlay_labels.push("overlay-b".into());
+        assert_eq!(super::update_capture_mode(session, id, "overlay-b", Ocr).unwrap(), ["overlay"]);
+        assert_eq!(super::capture_context(session).initial_mode, Ocr);
+    }
+
+    #[test]
     fn capture_confirmation_save_failure_preserves_session_resources_and_retry_saves_once() {
         let (capture, store, frozen_token, document) = retryable_capture_fixture();
         let selection = Rect::new(0.25, 0.5, 2.0, 1.5);
@@ -7591,6 +7625,52 @@ mod command_security_tests {
         assert_eq!(result, ("next-revision".into(), false));
         assert!(!annotations.contains_key(label));
         assert!(!destinations.contains_key(label));
+    }
+
+    #[test]
+    fn pin_export_preserves_png_bytes_and_never_replaces_library_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("Kiri Library");
+        let assets = root.join("Assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        let original = assets.join("pin.png");
+        let png = include_bytes!("../tests/fixtures/qr/url.png");
+        std::fs::write(&original, png).unwrap();
+        let save = |destination: &std::path::Path| {
+            super::write_pin_export(std::fs::File::open(&original).unwrap(), destination, &root)
+        };
+        let output = directory.path().join("saved.png");
+        save(&output).unwrap();
+        assert_eq!(std::fs::read(output).unwrap().as_slice(), png);
+        assert!(save(&original).is_err());
+        let other = assets.join("other.png");
+        std::fs::write(&other, b"keep").unwrap();
+        assert!(save(&other).is_err());
+        #[cfg(unix)]
+        {
+            let alias = directory.path().join("alias");
+            std::os::unix::fs::symlink(&assets, &alias).unwrap();
+            assert!(save(&alias.join("other.png")).is_err());
+        }
+        assert_eq!(std::fs::read(other).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn pin_export_converts_legacy_images_and_preserves_the_destination_on_failure() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("Kiri Library");
+        std::fs::create_dir(&root).unwrap();
+        let legacy = root.join("legacy.jpg");
+        image::RgbImage::new(2, 3).save(&legacy).unwrap();
+        let output = directory.path().join("saved.png");
+        let save = || super::write_pin_export(std::fs::File::open(&legacy).unwrap(), &output, &root);
+        save().unwrap();
+        let png = std::fs::read(&output).unwrap();
+        assert!(png.starts_with(super::CAPTURE_PNG_SIGNATURE));
+        assert_eq!(image::image_dimensions(&output).unwrap(), (2, 3));
+        std::fs::write(&legacy, b"unreadable").unwrap();
+        assert!(save().is_err());
+        assert_eq!(std::fs::read(output).unwrap(), png);
     }
 
     #[test]

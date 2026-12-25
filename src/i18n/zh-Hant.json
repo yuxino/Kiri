@@ -942,6 +942,6 @@
   "Unlock Position": "解鎖位置",
   "Close All Pins": "關閉全部釘選",
   "Pin Actions": "釘選操作",
-  "Decrease opacity": "降低透明度",
-  "Increase opacity": "提高透明度"
+  "Decrease opacity": "降低不透明度",
+  "Increase opacity": "提高不透明度"
 }

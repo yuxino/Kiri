@@ -41,7 +41,12 @@
 .pin-window__opacity-controls { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .pin-window__opacity-btn { width: 22px; height: 22px; border-radius: 4px; }
 .pin-window__opacity-value { min-width: 34px; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--kiri-secondary-label); }
+@container pin (max-width: 150px) {
+  .pin-window__opacity-row, .pin-window__opacity-controls { flex-direction: column; gap: 2px; }
+  .pin-window__opacity-row { padding-inline: 1px; }
+}
 @container pin (max-width: 180px) or (max-height: 100px) {
+  .pin-window__error { top: 50%; transform: translateY(-50%); max-height: calc(100% - 8px); box-sizing: border-box; overflow: auto; overflow-wrap: anywhere; padding: 4px; z-index: 4; }
   .pin-window__actions { top: 4px; right: 4px; gap: 4px; }
   .pin-window__actions .kiri-pin-action { width: 24px; height: 24px; }
   .pin-window__viewbar { bottom: 4px; padding: 0; border-radius: 5px; }

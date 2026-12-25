@@ -4,7 +4,7 @@
 import { OcrDialog } from "../ocr/TextHistory";
 import { QrOverlay } from "../qr/QrOverlay";
 import type { AssetDto, QrScanDto } from "../lib/ipc";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isEditorAssetTrashed, isEditorRevisionMismatch, onEditorOpenRequest } from "../lib/ipc";
 import { t } from "../i18n";
 import { isTextComposition } from "../annotation/text-composition.js";
@@ -63,7 +63,6 @@ export function EditorWindow(props: { id: string }) {
   const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null);
   const [document, setDocument] = useState<AnnotationDocumentV1 | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(true);
-  const optionsHiddenRef = useRef(false);
   const [optionsPosition, setOptionsPosition] = useState<Point | null>(null);
   const [optionsDragging, setOptionsDragging] = useState(false);
   const optionsPanelRef = useRef<HTMLDivElement>(null);
@@ -294,31 +293,36 @@ export function EditorWindow(props: { id: string }) {
   const {containerRef, viewSize, size: containerSize} = viewport;
   const canSave = !!document && !!revisionRef.current && !qrActive && !completing;
   const hasToolOptions = !readOnly && tool !== "crop" && (tool !== "select" || selectedMark !== null);
-  useEffect(() => {
-    if (!optionsHiddenRef.current) setOptionsOpen(true);
-  }, [tool, selectedMark?.id]);
+  const optionsVisible = hasToolOptions && optionsOpen && !qrActive;
 
   const clampOptionsPosition = useCallback((point: Point): Point => {
-    const stageWidth = optionsStageRef.current?.clientWidth || containerSize.width || 800;
-    const stageHeight = optionsStageRef.current?.clientHeight || containerSize.height || 560;
-    const panelWidth = optionsPanelRef.current?.offsetWidth || 280;
-    const panelHeight = optionsPanelRef.current?.offsetHeight || 110;
-    const maxLeft = Math.max(8, stageWidth - panelWidth - 8);
-    const maxTop = Math.max(8, stageHeight - panelHeight - 8);
+    const stage = optionsStageRef.current;
+    const panel = optionsPanelRef.current;
+    if (!stage || !panel) return point;
+    const maxLeft = Math.max(8, stage.clientWidth - panel.offsetWidth - 8);
+    const maxTop = Math.max(8, stage.clientHeight - panel.offsetHeight - 8);
     return {
       x: Math.min(Math.max(8, Math.round(point.x)), maxLeft),
       y: Math.min(Math.max(8, Math.round(point.y)), maxTop),
     };
-  }, [containerSize.width, containerSize.height]);
+  }, []);
 
-  useEffect(() => {
-    if (!optionsPosition) return;
-    setOptionsPosition(current => {
+  // Changing tools or the selected mark can grow the panel without resizing the stage.
+  useLayoutEffect(() => {
+    const stage = optionsStageRef.current;
+    const panel = optionsPanelRef.current;
+    if (!optionsVisible || !stage || !panel) return;
+    const reposition = () => setOptionsPosition(current => {
       if (!current) return current;
       const clamped = clampOptionsPosition(current);
       return clamped.x === current.x && clamped.y === current.y ? current : clamped;
     });
-  }, [clampOptionsPosition, optionsPosition, hasToolOptions, optionsOpen]);
+    reposition();
+    const observer = new ResizeObserver(reposition);
+    observer.observe(stage);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [clampOptionsPosition, optionsVisible]);
 
   const finishOptionsDrag = useCallback((event?: { pointerId?: number; stopPropagation?(): void }) => {
     const gesture = optionsDragRef.current;
@@ -333,8 +337,8 @@ export function EditorWindow(props: { id: string }) {
 
   useEffect(() => () => finishOptionsDrag(), [finishOptionsDrag]);
   useEffect(() => {
-    if (!hasToolOptions || !optionsOpen || qrActive) finishOptionsDrag();
-  }, [hasToolOptions, optionsOpen, qrActive, finishOptionsDrag]);
+    if (!optionsVisible) finishOptionsDrag();
+  }, [optionsVisible, finishOptionsDrag]);
   useEffect(() => {
     const cancelDragOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !optionsDragRef.current || isTextComposition(event)) return;
@@ -392,13 +396,6 @@ export function EditorWindow(props: { id: string }) {
     setOptionsPosition(current => {
       const origin = current ?? { x: 12, y: 10 };
       return clampOptionsPosition({ x: origin.x + dx, y: origin.y + dy });
-    });
-  };
-
-  const toggleToolOptions = () => {
-    setOptionsOpen(open => {
-      optionsHiddenRef.current = open;
-      return !open;
     });
   };
 
@@ -494,7 +491,6 @@ export function EditorWindow(props: { id: string }) {
 
   function selectTool(next: EditorTool) {
     if (!document || readOnlyRef.current || qrRequestRef.current) return;
-    if (!optionsHiddenRef.current) setOptionsOpen(true);
     canvasRef.current?.finishAppearanceAdjustment();
     if (next === "watermark") {
       setTool(next);
@@ -661,7 +657,7 @@ export function EditorWindow(props: { id: string }) {
             onKeyDown={event => {if (event.key === "Enter" || event.key === " ") event.stopPropagation();}}
             onClick={cancelCrop}>{t("Cancel crop")}</button>}
           {!readOnly && <EditorToolButton icon="slider.horizontal.3" title={t("Tool options")} expanded={optionsOpen}
-            active={hasToolOptions && optionsOpen} disabled={!hasToolOptions || qrActive} onClick={toggleToolOptions}/>}
+            active={hasToolOptions && optionsOpen} disabled={!hasToolOptions || qrActive} onClick={() => setOptionsOpen(open => !open)}/>}
 
           {!copyPending && <EditorToolButton icon="qrcode" title={t("Recognize QR Codes")} active={qrActive} disabled={!image || completing || !!ocrAsset}
             onClick={() => qrRequestRef.current ? closeQr() : runQr()}/>}
@@ -744,7 +740,7 @@ export function EditorWindow(props: { id: string }) {
         )}
         </div>
         </div>
-      {hasToolOptions && optionsOpen && !qrActive && <div
+      {optionsVisible && <div
         ref={optionsPanelRef}
         className="kiri-image-editor-properties"
         data-dragging={optionsDragging || undefined}
@@ -779,7 +775,7 @@ export function EditorWindow(props: { id: string }) {
               </button>
               <button type="button" className="kiri-capture-options-hide" aria-label={t("Hide tool options")}
                 title={t("Hide tool options")} onKeyDown={event => event.stopPropagation()}
-                onClick={() => { optionsHiddenRef.current = true; setOptionsOpen(false); }}>
+                onClick={() => setOptionsOpen(false)}>
                 <KiriIcon name="xmark" size={12}/>
               </button>
             </>}
