@@ -12,6 +12,7 @@ function pinWindow(options = {}) {
   const requests = [];
   const sizes = [];
   const positions = [];
+  const apiCalls = [];
   let drags = 0, closes = 0;
   let pinned, changed, reads = 0;
   let resize, focused = null, rootTree, menuTree;
@@ -60,7 +61,13 @@ function pinWindow(options = {}) {
     "@tauri-apps/api/window": {getCurrentWindow: () => window},
     "@tauri-apps/api/dpi": {PhysicalSize: class { constructor(width, height) { this.width = width; this.height = height; } },
       PhysicalPosition: class { constructor(x, y) { this.x = x; this.y = y; } }},
-    "../lib/ipc": {mediaUrl: () => "image:test", onAssetContentChanged: async callback => { changed = callback; return () => { changed = null; }; },
+    "../lib/ipc": {
+      api: {
+        copyAsset: async id => { apiCalls.push(["copyAsset", id]); },
+        savePinnedAssetAs: async id => { apiCalls.push(["savePinnedAssetAs", id]); return true; },
+        closeAllPins: async () => { apiCalls.push(["closeAllPins"]); },
+      },
+      mediaUrl: () => "image:test", onAssetContentChanged: async callback => { changed = callback; return () => { changed = null; }; },
       onPinOnTop: async callback => { pinned = callback; return () => { pinned = null; }; }},
     "./pin-window.css": {},
     "lucide-react": {Minus: "icon", Plus: "icon"},
@@ -81,7 +88,7 @@ function pinWindow(options = {}) {
   });
   const component = h.mount("PinWindow", {id: "test-image"});
   component.render();
-  return {component, requests, sizes, positions, drags: () => drags, closes: () => closes,
+  return {component, requests, sizes, positions, apiCalls, drags: () => drags, closes: () => closes,
     keyboard: extra => { const event = {type: "keydown", defaultPrevented: false, repeat: false, target: null,
       preventDefault() { this.defaultPrevented = true; }, ...extra}; h.window.dispatchEvent(event); return event; },
     reads: () => reads, pinned: () => pinned(), changed: id => changed(id),
@@ -601,6 +608,73 @@ test("normal resize release retains its final ratio after automatic capture loss
   size.resolve({width: 400, height: 200}); await settleRequests();
   assert.deepEqual({...h.sizes[0].value}, {width: 500, height: 250});
   h.sizes[0].resolve();
+  h.component.unmount();
+});
+
+test("Alt+wheel adjusts pin opacity within 10%-100% and shows a transient badge", async () => {
+  const h = await loadedPin();
+  let prevented = 0;
+  h.component.render().props.onWheel({ altKey: true, ctrlKey: false, metaKey: false, deltaY: 100, preventDefault: () => prevented++ });
+  const tree = h.component.render();
+  assert.equal(prevented, 1);
+  assert.equal(tree.props.style.opacity, 0.95);
+  assert.ok(nodes(tree).some(node => node?.props?.className === "pin-window__opacity-badge" && nodes(node).includes(95)));
+  for (let i = 0; i < 25; i++) {
+    h.component.render().props.onWheel({ altKey: true, ctrlKey: false, metaKey: false, deltaY: 100, preventDefault() {} });
+  }
+  assert.equal(h.component.render().props.style.opacity, 0.1, "opacity clamps at 10%");
+  h.component.unmount();
+});
+
+test("double clicking a pinned image toggles between 100% actual size and fit", async () => {
+  const h = await loadedPin({ imageWidth: 800, imageHeight: 400, containerWidth: 600, containerHeight: 300, contentScale: 2 });
+  assert.equal(pinImage(h).props.style.width, 600);
+  imageSurface(h).props.onDoubleClick({ defaultPrevented: false, clientX: 100, clientY: 100 });
+  assert.equal(pinImage(h).props.style.width, 400, "double click switches to 100% actual size");
+  imageSurface(h).props.onDoubleClick({ defaultPrevented: false, clientX: 100, clientY: 100 });
+  assert.equal(pinImage(h).props.style.width, 600, "second double click restores fit");
+  h.component.unmount();
+});
+
+test("right-click context menu locks position, triggers pin actions, and closes cleanly on Escape", async () => {
+  const h = await loadedPin({ userAgent: "Macintosh" });
+  h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 40, clientY: 40 });
+  const menuItems = () => nodes(h.component.render()).filter(node => node?.props?.role === "menuitem");
+  const findItem = label => menuItems().find(node => nodes(node).includes(label));
+  assert.ok(findItem("Copy Image"));
+  assert.ok(findItem("Save As…"));
+  assert.ok(findItem("Lock Position"));
+  assert.ok(findItem("Close All Pins"));
+
+  // Escape dismisses context menu without closing the pin window.
+  h.keyboard({ key: "Escape" });
+  assert.equal(menuItems().length, 0);
+  assert.equal(h.closes(), 0);
+
+  // Locking position blocks subsequent drag and corner resize gestures.
+  h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 40, clientY: 40 });
+  findItem("Lock Position").props.onClick();
+  imageSurface(h).props.onPointerDown(moveEvent(100, 100));
+  imageSurface(h).props.onPointerUp(moveEvent(200, 200));
+  const grip = nodes(h.component.render()).find(node => node?.props?.className === "pin-window__resize");
+  grip.props.onPointerDown(imagePointer(h));
+  await settleRequests();
+  assert.equal(h.positions.length, 0);
+  assert.equal(h.sizes.length, 0);
+
+  // Actions call IPC commands.
+  h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 40, clientY: 40 });
+  findItem("Copy Image").props.onClick();
+  h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 40, clientY: 40 });
+  findItem("Save As…").props.onClick();
+  h.component.render().props.onContextMenu({ preventDefault() {}, clientX: 40, clientY: 40 });
+  findItem("Close All Pins").props.onClick();
+  await settleRequests();
+  assert.deepEqual(h.apiCalls, [
+    ["copyAsset", "test-image"],
+    ["savePinnedAssetAs", "test-image"],
+    ["closeAllPins"],
+  ]);
   h.component.unmount();
 });
 

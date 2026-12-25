@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -95,4 +96,14 @@ test("viewer copy ignores unresolved, busy or editing content", () => {
   assert.equal(fixture.press({ metaKey: true, key: "v" }), false);
   assert.equal(fixture.copies, 0);
   fixture.dispose();
+});
+
+test("viewer overlay controls and Esc hint use dark scrim classes so white text stays legible on bright media", () => {
+  const viewer = readFileSync(new URL("../src/windows/ViewerWindow.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/styles/design-system.css", import.meta.url), "utf8");
+  assert.match(viewer, /className="kiri-viewer-overlay-actions"/);
+  assert.match(viewer, /kiri-viewer-overlay-close/);
+  assert.match(viewer, /className="kiri-viewer-overlay-hint"/);
+  assert.match(css, /\.kiri-viewer-overlay-actions\s+\.kiri-button--secondary,\s*\.kiri-viewer-overlay-close\s*\{[^}]*background:\s*rgba\(16,\s*16,\s*18,\s*0\.86\)/);
+  assert.match(css, /\.kiri-viewer-overlay-hint\s*\{[^}]*background:\s*rgba\(16,\s*16,\s*18,\s*0\.78\)/);
 });

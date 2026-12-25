@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Çizgiler kaydedilir. Silme işlemi önceki kareleri etkilemez.",
   "Recording annotations unavailable": "Kayıt sırasında işaretleme kullanılamıyor",
   "Draw Once": "Bir kez çiz",
-  "Clear Recording Annotations": "Kayıt işaretlerini temizle"
+  "Clear Recording Annotations": "Kayıt işaretlerini temizle",
+  "Copy Image": "Görseli Kopyala",
+  "Lock Position": "Konumu Kilitle",
+  "Unlock Position": "Konum Kilidini Aç",
+  "Close All Pins": "Tüm Sabitlenenleri Kapat",
+  "Pin Actions": "Sabitleme İşlemleri",
+  "Decrease opacity": "Opaklığı azalt",
+  "Increase opacity": "Opaklığı artır"
 }

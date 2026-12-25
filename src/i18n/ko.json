@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "그린 선은 녹화됩니다. 지워도 이미 녹화된 화면에는 남습니다.",
   "Recording annotations unavailable": "녹화 중 주석을 사용할 수 없습니다",
   "Draw Once": "한 번 그리기",
-  "Clear Recording Annotations": "녹화 주석 지우기"
+  "Clear Recording Annotations": "녹화 주석 지우기",
+  "Copy Image": "이미지 복사",
+  "Lock Position": "위치 잠금",
+  "Unlock Position": "위치 잠금 해제",
+  "Close All Pins": "모든 고정 창 닫기",
+  "Pin Actions": "고정 작업",
+  "Decrease opacity": "불투명도 낮추기",
+  "Increase opacity": "불투명도 높이기"
 }

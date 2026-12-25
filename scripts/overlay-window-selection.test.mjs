@@ -38,6 +38,9 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
   const errors = [];
   const scrollStarts = [];
   const confirmations = [];
+  const syncedModes = [];
+  let ocrCalls = 0;
+  let modeChangedListener = null;
   let cancelled = 0;
   const context = { captureId: "capture-1", displayWidth: width, displayHeight: height, scale,
     pixelWidth: Math.round(width * scale), pixelHeight: Math.round(height * scale),
@@ -60,8 +63,11 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
     modules: {
       "@tauri-apps/api/core": { invoke: async (_command, value) => { errors.push(value); } },
       "@tauri-apps/api/window": { getCurrentWindow: () => ({ close: async () => { cancelled++; } }) },
-      "../lib/ipc": { DEFAULT_RECORDING_OPTIONS: recordingOptions, api: {
+      "../lib/ipc": { DEFAULT_RECORDING_OPTIONS: recordingOptions,
+        onCaptureModeChanged: async (listener) => { modeChangedListener = listener; return () => { modeChangedListener = null; }; },
+        api: {
         startCapture: async () => context,
+        syncCaptureMode: async (mode) => { syncedModes.push(mode); },
         getRecordingOptions: async () => recordingOptions,
         micSupported: async () => true,
         platformCapabilities: async () => ({ scrollingCapture, recording: true, microphone: true, systemAudio: true, clickHighlights: true, keystrokeDisplay: true }),
@@ -69,6 +75,9 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
         startScrollCapture: async (captureId, selection) => { scrollStarts.push({ captureId, selection }); },
         confirmCapture: async (...args) => { confirmations.push(args); },
         cancelCapture: async () => { cancelled++; },
+        prepareOcrRequest: async () => ({ requestId: `ocr-${++ocrCalls}`, engine: { kind: "local" }, imageWidth: 100, imageHeight: 40, byteLength: 512, profile: null }),
+        recognizePreparedOcrLocal: async () => ({ text: "Hello OCR", saved: true, asset: null }),
+        cancelPreparedOcr: async () => {},
       } },
       "../annotation/geom": geometry.exports,
       "../annotation/model": { nextCalloutNumber: () => 1 },
@@ -112,7 +121,11 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
       preventDefault() {}, stopPropagation() {} });
     render();
   };
-  return { region, hoverRect, scrollStarts, confirmations,
+  return { region, hoverRect, scrollStarts, confirmations, syncedModes,
+    ocrCalls: () => ocrCalls,
+    ocrPanel: () => nodes(render()).find(node => node?.type === "ocr-result"),
+    emitPeerMode(payload) { modeChangedListener?.(payload); render(); },
+    activeMode: () => nodes(render()).find(node => node?.props?.active && node?.props?.label)?.props.label ?? null,
     toolbar: () => nodes(render()).find(node => node?.type?.name === "Toolbar"),
     key(key, repeat = false) {
       harness.window.dispatchEvent({type: "keydown", key, repeat, target: new OverlayTarget(),
@@ -359,4 +372,36 @@ test("an unsupported desktop keeps scrolling unavailable without starting a capt
   h.toolbar().props.onScrollCapture();
   await settleRequests();
   assert.equal(h.scrollStarts.length, 0);
+});
+
+test("capture mode syncs across displays without re-broadcasting or auto-starting OCR on peers", async t => {
+  const h = await overlay(t);
+  h.click(400, 350);
+  h.mode("Record");
+  assert.deepEqual(h.syncedModes, ["record"]);
+  h.emitPeerMode({ captureId: "capture-1", mode: "ocr" });
+  assert.equal(h.activeMode(), "OCR");
+  assert.deepEqual(h.syncedModes, ["record"], "peer adoption does not re-broadcast");
+  assert.equal(h.ocrCalls(), 0, "peer adoption does not auto-run OCR on leftover selections");
+  h.emitPeerMode({ captureId: "other-capture", mode: "screenshot" });
+  assert.equal(h.activeMode(), "OCR", "unrelated capture sessions are ignored");
+});
+
+test("OCR results keep mode switching available and closing the panel returns to selection", async t => {
+  const h = await overlay(t);
+  h.mode("OCR");
+  h.drag([100, 100], [300, 220], [300, 220]);
+  await settleRequests();
+  assert.ok(h.ocrPanel(), "OCR result panel is mounted");
+  assert.equal(h.activeMode(), "OCR", "mode selector remains visible during OCR results");
+  h.mode("Screenshot");
+  assert.equal(h.ocrPanel(), undefined, "switching to Screenshot dismisses OCR results");
+  assert.deepEqual(h.region(), { x: 100, y: 100, width: 200, height: 120 }, "selection is reused");
+
+  h.mode("OCR");
+  await settleRequests();
+  assert.ok(h.ocrPanel());
+  h.ocrPanel().props.onClose();
+  assert.equal(h.ocrPanel(), undefined, "closing OCR panel dismisses only the result panel");
+  assert.equal(h.region(), null, "closing OCR panel returns to empty selection without cancelling capture");
 });

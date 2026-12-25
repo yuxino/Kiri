@@ -401,6 +401,9 @@ export const api = {
   copyAssetFile: (id: string) => invoke<void>("copy_asset_file", { id }),
   openAsset: (id: string) => invoke<void>("open_asset", { id }),
   pinAsset: (id: string) => invoke<void>("pin_asset", { id }),
+  closeAllPins: () => invoke<void>("close_all_pins"),
+  savePinnedAssetAs: (id: string) => invoke<boolean>("save_pinned_asset_as", { id }),
+  pinClipboardImage: () => invoke<void>("pin_clipboard_image"),
   openEditor: (id: string, recognizeQr = false, copyIntent?: "completion" | "deferred") =>
     invoke<void>("open_editor", { id, recognizeQr, ...(copyIntent ? { copyIntent } : {}) }),
   takeEditorOpenRequest: () => invoke<{ recognizeQr: boolean; copyIntent: "completion" | "deferred" | null } | null>("take_editor_open_request"),
@@ -417,6 +420,8 @@ export const api = {
   setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
 
   startCapture: () => invoke<CaptureContextDto>("start_capture"),
+  syncCaptureMode: (mode: "screenshot" | "record" | "ocr") =>
+    invoke<void>("sync_capture_mode", { mode }),
   cancelCapture: () => invoke<void>("cancel_capture"),
   startScrollCapture: (captureId: string, selection: RectDto) =>
     invoke<void>("start_scroll_capture", { captureId, selection }),
@@ -630,4 +635,13 @@ export function mediaUrl(id: string, video = false): string {
 
 export function onPortalShortcutsChanged(handler: (status: PortalShortcutsDto) => void): Promise<UnlistenFn> {
   return listen<PortalShortcutsDto>("portal-shortcuts-changed", (event) => handler(event.payload));
+}
+
+export function onCaptureModeChanged(
+  handler: (payload: { captureId: string; mode: "screenshot" | "record" | "ocr" }) => void,
+): Promise<UnlistenFn> {
+  return listen<{ captureId: string; mode: "screenshot" | "record" | "ocr" }>(
+    "capture-mode-changed",
+    (event) => handler(event.payload),
+  );
 }

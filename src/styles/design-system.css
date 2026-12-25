@@ -951,10 +951,16 @@ button:active:not(:disabled) {
 .kiri-image-editor-tools { display:flex; flex-wrap:wrap; align-items:center; gap:4px 0; min-width:0; }
 .kiri-image-editor-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px; margin-left:auto; }
 /* Tool options float over the image without changing its viewport. */
-.kiri-image-editor-properties { position:absolute; left:12px; top:10px; z-index:10; width:min(560px, calc(100% - 24px)); max-height:min(240px, calc(100% - 24px)); min-height:0; overflow:auto; background:#101010; border:1px solid #383838; border-radius:8px; box-sizing:border-box; }
-.kiri-image-editor-properties .kiri-annotation-controls-heading { position:sticky; top:0; z-index:2; background:#101010; }
+.kiri-image-editor-properties { position:absolute; left:12px; top:10px; z-index:10; width:max-content; max-width:min(560px, calc(100% - 24px)); max-height:min(240px, calc(100% - 24px)); min-height:0; overflow:auto; background:rgba(16,16,16,0.92); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border:1px solid rgba(255,255,255,0.2); border-radius:10px; box-sizing:border-box; }
+.kiri-image-editor-properties .kiri-annotation-controls-heading { position:sticky; top:0; z-index:2; background:rgba(16,16,16,0.96); cursor:grab; user-select:none; touch-action:none; }
+.kiri-image-editor-properties[data-dragging] .kiri-annotation-controls-heading { cursor:grabbing; }
+.kiri-image-editor-properties .kiri-capture-options-move,
 .kiri-image-editor-properties .kiri-capture-options-hide { display:grid; place-items:center; flex:0 0 24px; width:24px; height:26px; padding:0; border:1px solid transparent; border-radius:4px; background:transparent; color:var(--kiri-secondary-label-dark); cursor:pointer; }
+.kiri-image-editor-properties .kiri-capture-options-move { cursor:grab; touch-action:none; user-select:none; }
+.kiri-image-editor-properties .kiri-capture-options-move[data-dragging] { cursor:grabbing; }
+.kiri-image-editor-properties .kiri-capture-options-move:hover:not(:disabled),
 .kiri-image-editor-properties .kiri-capture-options-hide:hover:not(:disabled) { color:var(--kiri-label-dark); background:var(--kiri-group-fill-dark); }
+.kiri-image-editor-properties .kiri-capture-options-move:disabled,
 .kiri-image-editor-properties .kiri-capture-options-hide:disabled { opacity:.45; cursor:default; }
 .kiri-image-editor-properties, .kiri-capture-tool-options { scrollbar-width:thin; scrollbar-color:#777 transparent; scrollbar-gutter:stable; overscroll-behavior:contain; }
 .kiri-image-editor-properties::-webkit-scrollbar, .kiri-capture-tool-options::-webkit-scrollbar { width:6px; height:6px; }
@@ -1221,6 +1227,48 @@ button:active:not(:disabled) {
 
 .kiri-viewer-button[data-destructive] {
   color: var(--kiri-coral);
+}
+
+/* Floating controls overlaid directly on image/GIF previews need a dark
+   scrim surface so white labels stay legible over bright or white media. */
+.kiri-viewer-overlay-actions {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 54px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kiri-viewer-overlay-actions .kiri-button--secondary,
+.kiri-viewer-overlay-close {
+  background: rgba(16, 16, 18, 0.86);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.kiri-viewer-overlay-actions .kiri-button--secondary:hover:not(:disabled),
+.kiri-viewer-overlay-close:hover:not(:disabled) {
+  background: rgba(34, 34, 38, 0.94);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+}
+
+.kiri-viewer-overlay-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 16, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.88);
+  font: 400 11px var(--kiri-font-ui);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .kiri-record-controls-window {

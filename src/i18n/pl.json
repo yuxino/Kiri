@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Kreski trafiają do nagrania. Wyczyszczenie nie zmieni już nagranych klatek.",
   "Recording annotations unavailable": "Adnotacje podczas nagrywania są niedostępne",
   "Draw Once": "Narysuj raz",
-  "Clear Recording Annotations": "Wyczyść adnotacje nagrania"
+  "Clear Recording Annotations": "Wyczyść adnotacje nagrania",
+  "Copy Image": "Kopiuj obraz",
+  "Lock Position": "Zablokuj pozycję",
+  "Unlock Position": "Odblokuj pozycję",
+  "Close All Pins": "Zamknij wszystkie przypięcia",
+  "Pin Actions": "Akcje przypięcia",
+  "Decrease opacity": "Zmniejsz krycie",
+  "Increase opacity": "Zwiększ krycie"
 }

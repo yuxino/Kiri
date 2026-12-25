@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Los trazos se graban. Al borrarlos, se mantienen en los fotogramas ya grabados.",
   "Recording annotations unavailable": "Anotaciones no disponibles durante la grabación",
   "Draw Once": "Dibujar una vez",
-  "Clear Recording Annotations": "Borrar anotaciones de la grabación"
+  "Clear Recording Annotations": "Borrar anotaciones de la grabación",
+  "Copy Image": "Copiar imagen",
+  "Lock Position": "Bloquear posición",
+  "Unlock Position": "Desbloquear posición",
+  "Close All Pins": "Cerrar todos los pines",
+  "Pin Actions": "Acciones del pin",
+  "Decrease opacity": "Reducir opacidad",
+  "Increase opacity": "Aumentar opacidad"
 }

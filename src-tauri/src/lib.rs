@@ -303,6 +303,9 @@ pub fn run() {
             commands::copy_asset_file,
             commands::open_asset,
             commands::pin_asset,
+            commands::close_all_pins,
+            commands::save_pinned_asset_as,
+            commands::pin_clipboard_image,
             commands::open_editor,
             commands::take_editor_open_request,
             commands::reveal_asset,
@@ -318,6 +321,7 @@ pub fn run() {
             commands::import_media,
             commands::paste_clipboard_image,
             commands::start_capture,
+            commands::sync_capture_mode,
             commands::authorize_screenshot,
             commands::cancel_capture,
             commands::prepare_capture_annotation,
@@ -821,8 +825,15 @@ fn build_tray_menu(
         tray_menu_entries(language);
     let open_library = MenuItem::with_id(app, open_id, open_label, true, None::<&str>)?;
     let capture = MenuItem::with_id(app, capture_id, capture_label, true, None::<&str>)?;
+    let pin_clipboard = MenuItem::with_id(
+        app,
+        "pin-clipboard",
+        pin_clipboard_tray_label(language),
+        true,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_library, &capture, &quit])?;
+    let menu = Menu::with_items(app, &[&open_library, &capture, &pin_clipboard, &quit])?;
     #[cfg(target_os = "linux")]
     if phase != TrayRecordingPhase::Idle {
         let (recording_label, pause_label, stop_label) = linux_tray_recording_labels(language);
@@ -832,8 +843,8 @@ fn build_tray_menu(
             recording_label
         };
         menu.insert(&MenuItem::with_id(app, "recording-status", status, false, None::<&str>)?, 0)?;
-        menu.insert(&MenuItem::with_id(app, "pause-recording", pause_label, true, None::<&str>)?, 3)?;
-        menu.insert(&MenuItem::with_id(app, "stop-recording", stop_label, true, None::<&str>)?, 4)?;
+        menu.insert(&MenuItem::with_id(app, "pause-recording", pause_label, true, None::<&str>)?, 4)?;
+        menu.insert(&MenuItem::with_id(app, "stop-recording", stop_label, true, None::<&str>)?, 5)?;
     }
     #[cfg(not(target_os = "linux"))]
     let _ = phase;
@@ -849,7 +860,7 @@ fn build_tray_menu(
                 true,
                 None::<&str>,
             )?,
-            2,
+            3,
         )?;
     }
     Ok(menu)
@@ -1037,6 +1048,19 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "capture" => {
                 schedule_capture_start(app, "tray");
             }
+            "pin-clipboard" => {
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = commands::pin_clipboard_image(handle.clone()).await {
+                        log::warn!("[tray] pin clipboard image failed: {error}");
+                        crate::state::emit_notice(
+                            &handle,
+                            error,
+                            "exclamationmark.triangle".into(),
+                        );
+                    }
+                });
+            }
             #[cfg(target_os = "linux")]
             "pause-recording" => linux_recording_action(app, false),
             #[cfg(target_os = "linux")]
@@ -1213,6 +1237,29 @@ where
     std::thread::Builder::new()
         .name("kiri-capture-start".into())
         .spawn(task)
+}
+
+fn pin_clipboard_tray_label(language: &str) -> &'static str {
+    match language {
+        "zh-Hans" => "贴剪贴板图片",
+        "zh-Hant" => "貼上剪貼簿圖片",
+        "ja" => "クリップボード画像をピン留め",
+        "de" => "Zwischenablage anheften",
+        "ko" => "클립보드 이미지 고정",
+        "fr" => "Épingler le presse-papiers",
+        "ru" => "Закрепить из буфера",
+        "es" => "Fijar imagen del portapapeles",
+        "pt-BR" => "Fixar imagem da área de transferência",
+        "it" => "Fissa immagine dagli appunti",
+        "th" => "ปักหมุดภาพจากคลิปบอร์ด",
+        "vi" => "Ghim ảnh từ bảng nhớ tạm",
+        "id" => "Sematkan gambar papan klip",
+        "tr" => "Panodaki Görseli Sabitle",
+        "pl" => "Przypnij obraz ze schowka",
+        "nl" => "Klembordafbeelding vastzetten",
+        "uk" => "Закріпити зображення з буфера",
+        _ => "Pin Clipboard Image",
+    }
 }
 
 fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
@@ -1430,6 +1477,14 @@ mod tests {
             assert_ne!(english[index].1, chinese[index].1);
             assert_ne!(english[index].1, japanese[index].1);
         }
+        assert_ne!(
+            super::pin_clipboard_tray_label("en"),
+            super::pin_clipboard_tray_label("zh-Hans")
+        );
+        assert_ne!(
+            super::pin_clipboard_tray_label("en"),
+            super::pin_clipboard_tray_label("ja")
+        );
     }
 }
 

@@ -8,6 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   api,
   DEFAULT_RECORDING_OPTIONS,
+  onCaptureModeChanged,
   type CaptureContextDto,
   type GifQuality,
   type PlatformCapabilitiesDto,
@@ -935,6 +936,52 @@ export function OverlayWindow() {
 
   // Switching modes clears transient UI while reusing a completed selection.
   // OCR starts only from this explicit action or a committed pointer release.
+  const adoptPeerMode = useCallback(
+    (next: Mode) => {
+      if (completionLock.locked) return;
+      if (next === modeRef.current) return;
+      discardPreparedOcr();
+      discardQr();
+      modeRef.current = next;
+      setMode(next);
+      setSizeControlsOpen(false);
+      setPhase("selecting");
+      setDrag(null);
+      setResizeHandle(null);
+      setMoveDrag(null);
+      setHoverWindow(null);
+      hoverWindowRef.current = null;
+      setOcrText("");
+      setOcrError(null);
+      setTool("select");
+      if (next === "record" && selectionRef.current) {
+        setPhase("record-options");
+      } else if (next === "screenshot" && selectionRef.current) {
+        setPhase("selecting");
+      } else if (!selectionRef.current) {
+        setSelection(null);
+      }
+    },
+    [completionLock, discardPreparedOcr, discardQr],
+  );
+
+  useEffect(() => {
+    if (!context?.captureId || typeof onCaptureModeChanged !== "function") return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void onCaptureModeChanged((payload) => {
+      if (!active || payload.captureId !== context.captureId) return;
+      adoptPeerMode(payload.mode);
+    }).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [context?.captureId, adoptPeerMode]);
+
   const switchMode = useCallback(
     (next: Mode) => {
       if (completionLock.locked) return;
@@ -970,6 +1017,7 @@ export function OverlayWindow() {
       } else {
         setSelection(null);
       }
+      void api.syncCaptureMode?.(next)?.catch(() => {});
       // With a valid region: screenshot re-shows the toolbar (selecting
       // phase with a selection); record shows the options popover.
     },
@@ -1251,8 +1299,8 @@ export function OverlayWindow() {
         </div>
       )}
 
-      {/* Keep mode switching available while selecting; results own their actions. */}
-      {phase !== "ocr-result" && phase !== "qr-result" && (
+      {/* Keep mode switching available while selecting and viewing OCR results. */}
+      {phase !== "qr-result" && (
         <>
           <div
             ref={modeSelectorRef}
@@ -1299,7 +1347,7 @@ export function OverlayWindow() {
               onClick={() => switchMode("ocr")}
             />
           </div>
-          {!selection && (mode !== "ocr" || !drag?.moved) && (
+          {phase !== "ocr-result" && !selection && (mode !== "ocr" || !drag?.moved) && (
             <HintLabel
               text={
                 mode === "screenshot"
@@ -1348,7 +1396,7 @@ export function OverlayWindow() {
           modeSelectorBounds={modeSelectorBounds}
           onCopy={() => api.copyText(ocrText)}
           onReselect={selectAnotherOcrRegion}
-          onClose={cancel}
+          onClose={selectAnotherOcrRegion}
         />
       )}
       {phase === "ocr-consent" && preparedOcr?.profile && (

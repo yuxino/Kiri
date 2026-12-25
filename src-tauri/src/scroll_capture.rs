@@ -878,8 +878,11 @@ struct Stitcher {
 }
 impl Stitcher {
     fn new(width: u32, height: u32) -> Result<Self, String> {
+        let document = ScrollDocument::new(width, height).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        let document = document.with_display_dither();
         Ok(Self {
-            document: ScrollDocument::new(width, height).map_err(|e| e.to_string())?,
+            document,
             connected: false,
             limited: false,
             revision: 0,
@@ -917,8 +920,10 @@ impl Stitcher {
             self.last_motion = Instant::now();
         }
         let was_connected = self.connected;
-        self.connected = !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached)
-            && !self.document.has_unresolved_patches();
+        if !(update == ScrollUpdate::Unmatched && self.document.stationary_rejection()) {
+            self.connected = !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached)
+                && !self.document.has_unresolved_patches();
+        }
         self.limited = update == ScrollUpdate::LimitReached;
         // Only accepted pixels move the detail crop. An unmatched incoming
         // view must never replace the last confirmed region in the preview.

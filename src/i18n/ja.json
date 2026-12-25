@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "描いた線は録画されます。消去しても録画済みの映像には残ります。",
   "Recording annotations unavailable": "録画中の注釈は利用できません",
   "Draw Once": "一度だけ描画",
-  "Clear Recording Annotations": "録画中の注釈を消去"
+  "Clear Recording Annotations": "録画中の注釈を消去",
+  "Copy Image": "画像をコピー",
+  "Lock Position": "位置をロック",
+  "Unlock Position": "位置のロックを解除",
+  "Close All Pins": "すべてのピンを閉じる",
+  "Pin Actions": "ピン操作",
+  "Decrease opacity": "不透明度を下げる",
+  "Increase opacity": "不透明度を上げる"
 }

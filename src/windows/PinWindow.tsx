@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { Minus, Plus } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
-import { mediaUrl, onAssetContentChanged, onPinOnTop } from "../lib/ipc";
+import { api, mediaUrl, onAssetContentChanged, onPinOnTop } from "../lib/ipc";
 import { t } from "../i18n";
 import { KiriIcon } from "../components/KiriIcons";
 import { isTextComposition } from "../annotation/text-composition.js";
@@ -65,8 +65,21 @@ async function applyResize(gesture: ResizeGesture) {
   finally { gesture.applying = false; }
 }
 
+const MIN_PIN_OPACITY = 10;
+const MAX_PIN_OPACITY = 100;
+const OPACITY_WHEEL_STEP = 5;
+const OPACITY_MENU_STEP = 10;
+
+function clampOpacity(value: number): number {
+  return Math.max(MIN_PIN_OPACITY, Math.min(MAX_PIN_OPACITY, Math.round(value)));
+}
+
 export function PinWindow({ id }: { id: string }) {
   const [onTop, setOnTop] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const [opacity, setOpacity] = useState(MAX_PIN_OPACITY);
+  const [opacityBadgeVisible, setOpacityBadgeVisible] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const topState = useRef({onTop: true, generation: 0, busy: false});
   const [error, setError] = useState(false);
@@ -80,8 +93,13 @@ export function PinWindow({ id }: { id: string }) {
   imageIdentity.current = id;
   const rootRef = useRef<HTMLDivElement>(null);
   const viewMenuRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const viewButtonRef = useRef<HTMLButtonElement>(null);
   const menuOpen = useRef(false);
+  const contextMenuOpen = useRef(false);
+  const lockedRef = useRef(false);
+  lockedRef.current = locked;
+  const opacityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialMenuItem = useRef<number | null>(null);
   const resizeGesture = useRef<ResizeGesture | null>(null);
   const latestResize = useRef<ResizeGesture | null>(null);
@@ -92,6 +110,21 @@ export function PinWindow({ id }: { id: string }) {
     padding: 0, allowUpscale: true, alignLongImagesToTop: true, fitWidthWhenOverflowing: true,
     isInteracting: () => !!moveGesture.current || !!resizeGesture.current,
   });
+  const closeContextMenu = useCallback(() => {
+    contextMenuOpen.current = false;
+    setContextMenu(null);
+  }, []);
+  const adjustOpacity = useCallback((delta: number, showBadge = true) => {
+    setOpacity(previous => clampOpacity(previous + delta));
+    if (showBadge) {
+      setOpacityBadgeVisible(true);
+      if (opacityTimerRef.current !== null) clearTimeout(opacityTimerRef.current);
+      opacityTimerRef.current = setTimeout(() => {
+        opacityTimerRef.current = null;
+        setOpacityBadgeVisible(false);
+      }, 1200);
+    }
+  }, []);
   const closeViewMenu = useCallback((restoreFocus = false) => {
     menuOpen.current = false;
     setViewMenuOpen(false);
@@ -99,6 +132,7 @@ export function PinWindow({ id }: { id: string }) {
   }, []);
   const openViewMenu = (index: number | null = null) => {
     if (!imageReady) return;
+    closeContextMenu();
     initialMenuItem.current = index;
     menuOpen.current = true;
     setViewMenuOpen(true);
@@ -109,13 +143,20 @@ export function PinWindow({ id }: { id: string }) {
     const selected = items.findIndex(item => item.getAttribute("aria-checked") === "true");
     items[initialMenuItem.current ?? Math.max(0, selected)]?.focus();
   }, [viewMenuOpen]);
+  useLayoutEffect(() => {
+    if (!contextMenu) return;
+    const first = contextMenuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)");
+    first?.focus();
+  }, [contextMenu]);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (menuOpen.current && target && !viewMenuRef.current?.contains(target) && !viewButtonRef.current?.contains(target)) closeViewMenu();
+      if (contextMenuOpen.current && target && !contextMenuRef.current?.contains(target)) closeContextMenu();
     };
     const blur = () => {
       closeViewMenu();
+      closeContextMenu();
       if (latestMove.current) { latestMove.current.cancelled = true; latestMove.current.pending = null; }
       if (latestResize.current) { latestResize.current.cancelled = true; latestResize.current.pending = null; }
       moveGesture.current = null;
@@ -124,8 +165,9 @@ export function PinWindow({ id }: { id: string }) {
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("blur", blur);
     return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("blur", blur); };
-  }, [closeViewMenu]);
+  }, [closeViewMenu, closeContextMenu]);
   useEffect(() => () => {
+    if (opacityTimerRef.current !== null) clearTimeout(opacityTimerRef.current);
     if (latestMove.current) latestMove.current.cancelled = true;
     if (latestResize.current) latestResize.current.cancelled = true;
   }, []);
@@ -146,6 +188,9 @@ export function PinWindow({ id }: { id: string }) {
       if (event.defaultPrevented || isTextComposition(event)) return;
       const closeShortcut = event.key === "Escape" || ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "w");
       if (event.repeat) { if (closeShortcut) event.preventDefault(); return; }
+      if (event.key === "Escape" && contextMenuOpen.current) {
+        event.preventDefault(); closeContextMenu(); return;
+      }
       if (event.key === "Escape" && menuOpen.current) {
         event.preventDefault(); closeViewMenu(true); return;
       }
@@ -155,7 +200,7 @@ export function PinWindow({ id }: { id: string }) {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [closeViewMenu]);
+  }, [closeViewMenu, closeContextMenu]);
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -215,12 +260,59 @@ export function PinWindow({ id }: { id: string }) {
     const next = getMenuFocusIndex(event.key as "ArrowDown" | "ArrowUp" | "Home" | "End", index, items.length);
     if (next >= 0) items[next].focus();
   };
+  const contextMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (isTextComposition(event) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat) closeContextMenu();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    const items = Array.from(contextMenuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? []);
+    const index = items.findIndex(item => item === event.target || item.contains(event.target as Node));
+    const next = getMenuFocusIndex(event.key as "ArrowDown" | "ArrowUp" | "Home" | "End", index, items.length);
+    if (next >= 0) items[next].focus();
+  };
+  const toggleLock = () => {
+    setLocked(previous => {
+      const next = !previous;
+      if (next) {
+        if (latestMove.current) { latestMove.current.cancelled = true; latestMove.current.pending = null; }
+        if (latestResize.current) { latestResize.current.cancelled = true; latestResize.current.pending = null; }
+        moveGesture.current = null;
+        resizeGesture.current = null;
+      }
+      return next;
+    });
+  };
   const autoReadingWidth = imageSize && (imageSize.h > imageSize.w * 2 || imageSize.h * viewport.size.width / imageSize.w > viewport.size.height + 1);
   const selectedView = viewport.mode === "manual" ? (Math.abs(viewport.layout.zoom - 1) < .001 ? "actual" : null)
     : viewport.mode === "auto" ? (autoReadingWidth ? "width" : "fit") : viewport.mode;
   const zoomLabel = imageReady ? `${Math.round(viewport.layout.zoom * 1000) / 10}%` : "—";
-  return <div ref={rootRef} className="pin-window" aria-label={t("Screenshot Reference")} data-view-menu-open={viewMenuOpen || undefined}
-    onContextMenu={event => event.preventDefault()}>
+  return <div ref={rootRef} className="pin-window" aria-label={t("Screenshot Reference")}
+    data-view-menu-open={viewMenuOpen || undefined}
+    data-context-menu-open={contextMenu ? true : undefined}
+    data-locked={locked || undefined}
+    style={opacity < MAX_PIN_OPACITY ? { opacity: opacity / 100 } : undefined}
+    onWheel={event => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      if (event.deltaY === 0) return;
+      adjustOpacity(event.deltaY < 0 ? OPACITY_WHEEL_STEP : -OPACITY_WHEEL_STEP, true);
+    }}
+    onContextMenu={event => {
+      event.preventDefault();
+      closeViewMenu();
+      const width = viewport.size.width || 400;
+      const height = viewport.size.height || 200;
+      const rawX = typeof event.clientX === "number" && Number.isFinite(event.clientX) ? event.clientX : 8;
+      const rawY = typeof event.clientY === "number" && Number.isFinite(event.clientY) ? event.clientY : 8;
+      const x = Math.max(6, Math.min(rawX, Math.max(6, width - 196)));
+      const y = Math.max(6, Math.min(rawY, Math.max(6, height - 240)));
+      contextMenuOpen.current = true;
+      setContextMenu({ x, y });
+    }}>
     <div className="pin-window__actions" onPointerDown={event => event.stopPropagation()}>
       <button className="kiri-pin-action" type="button" disabled={busy}
         title={t(onTop ? "Unpin" : "Pin on Top")} aria-label={t(onTop ? "Unpin" : "Pin on Top")}
@@ -228,11 +320,22 @@ export function PinWindow({ id }: { id: string }) {
       <button className="kiri-pin-action" type="button" title={t("Close")} aria-label={t("Close")}
         onClick={() => void getCurrentWindow().close()}><KiriIcon name="xmark" size={15} /></button>
     </div>
+    {opacityBadgeVisible && <div className="pin-window__opacity-badge" role="status" aria-live="polite">{opacity}%</div>}
     {error && <p className="pin-window__error" role="alert">{t("Could not change window pinning on this desktop.")}</p>}
-    <main className="pin-window__image" onPointerDown={event => {
+    <main className="pin-window__image"
+      onDoubleClick={event => {
+        if (!imageReady || event.defaultPrevented || isImageViewportScrollbar(event, viewport.containerRef.current)) return;
+        closeViewMenu();
+        closeContextMenu();
+        if (selectedView === "actual") viewport.changeView("fit");
+        else viewport.changeView("manual", 1);
+      }}
+      onPointerDown={event => {
       if (event.defaultPrevented || event.button !== 0 || event.pointerType === "touch" || viewport.space || viewport.panning
         || isImageViewportScrollbar(event, viewport.containerRef.current)) return;
       closeViewMenu();
+      closeContextMenu();
+      if (lockedRef.current) return;
       if (!/Macintosh|Mac OS X|Windows/i.test(navigator.userAgent)) {
         void getCurrentWindow().startDragging().catch(() => {});
         return;
@@ -314,9 +417,60 @@ export function PinWindow({ id }: { id: string }) {
           <span>{choice.label}</span><span aria-hidden="true">{selectedView === choice.key ? "✓" : ""}</span>
         </button>)}
     </div>}
+    {contextMenu && <div ref={contextMenuRef} className="pin-window__context-menu" role="menu" aria-label={t("Pin Actions")}
+      style={{ left: contextMenu.x, top: contextMenu.y }}
+      onKeyDown={contextMenuKeyDown}
+      onPointerDown={event => event.stopPropagation()}>
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1} disabled={!imageReady}
+        onClick={() => { closeContextMenu(); void api?.copyAsset?.(id)?.catch(() => {}); }}>
+        <span>{t("Copy Image")}</span><span aria-hidden="true" />
+      </button>
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1} disabled={!imageReady}
+        onClick={() => { closeContextMenu(); void api?.savePinnedAssetAs?.(id)?.catch(() => {}); }}>
+        <span>{t("Save As…")}</span><span aria-hidden="true" />
+      </button>
+      <div className="pin-window__menu-sep" role="separator" />
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1} disabled={busy}
+        onClick={() => { closeContextMenu(); void toggleTop(); }}>
+        <span>{t(onTop ? "Unpin" : "Pin on Top")}</span><span aria-hidden="true">{onTop ? "✓" : ""}</span>
+      </button>
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1}
+        onClick={() => { closeContextMenu(); toggleLock(); }}>
+        <span>{t(locked ? "Unlock Position" : "Lock Position")}</span><span aria-hidden="true">{locked ? "✓" : ""}</span>
+      </button>
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1} disabled={!imageReady}
+        onClick={() => { closeContextMenu(); viewport.changeView("manual", 1); }}>
+        <span>{t("Actual size")}</span><span aria-hidden="true">{selectedView === "actual" ? "✓" : ""}</span>
+      </button>
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1} disabled={!imageReady}
+        onClick={() => { closeContextMenu(); viewport.changeView("fit"); }}>
+        <span>{t("Fit image")}</span><span aria-hidden="true">{selectedView === "fit" ? "✓" : ""}</span>
+      </button>
+      <div className="pin-window__opacity-row">
+        <span className="pin-window__opacity-label">{t("Opacity")}</span>
+        <div className="pin-window__opacity-controls">
+          <button className="kiri-pin-action pin-window__opacity-btn" type="button" role="menuitem" tabIndex={-1}
+            aria-label={t("Decrease opacity")} disabled={opacity <= MIN_PIN_OPACITY}
+            onClick={() => adjustOpacity(-OPACITY_MENU_STEP, false)}><Minus size={12} /></button>
+          <span className="pin-window__opacity-value">{opacity}%</span>
+          <button className="kiri-pin-action pin-window__opacity-btn" type="button" role="menuitem" tabIndex={-1}
+            aria-label={t("Increase opacity")} disabled={opacity >= MAX_PIN_OPACITY}
+            onClick={() => adjustOpacity(OPACITY_MENU_STEP, false)}><Plus size={12} /></button>
+        </div>
+      </div>
+      <div className="pin-window__menu-sep" role="separator" />
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1}
+        onClick={() => { closeContextMenu(); void getCurrentWindow().close(); }}>
+        <span>{t("Close")}</span><span aria-hidden="true" />
+      </button>
+      <button className="kiri-pin-view-choice" type="button" role="menuitem" tabIndex={-1}
+        onClick={() => { closeContextMenu(); void api?.closeAllPins?.()?.catch(() => {}); }}>
+        <span>{t("Close All Pins")}</span><span aria-hidden="true" />
+      </button>
+    </div>}
     <div className="pin-window__resize" aria-hidden="true" onPointerDown={event => {
         event.stopPropagation();
-        if (event.button !== 0) return;
+        if (event.button !== 0 || lockedRef.current) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         if (latestResize.current) { latestResize.current.cancelled = true; latestResize.current.pending = null; }
         const gesture: ResizeGesture = { pointerId: event.pointerId, x: event.screenX, y: event.screenY,

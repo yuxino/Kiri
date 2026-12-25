@@ -363,7 +363,7 @@ export function ViewerWindow(props: { id: string }) {
         />
       ) : null}
 
-      {state.kind === "ready" && mediaKind === "image" && <div style={{ position: "absolute", top: 12, left: 12, right: 54, display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {state.kind === "ready" && mediaKind === "image" && <div className="kiri-viewer-overlay-actions">
         {copyButton}
         {state.asset.kind === "image" && !state.asset.trashedAt && <button type="button" className="kiri-button kiri-button--secondary" onClick={() => setOcrOpen(true)}>
           <KiriIcon name="text.viewfinder" size={14} />{t(state.asset.ocrText != null ? "Read Text" : "Recognize Text Locally")}
@@ -376,7 +376,7 @@ export function ViewerWindow(props: { id: string }) {
       </>}
       {!(state.kind === "ready" && mediaKind === "video") && <><button
         type="button"
-        className="kiri-icon-button kiri-icon-button--hud"
+        className="kiri-icon-button kiri-icon-button--hud kiri-viewer-overlay-close"
         onClick={close}
         aria-label={t("Close · Esc")}
         title={t("Close · Esc")}
@@ -391,17 +391,7 @@ export function ViewerWindow(props: { id: string }) {
       >
         <KiriIcon name="xmark" size={14} />
       </button>
-      <div
-        style={{
-          position: "absolute",
-          bottom: 10,
-          left: "50%",
-          transform: "translateX(-50%)",
-          color: "rgba(255,255,255,0.45)",
-          font: "400 11px var(--kiri-font-ui)",
-          pointerEvents: "none",
-        }}
-      >
+      <div className="kiri-viewer-overlay-hint">
         {t("Esc to close")}
       </div></>}
     </div>

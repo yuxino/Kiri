@@ -569,6 +569,133 @@ pub async fn pin_asset(window: WebviewWindow, app: AppHandle, id: String) -> Res
     open_pinned_screenshot(app, id).await
 }
 
+#[tauri::command]
+pub fn close_all_pins(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    if !window.label().starts_with("pin-") && window.label() != "library" {
+        return Err("Only pinned screenshots or the library can close pins.".into());
+    }
+    for (label, pin_window) in app.webview_windows() {
+        if label.starts_with("pin-") {
+            let _ = pin_window.close();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn save_pinned_asset_as(
+    window: WebviewWindow,
+    app: AppHandle,
+    id: String,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let parsed = uuid::Uuid::parse_str(&id).map_err(|_| "Invalid screenshot.".to_string())?;
+    if window.label() != format!("pin-{}", parsed.to_string().to_lowercase()) {
+        return Err("Only the owning pinned screenshot can use this save action.".into());
+    }
+    let (source_path, default_name) = {
+        let state = app.state::<AppState>();
+        let mut context = state.library.lock().unwrap();
+        let library = context.library().map_err(|error| error.to_string())?;
+        let asset = library
+            .asset_by_id(&parsed)
+            .cloned()
+            .ok_or_else(|| "Screenshot not found.".to_string())?;
+        if asset.kind != CaptureKind::Image || asset.trashed_at.is_some() {
+            return Err("Only active screenshots can be saved.".into());
+        }
+        let path = library
+            .readable_asset_url(&asset)
+            .map_err(|error| error.to_string())?;
+        let default_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("{}.png", asset.id));
+        (path, default_name)
+    };
+    let language = crate::core::locale::preferred_language(
+        &crate::state::load_language(&app),
+        &get_locale(),
+    );
+    let filter_label = crate::core::locale::png_filter_label(language).to_string();
+    let dialog_app = app.clone();
+    let destination = tauri::async_runtime::spawn_blocking(move || {
+        dialog_app
+            .dialog()
+            .file()
+            .set_file_name(default_name)
+            .add_filter(filter_label, &["png"])
+            .blocking_save_file()
+            .and_then(|path| path.into_path().ok())
+    })
+    .await
+    .map_err(|error| format!("Could not open the save panel: {error}"))?;
+    let Some(destination) = destination else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let bytes = std::fs::read(&source_path).map_err(|error| error.to_string())?;
+        if let Some(parent) = destination.parent() {
+            let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+            use std::io::Write;
+            temp.write_all(&bytes).map_err(|error| error.to_string())?;
+            temp.as_file().sync_all().map_err(|error| error.to_string())?;
+            temp.persist(&destination)
+                .map_err(|error| error.error.to_string())?;
+        } else {
+            std::fs::write(&destination, &bytes).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("Could not save screenshot: {error}"))??;
+    emit_notice_local(&app, "Saved".into(), "checkmark.circle.fill".into());
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn pin_clipboard_image(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let (identity, generation) = {
+        let context = state.library.lock().unwrap();
+        (context.expected_library_id(), context.expected_library_generation())
+    };
+    let import_app = app.clone();
+    let asset_id = tauri::async_runtime::spawn_blocking(move || {
+        let png = platform::read_image_from_clipboard().map_err(|error| error.to_string())?;
+        let prepared =
+            crate::media_import::prepare_clipboard_png(&png).map_err(|error| error.to_string())?;
+        let state = import_app.state::<AppState>();
+        let mut context = state.library.lock().unwrap();
+        if context.expected_library_id() != identity
+            || context.expected_library_generation() != generation
+        {
+            return Err("Library changed during import.".to_string());
+        }
+        let asset = context
+            .library_mut()
+            .map_err(|error| error.to_string())?
+            .import_file_with_title(
+                &prepared.file,
+                CaptureKind::Image,
+                "png",
+                prepared.width,
+                prepared.height,
+                None,
+                None,
+                None,
+            )
+            .map_err(|error| error.to_string())?;
+        drop(context);
+        emit_library_changed(&import_app);
+        Ok::<String, String>(asset.id.to_string())
+    })
+    .await
+    .map_err(|_| "Clipboard image import stopped unexpectedly.".to_string())??;
+    open_pinned_screenshot(app, asset_id).await
+}
+
 async fn open_pinned_screenshot(app: AppHandle, id: String) -> Result<(), String> {
     let parsed = uuid::Uuid::parse_str(&id).map_err(|_| "Invalid screenshot.".to_string())?;
     let asset = {
@@ -2075,6 +2202,41 @@ fn capture_context(session: &CaptureSession) -> CaptureContextDto {
         window_rects: display.window_rects.iter().map(RectDto::from).collect(),
         source_application: session.source_application.clone(),
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureModeChangedPayload {
+    capture_id: String,
+    mode: crate::state::CaptureMode,
+}
+
+#[tauri::command]
+pub fn sync_capture_mode(
+    window: WebviewWindow,
+    app: AppHandle,
+    mode: crate::state::CaptureMode,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let targets = {
+        let mut capture = state.capture.lock().unwrap();
+        let Some(session) = capture.session.as_mut() else {
+            return Ok(());
+        };
+        if !session.overlay_labels.iter().any(|label| label == window.label()) {
+            return Err("Only an active capture overlay can change capture mode.".into());
+        }
+        session.initial_mode = mode;
+        (session.capture_id.to_string(), session.overlay_labels.clone())
+    };
+    let payload = CaptureModeChangedPayload {
+        capture_id: targets.0,
+        mode,
+    };
+    for label in targets.1 {
+        let _ = app.emit_to(&label, "capture-mode-changed", payload.clone());
+    }
+    Ok(())
 }
 
 #[cfg(not(target_os = "linux"))]

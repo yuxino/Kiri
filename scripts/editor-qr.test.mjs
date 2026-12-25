@@ -849,3 +849,41 @@ test("Space pan mode clears before a focused label button stops keyup bubbling",
   assert.deepEqual(h.mutations, []);
   h.component.unmount();
 });
+
+test("editor tool options panel can be dragged freely and remembers manual collapse across tool switches", async () => {
+  const h = await loadedEditor();
+  tool(h.component.render(), "Arrow (A)").props.onClick();
+  let tree = h.component.render();
+  const panel = () => nodes(h.component.render()).find(node => node?.props?.className === "kiri-image-editor-properties");
+  assert.ok(panel());
+  const controls = find(tree, "annotation-style-controls");
+  const chrome = nodes(controls.props.panelChrome);
+  const moveButton = chrome.find(node => node?.props?.["aria-label"] === "Move tool options");
+  const hideButton = chrome.find(node => node?.props?.["aria-label"] === "Hide tool options");
+  assert.ok(moveButton, "move handle is rendered");
+  assert.ok(hideButton, "hide button is rendered");
+
+  // Pointer drag moves the panel inside the stage.
+  const grip = { setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {} };
+  moveButton.props.onPointerDown({ button: 0, isPrimary: true, pointerId: 1, clientX: 20, clientY: 20,
+    currentTarget: grip, preventDefault() {}, stopPropagation() {} });
+  moveButton.props.onPointerMove({ pointerId: 1, clientX: 160, clientY: 110,
+    currentTarget: grip, preventDefault() {}, stopPropagation() {} });
+  moveButton.props.onPointerUp({ pointerId: 1, currentTarget: grip, stopPropagation() {} });
+  assert.deepEqual(panel().props.style, { left: 152, top: 100 });
+
+  // Arrow keys nudge the panel.
+  moveButton.props.onKeyDown({ key: "ArrowRight", shiftKey: true, currentTarget: { blur() {} },
+    preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(panel().props.style, { left: 162, top: 100 });
+
+  // Manual hide persists across tool switches until re-opened via Tool options.
+  hideButton.props.onClick();
+  assert.equal(panel(), undefined);
+  tool(h.component.render(), "Rectangle (R)").props.onClick();
+  assert.equal(panel(), undefined, "switching tools must not force-reopen a hidden options panel");
+  tool(h.component.render(), "Tool options").props.onClick();
+  assert.ok(panel(), "explicit Tool options click reopens the panel");
+  assert.deepEqual(panel().props.style, { left: 162, top: 100 }, "reopening preserves dragged position");
+  h.component.unmount();
+});

@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "I tratti vengono registrati. Cancellarli non modifica i fotogrammi già registrati.",
   "Recording annotations unavailable": "Annotazioni non disponibili durante la registrazione",
   "Draw Once": "Disegna una volta",
-  "Clear Recording Annotations": "Cancella annotazioni della registrazione"
+  "Clear Recording Annotations": "Cancella annotazioni della registrazione",
+  "Copy Image": "Copia immagine",
+  "Lock Position": "Blocca posizione",
+  "Unlock Position": "Sblocca posizione",
+  "Close All Pins": "Chiudi tutti i pin",
+  "Pin Actions": "Azioni pin",
+  "Decrease opacity": "Riduci opacità",
+  "Increase opacity": "Aumenta opacità"
 }

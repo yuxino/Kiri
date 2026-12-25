@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Goresan ikut direkam. Menghapusnya tidak mengubah bagian yang sudah direkam.",
   "Recording annotations unavailable": "Anotasi saat merekam tidak tersedia",
   "Draw Once": "Gambar sekali",
-  "Clear Recording Annotations": "Hapus anotasi rekaman"
+  "Clear Recording Annotations": "Hapus anotasi rekaman",
+  "Copy Image": "Salin gambar",
+  "Lock Position": "Kunci posisi",
+  "Unlock Position": "Buka kunci posisi",
+  "Close All Pins": "Tutup semua pin",
+  "Pin Actions": "Aksi pin",
+  "Decrease opacity": "Kurangi opasitas",
+  "Increase opacity": "Tambah opasitas"
 }
