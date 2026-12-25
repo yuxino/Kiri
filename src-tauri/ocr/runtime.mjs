@@ -162,7 +162,8 @@ function runHelper(helper, args, dir, architecture) {
 function assertRecognition(result, format) {
   if (result.status !== 0) throw new Error(`OCR helper failed (${format}): ${result.stderr}`);
   if (result.stdout.includes("The device supports:")
-    || result.stdout.includes("Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus")
+    || result.stdout.includes("Can't open file:/sys/devices/system/cpu/cpufreq/")
+    || result.stdout.includes("CPU Group: [")
     || result.stdout.includes("Init Metal Error")) {
     throw new Error(`MNN diagnostic leaked onto stdout (${format})`);
   }

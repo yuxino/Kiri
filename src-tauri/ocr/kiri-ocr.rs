@@ -21,12 +21,6 @@ const SMALL_MODEL_FILES: [&str; 3] = [
     "ppocr_keys_v6_small.txt",
 ];
 
-const DEVICE_MARKER: &[u8] = b"The device supports:";
-const MNN_WARNINGS: [&[u8]; 2] = [
-    b"Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus",
-    b"Init Metal Error",
-];
-
 fn main() {
     // SAFETY: SIGPIPE is 13 on Linux and macOS. Restoring the default handler
     // only changes how a closed stdout pipe is reported for this process.
@@ -269,70 +263,54 @@ fn route_line(line: &[u8], stdout: &mut Vec<u8>, stderr: &mut Vec<u8>) {
 }
 
 fn diagnostic_split(line: &[u8]) -> Option<usize> {
-    // MNN can flush a hardware probe warning after the result, sometimes
-    // without a separating newline. Preserve filenames and OCR text verbatim.
-    let end = trim_ascii_end(line);
-    for warning in MNN_WARNINGS {
-        if let Some(prefix) = end.strip_suffix(warning) {
-            if trim_ascii_end(prefix).is_empty() {
-                return Some(0);
-            }
-            if matches!(prefix.last(), Some(b'}' | b']')) {
-                return Some(prefix.len());
-            }
-        }
-    }
-    if is_mnn_device_line(line) {
+    let line = std::str::from_utf8(line).ok()?.trim_ascii_end();
+    if is_mnn_diagnostic(line.trim_ascii_start()) {
         return Some(0);
     }
-    let index = line
-        .windows(DEVICE_MARKER.len())
-        .rposition(|window| window == DEVICE_MARKER)?;
-    if index == 0 || !is_mnn_device_line(&line[index..]) {
-        return None;
+    // Buffered MNN output may directly follow the last JSON delimiter.
+    // A CPU group has its own closing bracket, so check earlier delimiters too.
+    line.rmatch_indices(['}', ']']).find_map(|(index, _)| {
+        let offset = index + 1;
+        is_mnn_diagnostic(&line[offset..]).then_some(offset)
+    })
+}
+
+fn is_mnn_diagnostic(line: &str) -> bool {
+    if line == "Init Metal Error" {
+        return true;
     }
-    let prefix = trim_ascii_end(&line[..index]);
-    if prefix.last() == Some(&b'}') || prefix.last() == Some(&b']') {
-        Some(index)
-    } else {
-        None
+    if let Some(features) = line.strip_prefix("The device supports:") {
+        return ["i8sdot:", "fp16:", "i8mm:"]
+            .iter()
+            .any(|name| features.contains(name))
+            && !features.contains('"');
     }
-}
-
-fn is_mnn_device_line(line: &[u8]) -> bool {
-    let trimmed = trim_ascii(line);
-    trimmed.starts_with(DEVICE_MARKER)
-        && (contains_slice(trimmed, b"i8sdot:")
-            || contains_slice(trimmed, b"fp16:")
-            || contains_slice(trimmed, b"i8mm:"))
-}
-
-fn contains_slice(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
-}
-
-fn trim_ascii(line: &[u8]) -> &[u8] {
-    let start = line
-        .iter()
-        .position(|byte| !byte.is_ascii_whitespace())
-        .unwrap_or(line.len());
-    let end = line
-        .iter()
-        .rposition(|byte| !byte.is_ascii_whitespace())
-        .map(|index| index + 1)
-        .unwrap_or(start);
-    &line[start..end]
-}
-
-fn trim_ascii_end(line: &[u8]) -> &[u8] {
-    let end = line
-        .iter()
-        .rposition(|byte| !byte.is_ascii_whitespace())
-        .map(|index| index + 1)
-        .unwrap_or(0);
-    &line[..end]
+    // The same hardware probe reports the file on failure and a list of
+    // logical CPUs and frequency bounds on success. Both vary by host.
+    if let Some(path) = line.strip_prefix("Can't open file:/sys/devices/system/cpu/cpufreq/") {
+        return path.split_once('/').is_some_and(|(dir, file)| {
+            !dir.is_empty()
+                && matches!(
+                    file,
+                    "affected_cpus" | "cpuinfo_min_freq" | "cpuinfo_max_freq"
+                )
+        });
+    }
+    let Some((cpus, range)) = line
+        .strip_prefix("CPU Group: [")
+        .and_then(|s| s.split_once("],"))
+    else {
+        return false;
+    };
+    let Some((min, max)) = range.split_once(" - ") else {
+        return false;
+    };
+    !cpus.trim_ascii().is_empty()
+        && cpus
+            .split_ascii_whitespace()
+            .all(|cpu| cpu.parse::<u32>().is_ok())
+        && min.trim_ascii().parse::<i64>().is_ok()
+        && max.trim_ascii().parse::<i64>().is_ok()
 }
 
 fn find_engine(executable: &Path) -> Option<PathBuf> {
@@ -555,6 +533,10 @@ mod tests {
     fn routes_hardware_warnings_without_changing_recognized_text() {
         for warning in [
             "Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus",
+            "Can't open file:/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_min_freq",
+            "Can't open file:/sys/devices/system/cpu/cpufreq/policy2/cpuinfo_max_freq",
+            "CPU Group: [ 2  0  3  1 ], 800000 - 2300000",
+            "CPU Group: [ 12 ], 0 - 4200000",
             "Init Metal Error",
         ] {
             for body in [
@@ -574,6 +556,34 @@ mod tests {
             assert_eq!(stdout, body.as_bytes());
             assert_eq!(stderr, warning.as_bytes());
         }
+    }
+
+    #[test]
+    fn routes_multiple_cpu_groups_and_probe_errors_in_order() {
+        let body = "{\"results\":[]}\n";
+        let diagnostics = format!(
+            "Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus\n\
+             CPU Group: [ 2  0  3  1 ], 800000 - 2300000\n\
+             CPU Group: [ 4 ], -1 - 3000000\n{DIAGNOSTIC}"
+        );
+        let (stdout, stderr) = filter_all(format!("{body}{diagnostics}").as_bytes());
+        assert_eq!(stdout, body.as_bytes());
+        assert_eq!(stderr, diagnostics.as_bytes());
+    }
+
+    #[test]
+    fn keeps_cpu_group_phrases_and_unrelated_file_errors() {
+        let body = concat!(
+            "[1] The device supports: i8sdot:0, fp16:0 (99%)\n",
+            "CPU Group: [ workers ], 800000 - 2300000\n",
+            "CPU Group: [ 2 0 ], 800000 - 2300000 MHz\n",
+            "Can't open file:/sys/devices/system/cpu/cpufreq/policy0/notes\n",
+            "Can't open file:/tmp/affected_cpus\n",
+            "{\"text\":\"}CPU Group: [ 2 0 ], 800000 - 2300000\"}\n",
+        );
+        let (stdout, stderr) = filter_all(body.as_bytes());
+        assert_eq!(stdout, body.as_bytes());
+        assert!(stderr.is_empty());
     }
 
     #[test]
