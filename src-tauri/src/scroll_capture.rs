@@ -878,8 +878,11 @@ struct Stitcher {
 }
 impl Stitcher {
     fn new(width: u32, height: u32) -> Result<Self, String> {
+        let document = ScrollDocument::new(width, height).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        let document = document.with_display_dither();
         Ok(Self {
-            document: ScrollDocument::new(width, height).map_err(|e| e.to_string())?,
+            document,
             connected: false,
             limited: false,
             revision: 0,
@@ -913,12 +916,14 @@ impl Stitcher {
             .document
             .push(rgba(frame)?)
             .map_err(|e| e.to_string())?;
-        if update != ScrollUpdate::Unchanged {
-            self.last_motion = Instant::now();
-        }
         let was_connected = self.connected;
-        self.connected = !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached)
-            && !self.document.has_unresolved_patches();
+        if !(update == ScrollUpdate::Unmatched && self.document.stationary_rejection()) {
+            if update != ScrollUpdate::Unchanged {
+                self.last_motion = Instant::now();
+            }
+            self.connected = !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached)
+                && !self.document.has_unresolved_patches();
+        }
         self.limited = update == ScrollUpdate::LimitReached;
         // Only accepted pixels move the detail crop. An unmatched incoming
         // view must never replace the last confirmed region in the preview.
@@ -2592,6 +2597,21 @@ mod tests {
             stitcher.document.preview_region(0, 0, 192, 480).unwrap(),
             image::imageops::crop_imm(&page, 0, 180, 192, 480).to_image()
         );
+
+        // A repeating cursor flicker must not keep restarting the Done timer.
+        let mut stitcher = Stitcher::new(192, 240).unwrap();
+        stitcher.document = stitcher.document.with_display_dither();
+        stitcher.accept(frame_at(180, 1), &session).unwrap();
+        let last_motion = stitcher.last_motion;
+        for sequence in 2..=3 {
+            let mut flicker = frame_at(180, sequence);
+            flicker.pixels[0] ^= 128;
+            stitcher.accept(flicker, &session).unwrap();
+            assert!(stitcher.document.stationary_rejection());
+            assert!(stitcher.connected);
+            assert_eq!(stitcher.last_motion, last_motion);
+            assert_eq!(stitcher.revision, 1);
+        }
     }
 
     #[test]

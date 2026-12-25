@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Lijnen worden opgenomen. Wissen verandert eerder opgenomen beelden niet.",
   "Recording annotations unavailable": "Annotaties tijdens de opname niet beschikbaar",
   "Draw Once": "Eenmaal tekenen",
-  "Clear Recording Annotations": "Opnameannotaties wissen"
+  "Clear Recording Annotations": "Opnameannotaties wissen",
+  "Copy Image": "Afbeelding kopiëren",
+  "Lock Position": "Positie vergrendelen",
+  "Unlock Position": "Positie ontgrendelen",
+  "Close All Pins": "Alle vastgezette sluiten",
+  "Pin Actions": "Vastzetacties",
+  "Decrease opacity": "Dekking verlagen",
+  "Increase opacity": "Dekking verhogen"
 }

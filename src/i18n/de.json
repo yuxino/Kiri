@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Striche werden aufgezeichnet. Gelöschte Striche bleiben in früheren Bildern sichtbar.",
   "Recording annotations unavailable": "Markierungen bei der Aufnahme nicht verfügbar",
   "Draw Once": "Einmal zeichnen",
-  "Clear Recording Annotations": "Aufnahmemarkierungen löschen"
+  "Clear Recording Annotations": "Aufnahmemarkierungen löschen",
+  "Copy Image": "Bild kopieren",
+  "Lock Position": "Position sperren",
+  "Unlock Position": "Position entsperren",
+  "Close All Pins": "Alle angehefteten schließen",
+  "Pin Actions": "Pin-Aktionen",
+  "Decrease opacity": "Deckkraft verringern",
+  "Increase opacity": "Deckkraft erhöhen"
 }

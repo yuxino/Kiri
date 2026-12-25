@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "เส้นที่วาดจะถูกบันทึก การลบไม่มีผลต่อภาพที่บันทึกไปแล้ว",
   "Recording annotations unavailable": "ไม่สามารถวาดขณะบันทึกได้",
   "Draw Once": "วาดครั้งเดียว",
-  "Clear Recording Annotations": "ล้างเส้นที่วาดขณะบันทึก"
+  "Clear Recording Annotations": "ล้างเส้นที่วาดขณะบันทึก",
+  "Copy Image": "คัดลอกภาพ",
+  "Lock Position": "ล็อกตำแหน่ง",
+  "Unlock Position": "ปลดล็อกตำแหน่ง",
+  "Close All Pins": "ปิดหมุดทั้งหมด",
+  "Pin Actions": "การจัดการหมุด",
+  "Decrease opacity": "ลดความทึบ",
+  "Increase opacity": "เพิ่มความทึบ"
 }

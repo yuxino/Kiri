@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "笔迹会录进视频，清屏只影响接下来的画面。",
   "Recording annotations unavailable": "暂时无法在录屏时标注",
   "Draw Once": "画一笔",
-  "Clear Recording Annotations": "清除录屏标注"
+  "Clear Recording Annotations": "清除录屏标注",
+  "Copy Image": "复制图像",
+  "Lock Position": "锁定位置",
+  "Unlock Position": "解锁位置",
+  "Close All Pins": "关闭全部贴图",
+  "Pin Actions": "贴图操作",
+  "Decrease opacity": "降低不透明度",
+  "Increase opacity": "提高不透明度"
 }

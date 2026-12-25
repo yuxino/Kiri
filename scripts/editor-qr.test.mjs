@@ -26,7 +26,8 @@ function editor(options = {}) {
     closest(selector) { return selector.split(",").includes(this.tag) ? this : null; }
   }
   const calls = [], mutations = [];
-  let listener, sequence = 0, resize, pendingIntent = options.pendingIntent ?? false;
+  let listener, sequence = 0, resize, resizePanel, pendingIntent = options.pendingIntent ?? false;
+  const panel = { offsetWidth: 500, offsetHeight: 90 };
   let pendingCopy = options.pendingCopy ?? null;
   const size = { width: options.width ?? 1200, height: options.height ?? 800 };
   const document = { schemaVersion: 1, canvas: { width: size.width / 2, height: size.height / 2 }, sourcePixels: size, marks: [text] };
@@ -90,12 +91,19 @@ function editor(options = {}) {
       fetch: async () => ({ ok: true, blob: async () => ({}) }),
       URL: { createObjectURL: () => "blob:opened-clean-source", revokeObjectURL: () => {} },
       Image: class { naturalWidth = size.width; naturalHeight = size.height; complete = true; async decode() {} },
-      ResizeObserver: class { constructor(callback) { resize = callback; } observe() {} disconnect() {} },
+      ResizeObserver: class {
+        constructor(callback) { this.callback = callback; }
+        observe(element) {
+          if (element === panel) resizePanel = this.callback;
+          else if (element === container) resize = this.callback;
+        }
+        disconnect() {}
+      },
       Element: TestElement,
     },
     attachRef(node) {
       if (!node.props?.ref) return;
-      if (node.type === "div") node.props.ref.current = container;
+      if (node.type === "div") node.props.ref.current = node.props.className === "kiri-image-editor-properties" ? panel : container;
       if (node.type === "annotation-canvas") node.props.ref.current = canvas;
       if (node.type === "image-close-guard") node.props.ref.current = {
         requestClose: async () => mutations.push("closeEditor"),
@@ -117,6 +125,7 @@ function editor(options = {}) {
     recognize: () => { pendingIntent = true; listener?.(); },
     annotate: intent => { pendingCopy = intent; listener?.(); },
     resize: (width, height) => { container.clientWidth = width; container.clientHeight = height; resize(); },
+    resizePanel: height => { panel.offsetHeight = height; resizePanel(); },
     key(key, extra = {}) {
       const event = { type: "keydown", key, defaultPrevented: false, stopped: false,
         preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, ...extra };
@@ -847,5 +856,56 @@ test("Space pan mode clears before a focused label button stops keyup bubbling",
   h.window.dispatchEvent({type: "blur"});
   assert.equal(stage().props["data-pan-ready"], undefined);
   assert.deepEqual(h.mutations, []);
+  h.component.unmount();
+});
+
+test("editor tool options panel can be dragged freely and remembers manual collapse across tool switches", async () => {
+  const h = await loadedEditor();
+  tool(h.component.render(), "Arrow (A)").props.onClick();
+  let tree = h.component.render();
+  const panel = () => nodes(h.component.render()).find(node => node?.props?.className === "kiri-image-editor-properties");
+  assert.ok(panel());
+  const controls = find(tree, "annotation-style-controls");
+  const chrome = nodes(controls.props.panelChrome);
+  const moveButton = chrome.find(node => node?.props?.["aria-label"] === "Move tool options");
+  const hideButton = chrome.find(node => node?.props?.["aria-label"] === "Hide tool options");
+  assert.ok(moveButton, "move handle is rendered");
+  assert.ok(hideButton, "hide button is rendered");
+
+  // Pointer drag moves the panel inside the stage.
+  const grip = { setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {} };
+  moveButton.props.onPointerDown({ button: 0, isPrimary: true, pointerId: 1, clientX: 20, clientY: 20,
+    currentTarget: grip, preventDefault() {}, stopPropagation() {} });
+  moveButton.props.onPointerMove({ pointerId: 1, clientX: 160, clientY: 110,
+    currentTarget: grip, preventDefault() {}, stopPropagation() {} });
+  moveButton.props.onPointerUp({ pointerId: 1, currentTarget: grip, stopPropagation() {} });
+  assert.deepEqual(panel().props.style, { left: 152, top: 100 });
+
+  // Arrow keys nudge the panel.
+  moveButton.props.onKeyDown({ key: "ArrowRight", shiftKey: true, currentTarget: { blur() {} },
+    preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(panel().props.style, { left: 162, top: 100 });
+
+  // Manual hide persists across tool switches until re-opened via Tool options.
+  hideButton.props.onClick();
+  assert.equal(panel(), undefined);
+  tool(h.component.render(), "Rectangle (R)").props.onClick();
+  assert.equal(panel(), undefined, "switching tools must not force-reopen a hidden options panel");
+  tool(h.component.render(), "Tool options").props.onClick();
+  assert.ok(panel(), "explicit Tool options click reopens the panel");
+  assert.deepEqual(panel().props.style, { left: 162, top: 100 }, "reopening preserves dragged position");
+
+  // A taller tool must not push controls below the stage after dragging to its bottom.
+  moveButton.props.onPointerDown({ button: 0, isPrimary: true, pointerId: 2, clientX: 20, clientY: 20,
+    currentTarget: grip, preventDefault() {}, stopPropagation() {} });
+  moveButton.props.onPointerMove({ pointerId: 2, clientX: 1020, clientY: 1020,
+    currentTarget: grip, preventDefault() {}, stopPropagation() {} });
+  moveButton.props.onPointerUp({ pointerId: 2, currentTarget: grip, stopPropagation() {} });
+  assert.deepEqual(panel().props.style, { left: 292, top: 462 });
+  h.resizePanel(240);
+  assert.deepEqual(panel().props.style, { left: 292, top: 312 });
+  tool(h.component.render(), "Tool options").props.onClick();
+  tool(h.component.render(), "Pen (P)").props.onClick();
+  assert.equal(panel(), undefined, "the toolbar also remembers manual collapse");
   h.component.unmount();
 });

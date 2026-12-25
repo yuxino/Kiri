@@ -118,6 +118,8 @@ bindings between recordings.
 
 Before choosing an annotation tool, click the screenshot toolbar's sliders button to show editable width and height labels on the selection edges. Values use output pixels, including on Retina displays. Enter or leaving a field applies its value; Esc discards the current input, and a second Esc cancels capture. Arrow keys adjust by one pixel, or ten with Shift. Click the sliders again to hide the labels. Once annotation starts, the sliders retain their appearance controls.
 
+From an OCR result, choose **Screenshot** or **Record** to reuse the region. Switching back to **Screenshot** keeps your annotations if you leave the region unchanged. Close the result panel to select another region. Press Esc to cancel capture.
+
 On macOS, if you change display layout, resolution, or scale after selecting a region, start a new capture before recording. If recording is paused, stop and save it first.
 
 While typing, Ctrl/Cmd+Z undoes text. Enter finishes ordinary text, labels, and watermarks without finishing the screenshot; Shift+Enter adds a line. In numbered descriptions, Enter adds a line. Ctrl/Cmd+Enter finishes any text edit. With the screenshot canvas focused and no text input open, Enter finishes the screenshot. Esc cancels the current text edit first; a second Esc cancels capture. Closing an edited saved image offers Save, Discard, or Keep editing when changes are unsaved.
@@ -160,6 +162,8 @@ Large blank or repeated areas, horizontal scrolling, zoom changes and layout ref
 
 Saved images use the same annotation tools: select a tool or existing object to show its options; an empty selection leaves the image clear. Long images open to fit the window width; smaller images are not enlarged automatically. Scroll to browse, use the bottom controls to zoom or fit the width/image, and choose Actual size for original pixel density. Pinch or Ctrl/Command-scroll zooms; hold Space and drag to pan. Viewing changes do not alter saved pixels.
 
+In the image editor, drag the tool options panel by its heading or dotted handle. Focus the handle and use the arrow keys for fine adjustments. If you hide the panel, it stays closed across tool changes until you click **Tool options**.
+
 Select an existing annotation to change its style. Mosaic offers freehand, rectangle, and ellipse shapes, with pixel or blur effects and adjustable strength. Use Watermark (W) to type directly on the image, then adjust the tiled watermark’s opacity, angle, and spacing. Watermarks remain editable after saving.
 
 In the screenshot overlay, tool options stay near the main toolbar as you select or adjust annotations. Drag the small handles to move the toolbar and property panel independently; with a handle focused, arrow keys move it by 2 pixels, or 10 with Shift. Manual positions stay for this capture across selection and tool changes; a new capture restores automatic placement. The property panel yields to the main toolbar and screen edges. Hide tool options keeps it closed until reopened from the toolbar.
@@ -177,6 +181,8 @@ Annotations stack in creation order. Mosaic added later processes earlier text, 
 ## References and colors
 
 Double-click an unmarked part of the screenshot selection to finish; double-clicking existing text still edits it. The toolbar pin saves and pins a screenshot, and Pin on the completion card opens the same kind of reference. The reference has a thin black rounded border. Drag the image to move its window, resize proportionally from the lower-right corner, and hover or focus the controls to unpin or close.
+
+Choose **Pin Clipboard Image** from the tray menu to import the clipboard image into your local library and pin it. Double-click a reference to switch between actual size and fit. Hold Alt (Option on macOS) and scroll to adjust opacity from 10% to 100%. Right-click to copy, save a PNG, lock the window position or close all pins.
 
 Long references open from the top at a readable width; scroll to see the rest. Wheel and trackpad scrolling browse the image. Pinch or Ctrl/Command-scroll zooms around the pointer without resizing the window. Space-drag or middle-drag pans the image; plain drag still moves the window. Hover or keyboard focus reveals the zoom controls; open the percentage menu for **Fit width**, **Fit image**, or **Actual size**. Ctrl/Command +/− zooms; Ctrl/Command+0 fits the image and Ctrl/Command+1 restores actual pixel density. Esc or Ctrl/Command+W closes the reference. Viewing does not change the saved image.
 

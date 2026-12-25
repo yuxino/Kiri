@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Nét vẽ sẽ được ghi hình. Thao tác xóa không ảnh hưởng đến các khung hình đã ghi.",
   "Recording annotations unavailable": "Không thể chú thích khi ghi hình",
   "Draw Once": "Vẽ một nét",
-  "Clear Recording Annotations": "Xóa chú thích khi ghi hình"
+  "Clear Recording Annotations": "Xóa chú thích khi ghi hình",
+  "Copy Image": "Sao chép ảnh",
+  "Lock Position": "Khóa vị trí",
+  "Unlock Position": "Mở khóa vị trí",
+  "Close All Pins": "Đóng tất cả ghim",
+  "Pin Actions": "Thao tác ghim",
+  "Decrease opacity": "Giảm độ mờ đục",
+  "Increase opacity": "Tăng độ mờ đục"
 }

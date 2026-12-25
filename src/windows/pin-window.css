@@ -30,7 +30,23 @@
 .pin-window__resize { position: absolute; bottom: 0; right: 0; width: 16px; height: 16px; z-index: 2; cursor: nwse-resize; }
 .pin-window__resize::after { content: ""; position: absolute; bottom: 3px; right: 3px; width: 6px; height: 6px; border-right: 2px solid #fff; border-bottom: 2px solid #fff; filter: drop-shadow(0 0 1px #000); opacity: 0; }
 .pin-window:hover .pin-window__resize::after { opacity: 1; }
+.pin-window[data-locked] .pin-window__image { cursor: default; }
+.pin-window[data-locked] .pin-window__resize { cursor: default; pointer-events: none; }
+.pin-window[data-locked]:hover .pin-window__resize::after { opacity: 0; }
+.pin-window__opacity-badge { position: absolute; top: 8px; left: 8px; z-index: 4; padding: 3px 8px; border: 1px solid var(--kiri-surface-border); border-radius: 6px; background: var(--kiri-card); color: var(--kiri-label); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.pin-window__context-menu { position: absolute; z-index: 6; box-sizing: border-box; width: 188px; max-width: calc(100% - 12px); max-height: calc(100% - 12px); padding: 4px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--kiri-surface-border); border-radius: 7px; background: var(--kiri-card); scrollbar-width: thin; }
+.pin-window__menu-sep { height: 1px; margin: 4px 2px; background: var(--kiri-surface-border); }
+.pin-window__opacity-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; padding: 3px 7px; font-size: 12px; color: var(--kiri-label); }
+.pin-window__opacity-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pin-window__opacity-controls { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.pin-window__opacity-btn { width: 22px; height: 22px; border-radius: 4px; }
+.pin-window__opacity-value { min-width: 34px; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--kiri-secondary-label); }
+@container pin (max-width: 150px) {
+  .pin-window__opacity-row, .pin-window__opacity-controls { flex-direction: column; gap: 2px; }
+  .pin-window__opacity-row { padding-inline: 1px; }
+}
 @container pin (max-width: 180px) or (max-height: 100px) {
+  .pin-window__error { top: 50%; transform: translateY(-50%); max-height: calc(100% - 8px); box-sizing: border-box; overflow: auto; overflow-wrap: anywhere; padding: 4px; z-index: 4; }
   .pin-window__actions { top: 4px; right: 4px; gap: 4px; }
   .pin-window__actions .kiri-pin-action { width: 24px; height: 24px; }
   .pin-window__viewbar { bottom: 4px; padding: 0; border-radius: 5px; }

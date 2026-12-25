@@ -8,7 +8,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   api,
   DEFAULT_RECORDING_OPTIONS,
+  onCaptureModeChanged,
   type CaptureContextDto,
+  type CaptureModeChangedDto,
   type GifQuality,
   type PlatformCapabilitiesDto,
   type PreparedOcrRequestDto,
@@ -151,7 +153,9 @@ export function OverlayWindow() {
   const [frozenSrc, setFrozenSrc] = useState<string>("");
   const [phase, setPhase] = useState<Phase>("mode-select");
   const [mode, setMode] = useState<Mode>("screenshot");
+  const [peerMode, setPeerMode] = useState<CaptureModeChangedDto | null>(null);
   const [selection, setSelection] = useState<Rect | null>(null);
+  const [annotatedRegion, setAnnotatedRegion] = useState<Rect | null>(null);
   const [sizeControlsOpen, setSizeControlsOpen] = useState(false);
   const [hoverWindow, setHoverWindow] = useState<Rect | null>(null);
   const [drag, setDrag] = useState<{ start: Point; current: Point; moved: boolean } | null>(null);
@@ -241,9 +245,20 @@ export function OverlayWindow() {
     }
     const frozenCaptureUrl = kiriResourceUrl("capture", ["frozen", `${captureToken}.png`]);
     (window as unknown as { __kiriOverlay: boolean }).__kiriOverlay = true;
-    api.startCapture()
+    // Subscribe before fetching the initial mode so a peer switching while
+    // this WebView loads cannot fall between the snapshot and subscription.
+    let unlisten: (() => void) | undefined;
+    onCaptureModeChanged(getCurrentWindow().label, payload => {
+      if (!disposed) setPeerMode(payload);
+    })
+      .then(stop => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {})
+      .then(() => disposed || failed ? undefined : api.startCapture())
       .then((ctx) => {
-        if (disposed) return;
+        if (disposed || !ctx) return;
         const initialMode = ctx.initialMode ?? "screenshot";
         modeRef.current = initialMode;
         setMode(initialMode);
@@ -286,6 +301,7 @@ export function OverlayWindow() {
       );
     return () => {
       disposed = true;
+      unlisten?.();
       if (frozenBlobUrl) URL.revokeObjectURL(frozenBlobUrl);
     };
   }, []);
@@ -721,7 +737,7 @@ export function OverlayWindow() {
           return;
         }
       }
-      if (!mod && !e.altKey) {
+      if (!mod && !e.altKey && modeRef.current === "screenshot") {
         const key = e.key.toLowerCase();
         const map: Record<string, Tool> = {
           v: "select",
@@ -933,12 +949,29 @@ export function OverlayWindow() {
     }
   }
 
-  // Switching modes clears transient UI while reusing a completed selection.
-  // OCR starts only from this explicit action or a committed pointer release.
+  // Peer changes reuse the selection, but cannot start OCR or echo the change.
   const switchMode = useCallback(
-    (next: Mode) => {
+    (next: Mode, fromPeer = false) => {
       if (completionLock.locked) return;
-      if (next === modeRef.current) return;
+      const region = selectionRef.current;
+      if (next === modeRef.current) {
+        // A peer may have selected OCR without recognizing this crop.
+        if (!fromPeer && next === "ocr" && phaseRef.current === "selecting" &&
+            !selectionPointerStartRef.current && region && isValidSelection(region, 3)) {
+          void runOcr(region);
+        }
+        return;
+      }
+      if (modeRef.current === "screenshot") {
+        const canvas = canvasRef.current;
+        if (phaseRef.current !== "qr-result") {
+          canvas?.finishAppearanceAdjustment();
+          if (canvas && !canvas.commitTextEditing()) return;
+        }
+        const hadCanvas = phaseRef.current === "annotating" ||
+          (phaseRef.current === "qr-result" && qrReturnPhaseRef.current === "annotating");
+        setAnnotatedRegion(hadCanvas ? region : null);
+      }
       discardPreparedOcr();
       discardQr();
       modeRef.current = next;
@@ -952,29 +985,29 @@ export function OverlayWindow() {
       hoverWindowRef.current = null;
       setOcrText("");
       setOcrError(null);
+      setAnnotationError(null);
       setTool("select");
-      if (next === "ocr") {
-        // Reuse the finished crop once, without a render effect watching live
-        // selection changes during a new OCR drag.
-        if (selectionRef.current && isValidSelection(selectionRef.current, 3)) {
-          void runOcr(selectionRef.current);
-        } else {
-          setSelection(null);
-        }
-      } else if (next === "record" && selectionRef.current) {
-        // Existing region + record mode → show the recording options.
-        setPhase("record-options");
-      } else if (next === "screenshot" && selectionRef.current) {
-        // Existing region + screenshot → toolbar re-appears (selecting).
-        setPhase("selecting");
-      } else {
+      if (!region || !isValidSelection(region, 3)) {
         setSelection(null);
+      } else if (next === "record") {
+        setPhase("record-options");
+      } else if (next === "screenshot" && region === annotatedRegion) {
+        setPhase("annotating");
+      } else if (!fromPeer && next === "ocr") {
+        void runOcr(region);
       }
-      // With a valid region: screenshot re-shows the toolbar (selecting
-      // phase with a selection); record shows the options popover.
+      if (!fromPeer && context?.captureId) {
+        void api.syncCaptureMode(context.captureId, next).catch(() => {});
+      }
     },
-    [completionLock, discardPreparedOcr, discardQr, runOcr],
+    [annotatedRegion, completionLock, context?.captureId, discardPreparedOcr, discardQr, runOcr],
   );
+
+  useLayoutEffect(() => {
+    if (!context?.captureId || !peerMode) return;
+    setPeerMode(null);
+    if (peerMode.captureId === context.captureId) switchMode(peerMode.mode, true);
+  }, [context?.captureId, peerMode, switchMode]);
 
   // --- render ---
   const selectingRect = drag && drag.moved && !resizeHandle ? normalized(drag.start, drag.current) : null;
@@ -1206,10 +1239,12 @@ export function OverlayWindow() {
 
       {/* Annotation canvas — mounted (hidden) as soon as a region is chosen
           (spec §7.1: the canvas exists but is hidden until a tool is picked),
-          so Done/Return export works without picking a tool. */}
+          so Done/Return export works without picking a tool. Preserve the
+          document across mode changes only for the original selection object.
+          Moving, resizing or replacing the crop creates a new object. */}
       {selection &&
         isValidSelection(selection, 3) &&
-        (annotating || phase === "selecting" || phase === "qr-result") && (
+        (mode === "screenshot" || selection === annotatedRegion) && (
         <div
           style={{
             position: "absolute",
@@ -1230,7 +1265,7 @@ export function OverlayWindow() {
                 : undefined
             }
             region={{ x: selection.x, y: selection.y, width: selection.width, height: selection.height }}
-            interactionDisabled={completing || phase === "qr-result"}
+            interactionDisabled={completing || mode !== "screenshot" || phase === "qr-result"}
             interactionLock={completionLock}
             tool={tool}
             appearance={appearance}
@@ -1251,8 +1286,8 @@ export function OverlayWindow() {
         </div>
       )}
 
-      {/* Keep mode switching available while selecting; results own their actions. */}
-      {phase !== "ocr-result" && phase !== "qr-result" && (
+      {/* Keep mode switching available while selecting and viewing OCR results. */}
+      {phase !== "qr-result" && (
         <>
           <div
             ref={modeSelectorRef}
@@ -1299,7 +1334,7 @@ export function OverlayWindow() {
               onClick={() => switchMode("ocr")}
             />
           </div>
-          {!selection && (mode !== "ocr" || !drag?.moved) && (
+          {phase !== "ocr-result" && !selection && (mode !== "ocr" || !drag?.moved) && (
             <HintLabel
               text={
                 mode === "screenshot"
@@ -1348,7 +1383,7 @@ export function OverlayWindow() {
           modeSelectorBounds={modeSelectorBounds}
           onCopy={() => api.copyText(ocrText)}
           onReselect={selectAnotherOcrRegion}
-          onClose={cancel}
+          onClose={selectAnotherOcrRegion}
         />
       )}
       {phase === "ocr-consent" && preparedOcr?.profile && (
@@ -1439,12 +1474,7 @@ export function OverlayWindow() {
           scrollCaptureUnavailable={!platformCaps.scrollingCapture
             ? "Scrolling capture is unavailable on this desktop."
             : hasAnnotations || selectedMarkEditing ? "Remove annotations before starting scrolling capture." : undefined}
-          onOcr={() => {
-            const canvas = canvasRef.current;
-            canvas?.finishAppearanceAdjustment();
-            if (canvas && !canvas.commitTextEditing()) return;
-            switchMode("ocr");
-          }}
+          onOcr={() => switchMode("ocr")}
           onQr={() => { if (selectionRef.current && !completionLock.locked) void runQr(selectionRef.current); }}
           onCancel={cancel}
         />

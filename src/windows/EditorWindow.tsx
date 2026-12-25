@@ -4,11 +4,11 @@
 import { OcrDialog } from "../ocr/TextHistory";
 import { QrOverlay } from "../qr/QrOverlay";
 import type { AssetDto, QrScanDto } from "../lib/ipc";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isEditorAssetTrashed, isEditorRevisionMismatch, onEditorOpenRequest } from "../lib/ipc";
 import { t } from "../i18n";
 import { isTextComposition } from "../annotation/text-composition.js";
-import type { Rect } from "../annotation/geom";
+import type { Point, Rect } from "../annotation/geom";
 import {
   type AnnotationDocumentV1,
   type AnnotationMark,
@@ -63,6 +63,16 @@ export function EditorWindow(props: { id: string }) {
   const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null);
   const [document, setDocument] = useState<AnnotationDocumentV1 | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(true);
+  const [optionsPosition, setOptionsPosition] = useState<Point | null>(null);
+  const [optionsDragging, setOptionsDragging] = useState(false);
+  const optionsPanelRef = useRef<HTMLDivElement>(null);
+  const optionsStageRef = useRef<HTMLDivElement>(null);
+  const optionsDragRef = useRef<{
+    pointerId: number;
+    target: Element;
+    start: Point;
+    origin: Point;
+  } | null>(null);
   const [tool, setTool] = useState<EditorTool>("select");
   const [selectedMark, setSelectedMark] = useState<AnnotationMark | null>(null);
   const [calloutNumber, setCalloutNumber] = useState(1);
@@ -283,7 +293,111 @@ export function EditorWindow(props: { id: string }) {
   const {containerRef, viewSize, size: containerSize} = viewport;
   const canSave = !!document && !!revisionRef.current && !qrActive && !completing;
   const hasToolOptions = !readOnly && tool !== "crop" && (tool !== "select" || selectedMark !== null);
-  useEffect(() => { setOptionsOpen(true); }, [tool, selectedMark?.id]);
+  const optionsVisible = hasToolOptions && optionsOpen && !qrActive;
+
+  const clampOptionsPosition = useCallback((point: Point): Point => {
+    const stage = optionsStageRef.current;
+    const panel = optionsPanelRef.current;
+    if (!stage || !panel) return point;
+    const maxLeft = Math.max(8, stage.clientWidth - panel.offsetWidth - 8);
+    const maxTop = Math.max(8, stage.clientHeight - panel.offsetHeight - 8);
+    return {
+      x: Math.min(Math.max(8, Math.round(point.x)), maxLeft),
+      y: Math.min(Math.max(8, Math.round(point.y)), maxTop),
+    };
+  }, []);
+
+  // Changing tools or the selected mark can grow the panel without resizing the stage.
+  useLayoutEffect(() => {
+    const stage = optionsStageRef.current;
+    const panel = optionsPanelRef.current;
+    if (!optionsVisible || !stage || !panel) return;
+    const reposition = () => setOptionsPosition(current => {
+      if (!current) return current;
+      const clamped = clampOptionsPosition(current);
+      return clamped.x === current.x && clamped.y === current.y ? current : clamped;
+    });
+    reposition();
+    const observer = new ResizeObserver(reposition);
+    observer.observe(stage);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [clampOptionsPosition, optionsVisible]);
+
+  const finishOptionsDrag = useCallback((event?: { pointerId?: number; stopPropagation?(): void }) => {
+    const gesture = optionsDragRef.current;
+    if (!gesture || (event?.pointerId !== undefined && event.pointerId !== gesture.pointerId)) return;
+    event?.stopPropagation?.();
+    optionsDragRef.current = null;
+    if (gesture.target.hasPointerCapture?.(gesture.pointerId)) {
+      gesture.target.releasePointerCapture(gesture.pointerId);
+    }
+    setOptionsDragging(false);
+  }, []);
+
+  useEffect(() => () => finishOptionsDrag(), [finishOptionsDrag]);
+  useEffect(() => {
+    if (!optionsVisible) finishOptionsDrag();
+  }, [optionsVisible, finishOptionsDrag]);
+  useEffect(() => {
+    const cancelDragOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !optionsDragRef.current || isTextComposition(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      finishOptionsDrag();
+    };
+    window.addEventListener("keydown", cancelDragOnEscape, true);
+    return () => window.removeEventListener("keydown", cancelDragOnEscape, true);
+  }, [finishOptionsDrag]);
+
+  const startOptionsDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || !event.isPrimary || optionsDragRef.current || qrActive) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const origin = optionsPosition ?? { x: 12, y: 10 };
+    optionsDragRef.current = {
+      pointerId: event.pointerId,
+      target: event.currentTarget,
+      start: { x: event.clientX, y: event.clientY },
+      origin,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setOptionsDragging(true);
+  };
+
+  const moveOptionsDrag = (event: React.PointerEvent<HTMLElement>) => {
+    const gesture = optionsDragRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOptionsPosition(clampOptionsPosition({
+      x: gesture.origin.x + event.clientX - gesture.start.x,
+      y: gesture.origin.y + event.clientY - gesture.start.y,
+    }));
+  };
+
+  const optionsMoveKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      finishOptionsDrag();
+      event.currentTarget.blur();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 2;
+    const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+    const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+    setOptionsPosition(current => {
+      const origin = current ?? { x: 12, y: 10 };
+      return clampOptionsPosition({ x: origin.x + dx, y: origin.y + dy });
+    });
+  };
 
   const documentRegion = useMemo<Rect>(() => {
     const canvas = document?.canvas ?? { width: 1, height: 1 };
@@ -377,7 +491,6 @@ export function EditorWindow(props: { id: string }) {
 
   function selectTool(next: EditorTool) {
     if (!document || readOnlyRef.current || qrRequestRef.current) return;
-    setOptionsOpen(true);
     canvasRef.current?.finishAppearanceAdjustment();
     if (next === "watermark") {
       setTool(next);
@@ -578,7 +691,7 @@ export function EditorWindow(props: { id: string }) {
       )}
       {ocrAsset && <OcrDialog asset={ocrAsset} onClose={() => setOcrAsset(null)} />}
 
-      <div className="kiri-image-editor-stage">
+      <div ref={optionsStageRef} className="kiri-image-editor-stage">
         <div ref={containerRef} className="kiri-image-editor-viewport" aria-label={t("Image")}
           data-pan-ready={viewport.space || undefined} data-panning={viewport.panning || undefined} {...viewport.handlers}>
         <div className="kiri-image-editor-surface" style={{width: viewport.layout.surfaceWidth, height: viewport.layout.surfaceHeight}}>
@@ -627,10 +740,45 @@ export function EditorWindow(props: { id: string }) {
         )}
         </div>
         </div>
-      {hasToolOptions && optionsOpen && !qrActive && <div className="kiri-image-editor-properties" inert={qrActive}>
+      {optionsVisible && <div
+        ref={optionsPanelRef}
+        className="kiri-image-editor-properties"
+        data-dragging={optionsDragging || undefined}
+        style={optionsPosition ? { left: optionsPosition.x, top: optionsPosition.y } : undefined}
+        onPointerDown={event => {
+          event.stopPropagation();
+          const target = event.target instanceof Element ? event.target : null;
+          if (!target) return;
+          if (target.closest("button, input, select, textarea, a")) return;
+          if (target.closest(".kiri-annotation-controls-heading")) startOptionsDrag(event);
+        }}
+        onPointerMove={moveOptionsDrag}
+        onPointerUp={finishOptionsDrag}
+        onPointerCancel={finishOptionsDrag}
+        onLostPointerCapture={finishOptionsDrag}
+        inert={qrActive}
+      >
         <AnnotationStyleControls tool={tool} selected={selectedMark} appearance={appearance} disabled={qrActive}
-            panelChrome={<button type="button" className="kiri-capture-options-hide" aria-label={t("Hide tool options")}
-              title={t("Hide tool options")} onKeyDown={event => event.stopPropagation()} onClick={() => setOptionsOpen(false)}><KiriIcon name="xmark" size={12}/></button>}
+            panelChrome={<>
+              <button type="button" className="kiri-capture-options-move" disabled={qrActive}
+                data-dragging={optionsDragging || undefined}
+                aria-label={t("Move tool options")} title={t("Drag to move. Use arrow keys for fine adjustments.")}
+                onPointerDown={startOptionsDrag}
+                onPointerMove={moveOptionsDrag}
+                onPointerUp={finishOptionsDrag}
+                onPointerCancel={finishOptionsDrag}
+                onLostPointerCapture={finishOptionsDrag}
+                onKeyDown={optionsMoveKeyDown}>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                  {[3, 7, 11].flatMap(y => [4, 10].map(x => <circle key={`${x}-${y}`} cx={x} cy={y} r="1"/>))}
+                </svg>
+              </button>
+              <button type="button" className="kiri-capture-options-hide" aria-label={t("Hide tool options")}
+                title={t("Hide tool options")} onKeyDown={event => event.stopPropagation()}
+                onClick={() => setOptionsOpen(false)}>
+                <KiriIcon name="xmark" size={12}/>
+              </button>
+            </>}
             nextNumber={calloutNumber} onNextNumber={setCalloutNumber}
             onCalloutEdit={(patch, transient) => canvasRef.current?.updateSelectedCallout(patch, transient)}
             onChange={(patch, transient) => {setActionError(null); setAppearance({...appearance, ...patch}); canvasRef.current?.updateSelectionAppearance(patch, transient);}}

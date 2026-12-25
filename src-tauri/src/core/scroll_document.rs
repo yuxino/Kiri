@@ -54,7 +54,9 @@ type FastHashMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 pub const MAX_SCROLL_WIDTH: u32 = 8192;
 pub const MAX_SCROLL_HEIGHT: u32 = 32768;
-pub const MAX_SCROLL_PIXELS: u64 = 32 * 1024 * 1024;
+// Individual frames stay bounded; only accepted strips use the larger budget.
+pub const MAX_SCROLL_PIXELS: u64 = 96 * 1024 * 1024;
+const MAX_FRAME_PIXELS: u64 = 32 * 1024 * 1024;
 const MAX_PREVIEW_REGION_PIXELS: u64 = 4 * 1024 * 1024;
 const MAX_REJECTED_FRAME_PIXELS: u64 = 4 * 1024 * 1024;
 // Keep the last few proved native rows out of the matching body. At the
@@ -178,16 +180,33 @@ pub struct ScrollDocument {
     visible: Body,
     last_frame: Option<RgbaImage>,
     last_unmatched: Option<RgbaImage>,
+    display_dither: bool,
+    stationary_rejection: bool,
     body_locked: bool,
     unresolved: HashMap<i64, RowObservation>,
 }
 
+// ScreenCaptureKit can dither identical content differently after vertical motion.
+// Bound every channel, retain native pixels, and never relax position or detail checks.
+fn same_row(a: &[u8], b: &[u8], dither: bool) -> bool {
+    a == b || (dither && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 4))
+}
+
 impl ScrollDocument {
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub fn with_display_dither(mut self) -> Self {
+        self.display_dither = true;
+        self
+    }
+
     pub fn new(width: u32, height: u32) -> Result<Self> {
         if width < 16 || height < 32 {
             bail!("The scrolling capture region is too small");
         }
-        if width > MAX_SCROLL_WIDTH || !within_limits(width, height) {
+        if width > MAX_SCROLL_WIDTH
+            || u64::from(width) * u64::from(height) > MAX_FRAME_PIXELS
+            || !within_limits(width, height)
+        {
             bail!("The scrolling capture region exceeds the image limit");
         }
         Ok(Self {
@@ -209,6 +228,8 @@ impl ScrollDocument {
             },
             last_frame: None,
             last_unmatched: None,
+            display_dither: false,
+            stationary_rejection: false,
             body_locked: false,
             unresolved: HashMap::new(),
         })
@@ -225,6 +246,7 @@ impl ScrollDocument {
         if self.last_unmatched.as_ref() == Some(&frame) {
             return Ok(ScrollUpdate::Unmatched);
         }
+        self.stationary_rejection = false;
         self.last_unmatched = None;
         if self.strips.is_empty() {
             self.bottom = i64::from(self.frame_height);
@@ -243,8 +265,9 @@ impl ScrollDocument {
         // An identical viewport has no measurable displacement. In particular,
         // a blank/repeated page must never extend merely because time passed.
         if self.last_frame.as_ref() == Some(&frame)
-            && self.viewport_equals(&frame)
-            && self.unresolved.is_empty()
+            // A stopped native viewport may still have conflicting animated rows.
+            // Repeating it provides no new displacement or repair evidence.
+            && (self.display_dither || (self.unresolved.is_empty() && self.viewport_equals(&frame)))
         {
             return Ok(ScrollUpdate::Unchanged);
         }
@@ -262,7 +285,7 @@ impl ScrollDocument {
             let (body, visible) = self.body_for_motion(&frame, candidate.position, &stationary);
             let evidence = self.evidence_body(&frame, candidate.position, body, visible);
             evaluated.push((candidate.position, body, visible, evidence));
-            if self.overlap_equals(&frame, candidate.position, evidence) {
+            if self.overlap_equals(&frame, candidate.position, evidence, false) {
                 if self.exact_overlap_has_detail(candidate.position, evidence) {
                     verified.push((candidate.position, 0.0, body, visible, evidence));
                     if verified.len() == 2 {
@@ -277,6 +300,27 @@ impl ScrollDocument {
         // evidence, not permission to select a worse noisy repeated paragraph.
         if exact_without_detail {
             return self.unmatched(frame);
+        }
+        // A byte-exact offset always wins over a nearby soft gradient.
+        if verified.is_empty() && self.display_dither {
+            if self
+                .last_frame
+                .as_ref()
+                .is_some_and(|last| same_row(last.as_raw(), frame.as_raw(), true))
+            {
+                return Ok(ScrollUpdate::Unchanged);
+            }
+            for &(position, body, visible, evidence) in &evaluated {
+                if position != self.viewport_top
+                    && self.overlap_equals(&frame, position, evidence, true)
+                    && self.exact_overlap_has_detail(position, evidence)
+                {
+                    if !verified.is_empty() {
+                        return self.unmatched(frame);
+                    }
+                    verified.push((position, 0.0, body, visible, evidence));
+                }
+            }
         }
         if verified.is_empty() {
             for &(position, body, visible, evidence) in &evaluated {
@@ -490,7 +534,32 @@ impl ScrollDocument {
         ((body.bottom - body.top) / 5).clamp(16, 192)
     }
 
+    /// A local flicker may preserve an existing connection, never restore one.
+    pub fn stationary_rejection(&self) -> bool {
+        self.stationary_rejection
+    }
+
     fn unmatched(&mut self, frame: RgbaImage) -> Result<ScrollUpdate> {
+        if let Some(last) = self.last_frame.as_ref().filter(|_| self.display_dither) {
+            // A changed paragraph number on each of several repeated lines
+            // can fit the pixel budget even after a large jump. Only tolerate
+            // a local flicker shorter than a measurable overlap, and apply
+            // the same channel bound as the stopped-viewport comparison.
+            let budget = frame.as_raw().len() / 4 / 1000;
+            let max_span = self.minimum_overlap() as usize;
+            let mut first_row = None;
+            self.stationary_rejection = last
+                .as_raw()
+                .chunks_exact(4)
+                .zip(frame.as_raw().chunks_exact(4))
+                .enumerate()
+                .filter(|(_, (a, b))| !same_row(a, b, true))
+                .enumerate()
+                .all(|(count, (pixel, _))| {
+                    let row = pixel / self.width as usize;
+                    count < budget && row - *first_row.get_or_insert(row) < max_span
+                });
+        }
         if u64::from(frame.width()) * u64::from(frame.height()) <= MAX_REJECTED_FRAME_PIXELS {
             self.last_unmatched = Some(frame);
         }
@@ -799,13 +868,20 @@ impl ScrollDocument {
                 if strip.observed_at[local_y] == position
                     && !self.unresolved.get(&y).is_some_and(|observation| {
                         observation.position != position
-                            && observation.pixels.as_deref() == Some(incoming)
-                            && known != incoming
+                            && observation
+                                .pixels
+                                .as_deref()
+                                .is_some_and(|old| same_row(old, incoming, self.display_dither))
+                            && !same_row(known, incoming, self.display_dither)
                     })
                 {
                     continue;
                 }
-                if known == incoming {
+                if same_row(
+                    known,
+                    incoming,
+                    self.display_dither && !strip.provisional_edge[local_y],
+                ) {
                     strip.confirmed[local_y] = true;
                     strip.provisional_edge[local_y] = false;
                     if self
@@ -833,7 +909,11 @@ impl ScrollDocument {
                     repaired = true;
                 } else if let Some(observation) = self.unresolved.get_mut(&y) {
                     if observation.position != position {
-                        if observation.pixels.as_deref() == Some(incoming) {
+                        if observation
+                            .pixels
+                            .as_deref()
+                            .is_some_and(|old| same_row(old, incoming, self.display_dither))
+                        {
                             known.copy_from_slice(incoming);
                             strip.confirmed[local_y] = true;
                             self.unresolved.remove(&y);
@@ -942,7 +1022,7 @@ impl ScrollDocument {
         (top, bottom)
     }
 
-    fn overlap_equals(&self, frame: &RgbaImage, position: i64, body: Body) -> bool {
+    fn overlap_equals(&self, frame: &RgbaImage, position: i64, body: Body, dither: bool) -> bool {
         let (top, bottom) = self.overlap_bounds(position, body);
         if bottom <= top {
             return false;
@@ -967,9 +1047,11 @@ impl ScrollDocument {
                 }
                 let known_start = local * stride;
                 let source_start = (y - position) as usize * stride;
-                if raw[known_start..known_start + stride]
-                    != frame_raw[source_start..source_start + stride]
-                {
+                if !same_row(
+                    &raw[known_start..known_start + stride],
+                    &frame_raw[source_start..source_start + stride],
+                    dither,
+                ) {
                     return false;
                 }
                 compared += 1;
@@ -1103,7 +1185,7 @@ impl ScrollDocument {
         let keys: Vec<_> = (start..end + i64::from(KEY_HEIGHT))
             .map(|y| {
                 self.row(y)
-                    .map(|row| row_keys(row, self.width))
+                    .map(|row| row_keys(row, self.width, self.display_dither))
                     .unwrap_or([None; BANDS])
             })
             .collect();
@@ -1136,7 +1218,7 @@ impl ScrollDocument {
         let keys: Vec<_> = frame
             .as_raw()
             .chunks_exact(stride)
-            .map(|row| row_keys(row, self.width))
+            .map(|row| row_keys(row, self.width, self.display_dither))
             .collect();
         for y in 0..self.frame_height - KEY_HEIGHT {
             for key in compound_keys(&keys, y as usize).into_iter().flatten() {
@@ -1342,7 +1424,7 @@ fn pixel_differs(left: &[u8], right: &[u8]) -> bool {
         .any(|(left, right)| left.abs_diff(*right) > CHANNEL_TOLERANCE)
 }
 
-fn row_keys(row: &[u8], width: u32) -> [Option<RowKey>; BANDS] {
+fn row_keys(row: &[u8], width: u32, dither: bool) -> [Option<RowKey>; BANDS] {
     std::array::from_fn(|band| {
         let start = width * band as u32 / BANDS as u32;
         let end = width * (band + 1) as u32 / BANDS as u32;
@@ -1350,6 +1432,7 @@ fn row_keys(row: &[u8], width: u32) -> [Option<RowKey>; BANDS] {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         let mut low = u8::MAX;
         let mut high = 0_u8;
+        let mut light_sum = 0_u16;
         for sample in 0..SAMPLES_PER_BAND {
             let x = start
                 + ((u64::from(sample * 2 + 1) * u64::from(band_width))
@@ -1358,9 +1441,21 @@ fn row_keys(row: &[u8], width: u32) -> [Option<RowKey>; BANDS] {
             let light = luminance(pixel);
             low = low.min(light);
             high = high.max(light);
-            for channel in &pixel[..3] {
-                hash ^= u64::from(channel >> 3);
-                hash = hash.wrapping_mul(0x100_0000_01b3);
+            if dither {
+                // One low-bit change in any of 216 channels could otherwise
+                // discard a whole three-row proposal before verification.
+                // Use coarse average luminance only to nominate positions.
+                light_sum += u16::from(light);
+                if sample % 3 == 2 {
+                    hash ^= u64::from((light_sum / 3) >> 5);
+                    hash = hash.wrapping_mul(0x100_0000_01b3);
+                    light_sum = 0;
+                }
+            } else {
+                for channel in &pixel[..3] {
+                    hash ^= u64::from(channel >> 3);
+                    hash = hash.wrapping_mul(0x100_0000_01b3);
+                }
             }
         }
         Some(RowKey {
@@ -2220,6 +2315,159 @@ mod tests {
                 times[times.len() / 2],
                 times[times.len() * 95 / 100],
                 times[times.len() - 1],
+            );
+        }
+    }
+
+    #[test]
+    fn screen_dither_preserves_native_strips_and_rejects_gaps() {
+        let source = page(640, 1800);
+        let mut doc = ScrollDocument::new(640, 480).unwrap().with_display_dither();
+        let mut expected = frame(&source, 0, 480).into_raw();
+        doc.push(frame(&source, 0, 480)).unwrap();
+        for y in [72, 144, 216, 288] {
+            let mut next = frame(&source, y, 480);
+            if y % 144 != 0 {
+                for (i, p) in next.pixels_mut().enumerate().step_by(11) {
+                    p[0] = p[0].saturating_add((i % 4 + 1) as u8);
+                }
+            }
+            expected.extend_from_slice(&next.as_raw()[408 * 640 * 4..]);
+            assert!(matches!(
+                doc.push(next.clone()).unwrap(),
+                ScrollUpdate::Extended { bottom: 72, .. }
+            ));
+            assert!(!doc.has_unresolved_patches());
+            assert_eq!(doc.push(next).unwrap(), ScrollUpdate::Unchanged);
+        }
+        assert_eq!(
+            doc.push(frame(&source, 1100, 480)).unwrap(),
+            ScrollUpdate::Unmatched
+        );
+        assert!(doc.image().unwrap().as_raw() == &expected);
+    }
+
+    #[test]
+    fn dense_display_dither_still_nominates_the_native_offset() {
+        let source = page(640, 600);
+        for delta in [1, 4] {
+            let mut doc = ScrollDocument::new(640, 480).unwrap().with_display_dither();
+            doc.push(frame(&source, 0, 480)).unwrap();
+            let mut next = frame(&source, 72, 480);
+            for (i, p) in next.pixels_mut().enumerate() {
+                for channel in &mut p.0[..3] {
+                    *channel = if i % 2 == 0 {
+                        channel.saturating_add(delta)
+                    } else {
+                        channel.saturating_sub(delta)
+                    };
+                }
+            }
+            assert_eq!(
+                doc.push(next.clone()).unwrap(),
+                ScrollUpdate::Extended { top: 0, bottom: 72 }
+            );
+            assert!(!doc.has_unresolved_patches());
+            assert!(doc.preview_region(0, 480, 640, 72).unwrap() == frame(&next, 408, 72));
+        }
+    }
+
+    #[test]
+    fn exact_one_pixel_gradient_motion_takes_priority_over_dither() {
+        let source = RgbaImage::from_fn(200, 141, |x, y| {
+            let shade = (y + x / 4) as u8;
+            Rgba([shade, shade, shade, 255])
+        });
+        let mut doc = ScrollDocument::new(200, 140).unwrap().with_display_dither();
+        doc.push(frame(&source, 0, 140)).unwrap();
+        assert_eq!(
+            doc.push(frame(&source, 1, 140)).unwrap(),
+            ScrollUpdate::Extended { top: 0, bottom: 1 }
+        );
+        assert!(doc.image().unwrap() == source);
+    }
+
+    #[test]
+    fn stopped_view_does_not_hide_a_real_gap() {
+        let source = page(640, 1800);
+        let mut doc = ScrollDocument::new(640, 480).unwrap().with_display_dither();
+        let first = frame(&source, 0, 480);
+        doc.push(first.clone()).unwrap();
+        let mut flicker = first.clone();
+        for x in 0..18 {
+            flicker.put_pixel(x, 100, Rgba([255, 255, 255, 255]));
+        }
+        for _ in 0..2 {
+            assert_eq!(doc.push(flicker.clone()).unwrap(), ScrollUpdate::Unmatched);
+            assert!(doc.stationary_rejection());
+        }
+        assert_eq!(
+            doc.push(frame(&source, 900, 480)).unwrap(),
+            ScrollUpdate::Unmatched
+        );
+        assert!(!doc.stationary_rejection());
+        assert!(doc.image().unwrap() == first);
+    }
+
+    #[test]
+    fn stationary_hint_rejects_changed_paragraph_numbers_and_broad_color_shifts() {
+        let source = numbered_paragraphs(50);
+        let mut doc = ScrollDocument::new(600, 600).unwrap().with_display_dither();
+        let first = frame(&source, 0, 600);
+        doc.push(first.clone()).unwrap();
+        let mut shifted = first.clone();
+        for p in shifted.pixels_mut() {
+            p[0] = p[0].saturating_sub(10);
+        }
+        for incoming in [frame(&source, 40 * 120, 600), shifted] {
+            assert_eq!(doc.push(incoming).unwrap(), ScrollUpdate::Unmatched);
+            assert!(!doc.stationary_rejection());
+        }
+        assert!(doc.image().unwrap() == first);
+    }
+
+    #[test]
+    fn dithered_return_confirms_an_independently_observed_clean_repair() {
+        let source = page(200, 700);
+        let mut doc = ScrollDocument::new(200, 400).unwrap().with_display_dither();
+        let mut dirty = frame(&source, 100, 400);
+        dirty.put_pixel(40, 150, Rgba([0, 0, 0, 255]));
+        doc.push(dirty).unwrap();
+        doc.push(frame(&source, 150, 400)).unwrap();
+        assert!(doc.has_unresolved_patches());
+        let mut clean = frame(&source, 100, 400);
+        let pixel = clean.get_pixel_mut(40, 150);
+        pixel[0] ^= 1;
+        assert_eq!(doc.push(clean.clone()).unwrap(), ScrollUpdate::Reframed);
+        assert!(!doc.has_unresolved_patches());
+        assert!(doc.preview_region(0, 0, 200, 400).unwrap() == clean);
+    }
+
+    #[test]
+    fn long_scroll_budget_and_animated_overlap() {
+        assert!(within_limits(3840, 26214));
+        assert!(!within_limits(3840, 26215));
+        let source = page(640, 4600);
+        let mut doc = ScrollDocument::new(640, 600).unwrap().with_display_dither();
+        for y in (0..=4000).step_by(100) {
+            let mut view = frame(&source, y, 600);
+            for row in 120..130 {
+                for x in 598..606 {
+                    view.put_pixel(x, row, Rgba([0, 0, 0, 255]));
+                }
+            }
+            assert!(!matches!(
+                doc.push(view.clone()).unwrap(),
+                ScrollUpdate::Unmatched | ScrollUpdate::LimitReached
+            ));
+            assert_eq!(doc.dimensions(), (640, y + 600));
+            assert_eq!(doc.push(view).unwrap(), ScrollUpdate::Unchanged);
+        }
+        let result = doc.image().unwrap();
+        for y in 0..4600 {
+            assert!(
+                result.as_raw()[y * 2560..y * 2560 + 598 * 4]
+                    == source.as_raw()[y * 2560..y * 2560 + 598 * 4]
             );
         }
     }

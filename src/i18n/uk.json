@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Штрихи потрапляють у запис. Після очищення вони залишаються на попередніх кадрах.",
   "Recording annotations unavailable": "Розмітка під час запису недоступна",
   "Draw Once": "Один штрих",
-  "Clear Recording Annotations": "Очистити розмітку запису"
+  "Clear Recording Annotations": "Очистити розмітку запису",
+  "Copy Image": "Копіювати зображення",
+  "Lock Position": "Заблокувати позицію",
+  "Unlock Position": "Розблокувати позицію",
+  "Close All Pins": "Закрити всі закріплення",
+  "Pin Actions": "Дії закріплення",
+  "Decrease opacity": "Зменшити непрозорість",
+  "Increase opacity": "Збільшити непрозорість"
 }

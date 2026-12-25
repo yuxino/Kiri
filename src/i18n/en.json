@@ -936,5 +936,12 @@
   "Strokes are recorded. Clearing only affects future frames.": "Strokes are recorded. Clearing only affects future frames.",
   "Recording annotations unavailable": "Recording annotations unavailable",
   "Draw Once": "Draw Once",
-  "Clear Recording Annotations": "Clear Recording Annotations"
+  "Clear Recording Annotations": "Clear Recording Annotations",
+  "Copy Image": "Copy Image",
+  "Lock Position": "Lock Position",
+  "Unlock Position": "Unlock Position",
+  "Close All Pins": "Close All Pins",
+  "Pin Actions": "Pin Actions",
+  "Decrease opacity": "Decrease opacity",
+  "Increase opacity": "Increase opacity"
 }

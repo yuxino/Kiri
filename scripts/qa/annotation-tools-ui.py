@@ -456,6 +456,27 @@ async def placement_setup(browser, surface):
         raise
 
 
+async def ocr_annotation_round_trip(browser, report):
+    context, page, errors, source_hash, _ = await placement_setup(browser, "overlay")
+    try:
+        await page.get_by_role("button", name="Arrow (A)", exact=True).click()
+        start = await placement_point(page, .35, .45)
+        end = await placement_point(page, .65, .65)
+        await placement_drag(page, start, end)
+        await page.get_by_role("button", name="Delete annotation", exact=True).wait_for()
+        await page.get_by_role("button", name="OCR", exact=True).click()
+        await page.get_by_text("Kiri OCR generated fixture", exact=True).wait_for()
+        await page.get_by_role("button", name="Screenshot", exact=True).click()
+        await page.locator("canvas").wait_for(state="visible")
+        assert await page.get_by_role("button", name="Undo", exact=True).is_enabled()
+        document = await placement_export(page, "overlay", source_hash)
+        assert [mark["kind"] for mark in document["marks"]] == ["arrow"], document
+        assert not errors, errors
+        report["ocrAnnotationRoundTrip"] = {"passed": True}
+    finally:
+        await context.close()
+
+
 async def placement_text_case(page, surface, tool, title, source_hash, empty_hash, case):
     await page.get_by_role("button", name=title, exact=True).click()
     first = await placement_point(page, .18, .27)
@@ -798,6 +819,7 @@ async def verify():
             await existing_text_case(browser, report)
             await callout_pointer_case(browser, report)
             await anchored_label_case(browser, report)
+            await ocr_annotation_round_trip(browser, report)
             await finish_before_placement_cases(browser, report)
             await deletion_cases(browser, report)
             await browser.close()
