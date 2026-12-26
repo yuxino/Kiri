@@ -1,6 +1,6 @@
 [package]
 name = "kiri"
-version = "1.7.6"
+version = "1.7.7"
 description = "Kiri - a fast, local-first capture workspace"
 authors = ["yuxino"]
 edition = "2021"
