@@ -18,7 +18,11 @@ keeps it in a local recovery area until a later import succeeds.
 
 ## Editable screenshot projects
 
-For annotations created by current Kiri builds, the local library keeps the
+**Copy without saving** puts the finished image on the system clipboard.
+Kiri skips the library, editable project and OCR index for that capture.
+Your operating system or a clipboard manager may keep a copy.
+
+For annotated screenshots saved to the library, Kiri keeps the
 shareable flattened screenshot together with a clean source image and a small
 annotation document. The clean source can still contain pixels hidden by
 mosaic, text backgrounds, or shapes in the flattened result. These project
@@ -112,7 +116,7 @@ A remote engine receives that PNG only after you confirm the send.
 ## Screenshot text search
 
 The optional screenshot text search setting is off by default. It uses the
-bundled offline model on new screenshots and stores recognized text with the
+bundled offline model on newly saved screenshots and stores recognized text with the
 screenshot in the local library index. That text stays with the screenshot
 when the library is moved and through recoverable Trash. Turning off the
 setting stops new indexing. Previously indexed text remains searchable.
