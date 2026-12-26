@@ -10,6 +10,7 @@ import {
   DEFAULT_RECORDING_OPTIONS,
   onCaptureModeChanged,
   type CaptureContextDto,
+  type CaptureDestination,
   type CaptureModeChangedDto,
   type GifQuality,
   type PlatformCapabilitiesDto,
@@ -459,7 +460,7 @@ export function OverlayWindow() {
   }, [discardPreparedOcr, discardQr]);
 
   const complete = useCallback(
-    async (pinOnTop = false) => {
+    async (destination: CaptureDestination = "save") => {
       if (!completionLock.acquire()) return;
       const modeSelectorGesture = modeSelectorDragRef.current;
       if (modeSelectorGesture) {
@@ -471,7 +472,7 @@ export function OverlayWindow() {
       }
       setCompleting(true);
       setAnnotationError(null);
-      let saved = false;
+      let confirmed = false;
       try {
         const canvas = canvasRef.current;
         if (!canvas) {
@@ -487,8 +488,8 @@ export function OverlayWindow() {
           reportFrontend("complete: exportResult returned no data");
           return;
         }
-        await api.confirmCapture(result.png, { selection, document: result.document }, pinOnTop);
-        saved = true;
+        await api.confirmCapture(result.png, { selection, document: result.document }, destination);
+        confirmed = true;
         // The backend confirmation is synchronous. Close this owner WebView
         // only after its IPC response has arrived; dispatching a backend
         // close while WebView2 is still waiting can deadlock the Windows UI
@@ -496,7 +497,9 @@ export function OverlayWindow() {
         await getCurrentWindow().close();
       } catch (error) {
         reportFrontend(`confirm_capture rejected: ${String(error)}`);
-        if (!saved) setAnnotationError("Couldn't save the screenshot. Try again.");
+        if (!confirmed) setAnnotationError(destination === "copy-only"
+          ? "Couldn't copy the screenshot. Try again."
+          : "Couldn't save the screenshot. Try again.");
       } finally {
         completionLock.release();
         setCompleting(false);
@@ -715,8 +718,10 @@ export function OverlayWindow() {
         // Outside consent, focused controls retain their native activation.
         // Consent always keeps Return as an explicit local recognition action.
         if (e.target instanceof Element && e.target.closest("button, a, select, input")) return;
+        const destination = e.shiftKey && !mod && !e.altKey ? "copy-only" : "save";
         if (ph === "annotating") {
-          void complete();
+          e.preventDefault();
+          void complete(destination);
           return;
         }
         if (ph === "record-options" && selectionRef.current) {
@@ -728,7 +733,8 @@ export function OverlayWindow() {
         if (ph === "selecting" && selectionRef.current && isValidSelection(selectionRef.current, 3)) {
           // Spec §5.2: Return with a valid selection confirms per mode.
           if (modeRef.current === "screenshot") {
-            void complete();
+            e.preventDefault();
+            void complete(destination);
           } else if (modeRef.current === "record") {
             setPhase("record-options");
           } else if (modeRef.current === "ocr") {
@@ -1469,7 +1475,8 @@ export function OverlayWindow() {
           onUndo={() => canvasRef.current?.undo()}
           onRedo={() => canvasRef.current?.redo()}
           onDone={() => void complete()}
-          onPin={() => void complete(true)}
+          onPin={() => void complete("pin")}
+          onCopyOnly={() => void complete("copy-only")}
           onScrollCapture={() => void startScrollCapture()}
           scrollCaptureUnavailable={!platformCaps.scrollingCapture
             ? "Scrolling capture is unavailable on this desktop."
@@ -1789,6 +1796,7 @@ interface ToolbarProps {
   onUndo(): void;
   onRedo(): void;
   onDone(): void;
+  onCopyOnly(): void;
   onPin(): void;
   onOcr(): void;
   onQr(): void;
@@ -1888,7 +1896,7 @@ function useToolbarDrag(position: Point, enabled: boolean, onMove: (point: Point
 
 export function Toolbar(props: ToolbarProps) {
   const {selection, bounds, tool, setTool, canUndo, canRedo, canSetSize, sizeControlsOpen, onToggleSize,
-    disabled, onUndo, onRedo, onDone, onPin, onOcr, onQr, onCancel} = props;
+    disabled, onUndo, onRedo, onDone, onCopyOnly, onPin, onOcr, onQr, onCancel} = props;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsHidden = useRef(false);
   useEffect(() => {
@@ -2002,7 +2010,16 @@ export function Toolbar(props: ToolbarProps) {
           transition: "opacity 0.12s ease-out",
         }}
       >
-        <div ref={mainRef} className="kiri-hud kiri-annotation-tool-row" style={toolbarRowStyle}>
+        <div ref={mainRef} className="kiri-hud kiri-annotation-tool-row" style={toolbarRowStyle}
+          onKeyDownCapture={event => {
+            // Shift+Enter must not activate a focused Save or Pin button.
+            // Text editors and option fields live outside this button row.
+            if ((event.key !== "Enter" && event.key !== "Return") || !event.shiftKey ||
+                event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!disabled && !event.repeat && !isTextComposition(event)) onCopyOnly();
+          }}>
           <div className="kiri-annotation-tool-group">
             <button type="button" className="kiri-capture-toolbar-move" disabled={disabled}
               aria-label={t("Move annotation toolbar")} title={t("Drag to move. Use arrow keys for fine adjustments.")}
@@ -2024,7 +2041,8 @@ export function Toolbar(props: ToolbarProps) {
               active={canSetSize ? sizeControlsOpen : detailsOpen} expanded={canSetSize ? sizeControlsOpen : detailsOpen}
               onClick={() => canSetSize ? onToggleSize() : toggleDetails()}/>
             <ToolButton icon="pin" title={t("Pin Screenshot on Top")} disabled={disabled} onClick={onPin}/>
-            <ToolButton icon="checkmark" title={t("Done — Copy to clipboard")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
+            <ToolButton icon="doc.on.doc" title={t("Copy without saving")} shortcut="Shift+Enter" disabled={disabled} onClick={onCopyOnly}/>
+            <ToolButton icon="checkmark" title={t("Copy and save to library")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
           </div>
         </div>
         {showOptions && <div ref={optionsRef} className="kiri-hud kiri-capture-tool-options"

@@ -159,7 +159,9 @@ async def overlay_cases(browser, report):
                 }""")
                 assert layout["clearOfMode"], layout
                 assert all(b["inside"] and b["hit"] for b in layout["buttons"]), layout
-                await page.get_by_role("button", name=dictionary["Done — Copy to clipboard"], exact=True).click()
+                copy_only = page.get_by_role("button", name=dictionary["Copy without saving"], exact=True)
+                assert await copy_only.get_attribute("aria-keyshortcuts") == "Shift+Enter"
+                await page.get_by_role("button", name=dictionary["Copy and save to library"], exact=True).click()
                 await page.wait_for_function("__annotationToolsQa.exports.length===1")
                 mark = await page.evaluate("__annotationToolsQa.document.marks[0]")
                 assert mark["text"] == "QA" and mark["kind"] == "watermark", mark
@@ -404,7 +406,7 @@ async def placement_export(page, surface, source_hash):
     await page.locator("textarea").wait_for(state="detached")
     assert await page.evaluate("__annotationToolsQa.exports.length") == 0
     assert await placement_source_hash(page) == source_hash
-    title = "Save As…" if surface == "editor" else "Done — Copy to clipboard"
+    title = "Save As…" if surface == "editor" else "Copy and save to library"
     await page.get_by_role("button", name=title, exact=True).click()
     await page.wait_for_function("__annotationToolsQa.exports.length===1")
     result = await page.evaluate("""async () => {

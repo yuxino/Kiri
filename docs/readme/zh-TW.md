@@ -41,7 +41,7 @@
 
 1. 按 `⇧⌘A`（macOS）或 `Shift+Ctrl+A`（Windows / Linux X11）開啟擷取面板。
 2. 選擇截圖、錄影或 OCR，點選視窗或拖曳選取區域。
-3. 截圖按 `Enter` 完成，`Esc` 取消；完成後會複製到剪貼簿並儲存至素材庫。
+3. 按 `Enter` 複製截圖並存入素材庫。若只想貼到對話中，按 `Shift+Enter` 即可複製而不儲存。按 `Esc` 取消。
 
 [安裝與使用說明](../usage.zh-TW.md) · [影片剪輯](../video-editing.zh-TW.md) · [Linux](../linux.md) · [回報問題](https://github.com/yuxino/kiri/issues)
 

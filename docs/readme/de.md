@@ -41,7 +41,7 @@ Die Oberfläche unterstützt 18 Sprachen und folgt der Systemsprache, bis Sie in
 
 1. Drücken Sie `⇧⌘A` auf macOS oder `Shift+Ctrl+A` auf Windows / Linux X11, um die Aufnahme zu öffnen.
 2. Wählen Sie Screenshot, Aufnahme oder OCR, dann ein Fenster oder einen aufgezogenen Bereich.
-3. Bestätigen Sie Screenshots mit `Enter`; `Esc` bricht ab. Fertige Screenshots landen in der Zwischenablage und Bibliothek.
+3. Mit `Enter` wird der Screenshot kopiert und in der Bibliothek gespeichert. `Umschalt+Enter` kopiert ihn ohne Speichern. `Esc` bricht die Aufnahme ab.
 
 [Installation und Hilfe](../usage.de.md) · [Videobearbeitung](../video-editing.de.md) · [Linux](../linux.md) · [Fehler melden](https://github.com/yuxino/kiri/issues)
 

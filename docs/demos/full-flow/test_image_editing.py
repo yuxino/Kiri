@@ -1,5 +1,5 @@
 """Actual built image UI against isolated IPC; no native capture or user files."""
-import asyncio, io, json, os, sys, threading
+import asyncio, io, json, os, re, sys, threading
 from http.server import ThreadingHTTPServer
 from PIL import Image
 from playwright.async_api import async_playwright
@@ -180,7 +180,7 @@ async def main():
     expected+=' edited'
     assert await description.input_value()==expected,'canvas Redo did not restore the callout field'
     await page.screenshot(path=str(OUT/'callout-input-after.png'))
-    await f.get_by_role('button',name='Done — Copy to clipboard',exact=True).click()
+    await f.get_by_role('button',name=re.compile(r'^(Copy and save to library|Done — Copy to clipboard)$')).click()
     await page.locator('#overlay').wait_for(state='detached')
     callouts=[mark['text'] for mark in json.loads((await page.evaluate('state.pendingAnnotation'))['documentJson'])['marks'] if mark['kind']=='callout']
     assert callouts==[expected,'second description'],callouts

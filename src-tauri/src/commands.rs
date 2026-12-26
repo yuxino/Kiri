@@ -31,7 +31,7 @@ use crate::state::RecoveryAction;
 use crate::state::{
     emit_asset_content_changed, emit_error, emit_library_changed, emit_notice, emit_notice_local,
     emit_notice_on_monitor, emit_recording_state, show_completion_preview, ActiveRecording,
-    AppState, ApprovedEditorSave, CaptureSession, CompletionPreviewDto, PendingCaptureCompletion,
+    AppState, ApprovedEditorSave, CaptureCompletion, CaptureSession, CompletionPreviewDto, PendingCaptureCompletion,
     RecordingConfiguration, RecordingFlow, RecordingSaveJobDto, RecordingSaveJobGuard,
     StagedCaptureAnnotation, StagedEditorAnnotation,
 };
@@ -3061,18 +3061,60 @@ fn stage_capture_annotation(
     Ok(token.to_string())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CaptureAction {
+    Save,
+    Pin,
+    CopyOnly,
+}
+
+impl CaptureAction {
+    fn from_headers(headers: &tauri::http::HeaderMap) -> Result<Self, String> {
+        let flag = |name: &'static str| {
+            let mut values = headers.get_all(name).iter();
+            match (values.next(), values.next()) {
+                (None, None) => Ok(false),
+                (Some(value), None) if value == "false" => Ok(false),
+                (Some(value), None) if value == "true" => Ok(true),
+                _ => Err("The capture action is invalid."),
+            }
+        };
+        match (flag("x-kiri-pin-on-top")?, flag("x-kiri-copy-only")?) {
+            (false, false) => Ok(Self::Save),
+            (true, false) => Ok(Self::Pin),
+            (false, true) => Ok(Self::CopyOnly),
+            (true, true) => Err("A clipboard-only capture cannot be pinned.".into()),
+        }
+    }
+
+    /// The save path owns its own clipboard policy, import, and OCR enqueue.
+    /// A failed copy-only request must never fall back to that path.
+    fn complete(
+        self,
+        copy_only: impl FnOnce() -> anyhow::Result<()>,
+        save: impl FnOnce() -> Result<CaptureCompletionFeedback, CaptureConfirmationFailure>,
+    ) -> Result<Option<CaptureCompletionFeedback>, CaptureConfirmationFailure> {
+        if self != Self::CopyOnly {
+            return save().map(Some);
+        }
+        copy_only().map_err(|error| {
+            log::error!("confirm_capture: clipboard write failed: {error}");
+            CaptureConfirmationFailure {
+                message: "Couldn't copy this capture.".into(),
+                copied: false,
+            }
+        })?;
+        Ok(None)
+    }
+}
+
 #[tauri::command]
 pub fn confirm_capture(
     window: WebviewWindow,
     app: AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<(), String> {
-    let pin_on_top = match request.headers().get("x-kiri-pin-on-top") {
-        None => false,
-        Some(value) if value == "false" => false,
-        Some(value) if value == "true" => true,
-        Some(_) => return Err("The capture pin action is invalid.".into()),
-    };
+    let action = CaptureAction::from_headers(request.headers())?;
     let annotation_token = request
         .headers()
         .get("x-kiri-annotation-token")
@@ -3130,14 +3172,16 @@ pub fn confirm_capture(
         pixel_size.0,
         pixel_size.1
     );
-    let editable_project = if staged.document.has_marks() {
-        if (
+    let has_marks = staged.document.has_marks();
+    if (has_marks || action == CaptureAction::CopyOnly)
+        && (
             i64::from(staged.document.source_pixels.width),
             i64::from(staged.document.source_pixels.height),
         ) != pixel_size
-        {
-            return Err("The annotation document does not match the captured image.".to_string());
-        }
+    {
+        return Err("The annotation document does not match the captured image.".to_string());
+    }
+    let editable_project = if has_marks && action != CaptureAction::CopyOnly {
         let source =
             crop_annotation_source(&display, staged.selection, staged.document.source_pixels)?;
         Some((source, staged.document.clone()))
@@ -3146,12 +3190,16 @@ pub fn confirm_capture(
     };
     let _transition = state.library_transition.lock().unwrap();
     let has_pending = state.pending_capture_completion.lock().unwrap().is_some();
-    // Errors must be visible: show the library window before emitting.
     let (session, session_feedback) =
         match save_capture_confirmation(&state.capture, has_pending, capture_id, annotation_token,
-            |session| confirm_capture_inner(&app, &state, session, png, pixel_size, editable_project, CaptureCopy::Immediate),
+            |session| action.complete(
+                || platform::write_image_to_clipboard(png),
+                || confirm_capture_inner(&app, &state, session, png, pixel_size, editable_project, CaptureCopy::Immediate),
+            ),
             |session| invalidate_capture_resources(&app, session)) {
             Ok(completed) => completed,
+            // The overlay stays open with the selection and marks for retry.
+            Err(error) if action == CaptureAction::CopyOnly => return Err(error.message),
             Err(error) => {
                 if let Some(window) = app.get_webview_window("library") {
                     let _ = window.show();
@@ -3162,24 +3210,26 @@ pub fn confirm_capture(
                 return Err(error.message);
             }
         };
-    let mut pending = state.pending_capture_completion.lock().unwrap();
     log::info!(
         "confirm_capture: completion queued until overlay destruction labels={}",
         session.overlay_labels.len()
     );
-    if let Some(id) = session_feedback.preview.asset_id.as_ref().and_then(|id| uuid::Uuid::parse_str(id).ok()) {
-        state.capture_pin_placements.lock().unwrap().remember(id,
-            crate::core::pin_placement::CapturePinPlacement::new(
-                display.screen_frame, staged.selection, display.backing_scale, pixel_size,
-            ));
-    }
-    *pending = Some(PendingCaptureCompletion {
-        session,
-        preview: session_feedback.preview,
-        monitor: session_feedback.monitor,
-        pin_on_top,
-    });
-    drop(pending);
+    let (result, monitor) = if let Some(feedback) = session_feedback {
+        if let Some(id) = feedback.preview.asset_id.as_ref().and_then(|id| uuid::Uuid::parse_str(id).ok()) {
+            state.capture_pin_placements.lock().unwrap().remember(id,
+                crate::core::pin_placement::CapturePinPlacement::new(
+                    display.screen_frame, staged.selection, display.backing_scale, pixel_size,
+                ));
+        }
+        (CaptureCompletion::Saved {
+            preview: feedback.preview,
+            pin_on_top: action == CaptureAction::Pin,
+        }, feedback.monitor)
+    } else {
+        (CaptureCompletion::CopiedOnly, window.current_monitor().ok().flatten())
+    };
+    *state.pending_capture_completion.lock().unwrap() =
+        Some(PendingCaptureCompletion { session, result, monitor });
     // A native close during saving already delivered its Destroyed event.
     // Only reconcile that gone owner here; a live caller must still receive
     // its IPC response before the renderer closes it (WebView2).
@@ -3224,8 +3274,8 @@ fn save_capture_confirmation<T>(
         capture.session.as_ref().unwrap().clone()
     };
     let feedback = save(&session)?;
-    // A failed save leaves the original session, staged marks and resources
-    // untouched. After durable saving, consume only this capture: a destroyed
+    // A failed save or clipboard-only write leaves the original session, staged
+    // marks and resources untouched. On success consume only this capture: a destroyed
     // owner or newer staged token must never turn success into a retry that
     // imports the same image twice, or resurrect an already closed session.
     {
@@ -3441,8 +3491,25 @@ pub(crate) fn finalize_confirmed_capture_after_overlay_destroyed(app: &AppHandle
     }
 
     if let Some(completed) = completed {
-        restore_focus(app, &completed.session);
-        present_saved_capture(app, completed.preview, completed.monitor, completed.pin_on_top);
+        // On macOS the first feedback WebView can reactivate Kiri even with
+        // focused(false). Hand focus back after creating it, so the first
+        // paste reaches the source app. Pin keeps its own window ordering.
+        let restore_after_feedback = cfg!(target_os = "macos")
+            && !matches!(&completed.result, CaptureCompletion::Saved { pin_on_top: true, .. });
+        if !restore_after_feedback {
+            restore_focus(app, &completed.session);
+        }
+        match completed.result {
+            CaptureCompletion::Saved { preview, pin_on_top } => {
+                present_saved_capture(app, preview, completed.monitor, pin_on_top);
+            }
+            CaptureCompletion::CopiedOnly => emit_notice_on_monitor(
+                app, "Copied to Clipboard".into(), "checkmark.circle.fill".into(), completed.monitor,
+            ),
+        }
+        if restore_after_feedback {
+            restore_focus(app, &completed.session);
+        }
         log::info!("confirm_capture: completion flow returned after overlay destruction");
     }
 }
@@ -7281,6 +7348,88 @@ mod command_security_tests {
         session.overlay_labels.push("overlay-b".into());
         assert_eq!(super::update_capture_mode(session, id, "overlay-b", Ocr).unwrap(), ["overlay"]);
         assert_eq!(super::capture_context(session).initial_mode, Ocr);
+    }
+
+    #[test]
+    fn capture_confirmation_actions_are_explicit_and_mutually_exclusive() {
+        use super::CaptureAction::{self, CopyOnly, Pin, Save};
+        let mut headers = tauri::http::HeaderMap::new();
+        let pin = "x-kiri-pin-on-top";
+        let copy = "x-kiri-copy-only";
+        assert_eq!(CaptureAction::from_headers(&headers).unwrap(), Save);
+        headers.insert(pin, "true".parse().unwrap());
+        assert_eq!(CaptureAction::from_headers(&headers).unwrap(), Pin);
+        headers.insert(copy, "true".parse().unwrap());
+        assert!(CaptureAction::from_headers(&headers).is_err());
+        headers.insert(pin, "false".parse().unwrap());
+        assert_eq!(CaptureAction::from_headers(&headers).unwrap(), CopyOnly);
+        headers.insert(copy, "false".parse().unwrap());
+        assert_eq!(CaptureAction::from_headers(&headers).unwrap(), Save);
+        for name in [pin, copy] {
+            headers.clear();
+            headers.insert(name, "1".parse().unwrap());
+            assert!(CaptureAction::from_headers(&headers).is_err());
+            headers.insert(name, "false".parse().unwrap());
+            headers.append(name, "true".parse().unwrap());
+            assert!(CaptureAction::from_headers(&headers).is_err());
+        }
+        for action in [Save, Pin] {
+            let feedback = action.complete(
+                || panic!("the save path already handles the clipboard"),
+                || Ok(super::CaptureCompletionFeedback {
+                    preview: super::CompletionPreviewDto::processing("id".into(), "image", "title", "detail"),
+                    monitor: None,
+                }),
+            ).unwrap();
+            assert_eq!(feedback.unwrap().preview.id, "id");
+        }
+    }
+
+    #[test]
+    fn capture_confirmation_copy_only_retries_without_importing_or_indexing() {
+        let (capture, store, frozen, document) = retryable_capture_fixture();
+        let selection = Rect::new(0.25, 0.5, 2.0, 1.5);
+        let capture_id = capture.lock().unwrap().session.as_ref().unwrap().capture_id;
+        let token = super::stage_capture_annotation(
+            &mut capture.lock().unwrap(), "overlay", selection, document.clone(),
+        ).unwrap().parse().unwrap();
+        let writes = Cell::new(0);
+        let frozen_available = || crate::protocol::frozen_png_for_path(
+            &store, &format!("frozen/{frozen}.png"),
+        ).is_some();
+        let attempt = |token, pending| super::save_capture_confirmation(
+            &capture, pending, capture_id, token,
+            |_| super::CaptureAction::CopyOnly.complete(
+                || {
+                    assert!(capture.try_lock().is_ok());
+                    writes.set(writes.get() + 1);
+                    if writes.get() == 1 { anyhow::bail!("injected clipboard failure"); }
+                    Ok(())
+                },
+                || panic!("copy-only must bypass library import and screenshot OCR"),
+            ),
+            |session| crate::protocol::clear_frozen_png_for_capture(&store, session.capture_id),
+        );
+        assert!(attempt(uuid::Uuid::new_v4(), false).is_err());
+        assert!(attempt(token, true).is_err());
+        assert_eq!(writes.get(), 0, "stale and pending requests cannot write");
+        let failure = attempt(token, false).err().unwrap();
+        assert_eq!(failure.message, "Couldn't copy this capture.");
+        assert!(!failure.copied && frozen_available());
+        {
+            let active = capture.lock().unwrap();
+            let staged = active.session.as_ref().unwrap().annotation.as_ref().unwrap();
+            assert_eq!(staged.token, token);
+            assert_eq!(staged.document.to_json().unwrap(), document.to_json().unwrap());
+        }
+        let (completed, feedback) = attempt(token, false).unwrap();
+        assert!(feedback.is_none(), "no saved capture card or pin placement");
+        assert_eq!(completed.return_pid, Some(123));
+        assert_eq!(completed.overlay_labels, ["overlay"]);
+        assert!(!frozen_available());
+        assert!(capture.lock().unwrap().session.is_none());
+        assert!(attempt(token, false).is_err(), "a completed copy cannot be replayed");
+        assert_eq!(writes.get(), 2);
     }
 
     #[test]

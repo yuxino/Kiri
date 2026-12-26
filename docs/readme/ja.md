@@ -41,7 +41,7 @@
 
 1. macOS では `⇧⌘A`、Windows / Linux X11 では `Shift+Ctrl+A` で撮影画面を開きます。
 2. スクリーンショット、録画、OCR を選び、ウィンドウをクリックするか範囲をドラッグします。
-3. スクリーンショットは `Enter` で完了、`Esc` でキャンセル。完了した画像はクリップボードとライブラリに保存されます。
+3. `Enter` でスクリーンショットをコピーしてライブラリに保存します。保存せずにコピーするには `Shift+Enter`、キャンセルするには `Esc` を押します。
 
 [インストールと使い方](../usage.ja.md) · [動画編集](../video-editing.ja.md) · [Linux](../linux.md) · [問題を報告](https://github.com/yuxino/kiri/issues)
 

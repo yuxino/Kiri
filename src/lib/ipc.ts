@@ -16,6 +16,8 @@ interface RectDto {
   height: number;
 }
 
+export type CaptureDestination = "save" | "pin" | "copy-only";
+
 export interface CaptureContextDto {
   captureId: string;
   initialMode: "screenshot" | "record" | "ocr";
@@ -438,7 +440,7 @@ export const api = {
       selection: { x: number; y: number; width: number; height: number };
       document: AnnotationDocumentV1;
     },
-    pinOnTop = false,
+    destination: CaptureDestination,
   ) => {
     const token = await invoke<string>("prepare_capture_annotation", {
       request: {
@@ -449,7 +451,8 @@ export const api = {
     return invoke<void>("confirm_capture", png, {
       headers: {
         "x-kiri-annotation-token": token,
-        "x-kiri-pin-on-top": String(pinOnTop),
+        "x-kiri-pin-on-top": String(destination === "pin"),
+        ...(destination === "copy-only" ? { "x-kiri-copy-only": "true" } : {}),
       },
     });
   },

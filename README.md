@@ -41,7 +41,7 @@
 
 1. 按 `⇧⌘A`（macOS）或 `Shift+Ctrl+A`（Windows / Linux X11）打开捕获面板。
 2. 选择截图、录屏或 OCR，点击窗口或拖出一个区域。
-3. 截图按 `Enter` 完成，`Esc` 取消；完成后会复制到剪贴板并保存在素材库。
+3. 按 `Enter` 复制截图并存入素材库。只想粘贴到聊天里时，按 `Shift+Enter` 复制这张图，不保存。按 `Esc` 取消。
 
 [使用与常见问题](docs/usage.zh-CN.md) · [视频剪辑](docs/video-editing.zh-CN.md) · [Linux](docs/linux.md) · [反馈问题](https://github.com/yuxino/kiri/issues)
 

@@ -199,9 +199,13 @@ pub struct CaptureSession {
 
 pub struct PendingCaptureCompletion {
     pub session: CaptureSession,
-    pub preview: CompletionPreviewDto,
+    pub result: CaptureCompletion,
     pub monitor: Option<Monitor>,
-    pub pin_on_top: bool,
+}
+
+pub enum CaptureCompletion {
+    Saved { preview: CompletionPreviewDto, pin_on_top: bool },
+    CopiedOnly,
 }
 
 #[derive(Debug, Clone)]
@@ -1052,12 +1056,23 @@ fn focused_kiri_monitor(app: &AppHandle) -> Option<Monitor> {
 
 fn position_completion_toast(window: &WebviewWindow, monitor: &Monitor, height: f64) {
     let work_area = monitor.work_area();
-    let position = toast_position(work_area.position, work_area.size, monitor.scale_factor());
-
-    // Position first so the following logical size is resolved using the
-    // destination display's scale factor on mixed-DPI setups.
+    let position = toast_window_position(work_area.position, work_area.size, monitor.scale_factor());
     let _ = window.set_position(position);
     let _ = window.set_size(LogicalSize::new(360.0, height));
+}
+
+fn toast_window_position(
+    origin: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    scale: f64,
+) -> tauri::Position {
+    let position = toast_position(origin, size, scale);
+    // Tao on macOS converts physical coordinates using the window's old
+    // screen. Resolve the target monitor's physical work area to points
+    // first so a new or reused toast lands on the captured display.
+    #[cfg(target_os = "macos")]
+    let position = position.to_logical::<f64>(scale);
+    position.into()
 }
 
 /// Top-center toast position in physical desktop coordinates. Including the
@@ -1530,6 +1545,18 @@ mod tests {
         );
         assert_eq!(position.x, 200);
         assert_eq!(position.y, 120);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn toast_targets_the_captured_display_even_when_created_on_retina() {
+        let position = super::toast_window_position(
+            tauri::PhysicalPosition::new(1512, 30),
+            tauri::PhysicalSize::new(1280, 770),
+            1.0,
+        );
+        // The window is still on the 2x main display when Tao moves it.
+        assert_eq!(position.to_logical::<f64>(2.0), tauri::LogicalPosition::new(1972.0, 50.0));
     }
 
     #[test]
