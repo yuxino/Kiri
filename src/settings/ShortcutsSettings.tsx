@@ -356,6 +356,7 @@ function ShortcutReference() {
       ["Select", ["V"]], ["Pen", ["P"]], ["Rectangle", ["R"]], ["Line", ["L"]], ["Arrow", ["A"]], ["Text", ["T"]],
       ["Label bubble", ["B"]], ["Numbered callout", ["N"]], ["Mosaic", ["M"]], ["Watermark", ["W"]],
       ["Crop saved image", ["C"]], ["Finish screenshot / save image", ["Enter"]],
+      ["Copy without saving", [shift, mac ? "Return" : "Enter"]],
       ["Undo", [mod, "Z"]], ["Redo", [shift, mod, "Z"]], ["Delete selected annotation", ["Delete", "/", "⌫"]],
       ["Copy screenshot while annotating", [mod, "C"]], ["Copy color before annotating", [mod, "C"]],
       ["Cancel capture / close image editor", ["Esc"]], ["Cancel countdown", ["Esc"]],

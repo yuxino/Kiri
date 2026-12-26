@@ -136,8 +136,8 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
     emitPeerMode(payload) { modeChangedListener?.(payload); render(); },
     activeMode: () => nodes(render()).find(node => node?.props?.active && node?.props?.label)?.props.label ?? null,
     toolbar: () => nodes(render()).find(node => node?.type?.name === "Toolbar"),
-    key(key, repeat = false) {
-      harness.window.dispatchEvent({type: "keydown", key, repeat, target: new OverlayTarget(),
+    key(key, repeat = false, modifiers = {}) {
+      harness.window.dispatchEvent({type: "keydown", key, repeat, target: new OverlayTarget(), ...modifiers,
         preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}});
       render();
     },
@@ -276,6 +276,39 @@ test("Select and V preserve region resizing until a drawing tool is chosen", asy
   annotated.toolbar().props.setTool("rectangle");
   annotated.key("v");
   assert.equal(annotated.toolbar().props.canSetSize, false, "Select cannot move the crop after annotation begins");
+});
+
+test("Shift+Enter copies only the current crop and never triggers a second confirmation", async t => {
+  for (const annotated of [false, true]) {
+    const result = { png: new Uint8Array([1, 2]), document: { marks: annotated ? [{kind:"pen"}] : [] } };
+    const h = await overlay(t, { expectedCancellations: 1, canvasActions: { exportResult: async () => result } });
+    h.click(400, 350);
+    if (annotated) h.toolbar().props.setTool("pen");
+    const selection = h.region();
+    h.key("Enter", true, {shiftKey: true});
+    for (const target of ["textarea", "input", "[contenteditable]", "button"]) {
+      h.key("Enter", false, {shiftKey: true, target: new OverlayTarget([target])});
+    }
+    h.key("Enter", false, {shiftKey: true, isComposing: true});
+    await settleRequests();
+    assert.equal(h.confirmations.length, 0);
+    h.key(annotated ? "Return" : "Enter", false, {shiftKey: true});
+    h.key("Enter");
+    await settleRequests();
+    assert.deepEqual(h.confirmations, [[result.png, {selection, document: result.document}, "copy-only"]]);
+    assert.equal(h.ocrCalls(), 0);
+  }
+});
+
+test("each completion button uses its own action and a new screenshot defaults to saving", async t => {
+  for (const [button, expected] of [["onCopyOnly", "copy-only"], ["onPin", "pin"], ["onDone", "save"], [null, "save"]]) {
+    const h = await overlay(t, {expectedCancellations: 1});
+    h.click(400, 350);
+    if (button) h.toolbar().props[button]();
+    else h.key("Enter");
+    await settleRequests();
+    assert.deepEqual(h.confirmations.map(args => args[2]), [expected]);
+  }
 });
 
 test("only a fresh Enter confirms after text input has closed", async t => {
@@ -477,4 +510,23 @@ test("OCR results keep mode switching available and closing the panel returns to
   h.ocrPanel().props.onClose();
   assert.equal(h.ocrPanel(), undefined, "closing OCR panel dismisses only the result panel");
   assert.equal(h.region(), null, "closing OCR panel returns to empty selection without cancelling capture");
+});
+
+test("binary capture IPC scopes the copy-only header to a single annotated export", async () => {
+  const ipc = readFileSync(new URL("../src/lib/ipc.ts", import.meta.url), "utf8");
+  const code = ts.transpileModule(ipc, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText;
+  const calls = [], exports = {};
+  const invoke = async (...args) => { calls.push(args); return "staged-token"; };
+  new Function("require", "exports", code)(name => name === "@tauri-apps/api/core" ? {invoke} : {}, exports);
+  const png = new Uint8Array([2, 3]);
+  const document = {marks: [{kind:"pen"}]};
+  for (const action of ["copy-only", "save", "pin"]) {
+    await exports.api.confirmCapture(png, {selection:normal, document}, action);
+    assert.deepEqual(calls.shift(), ["prepare_capture_annotation",
+      {request: {selection: normal, documentJson: JSON.stringify(document)}}]);
+    const headers = {"x-kiri-annotation-token": "staged-token", "x-kiri-pin-on-top": String(action === "pin")};
+    if (action === "copy-only") headers["x-kiri-copy-only"] = "true";
+    assert.deepEqual(calls.shift(), ["confirm_capture", png, {headers}]);
+    assert.equal(calls.length, 0);
+  }
 });

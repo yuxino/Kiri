@@ -39,7 +39,9 @@ Press ⇧⌘A on macOS or Shift+Ctrl+A on Windows / Linux X11, then select a win
 
 On macOS, Windows and Linux, the Kiri executable also accepts `--capture`, `--record`, `--ocr` and `--library` to open screenshot selection, recording selection, text recognition and the main window, whether Kiri is already running or starting for the first time.
 
-Choose Screenshot, Record, or OCR. The screenshot toolbar also offers Recognize QR Codes. Enter confirms a screenshot; Esc cancels capture. Screenshots go to your clipboard and local library.
+Choose Screenshot, Record, or OCR. The screenshot toolbar also offers Recognize QR Codes. Enter copies the screenshot and saves it to your local library. Esc cancels capture.
+
+To paste a screenshot into a chat without saving it, click the copy icon or press Shift+Enter (Shift+Return on Mac) with the screenshot canvas focused. Kiri copies just this image to the system clipboard and skips the library and OCR indexing. Enter still saves the next screenshot.
 
 In OCR mode, release the pointer to recognize the selected region. Copy Text
 copies the full result and closes the overlay. To copy part of the result,

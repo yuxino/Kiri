@@ -41,7 +41,7 @@ The interface supports 18 languages, following your system until you choose one 
 
 1. Press `⇧⌘A` on macOS or `Shift+Ctrl+A` on Windows / Linux X11 to open capture.
 2. Choose Screenshot, Record, or OCR, then select a window or drag a region.
-3. For screenshots, press `Enter` to finish or `Esc` to cancel. Finished screenshots go to your clipboard and library.
+3. Press `Enter` to copy the screenshot and save it to your library. For a quick paste, use `Shift+Enter` to copy without saving. Press `Esc` to cancel.
 
 [Setup and help](../usage.md) · [Video editing](../video-editing.md) · [Linux](../linux.md) · [Report an issue](https://github.com/yuxino/kiri/issues)
 

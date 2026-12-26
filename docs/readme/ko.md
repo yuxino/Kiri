@@ -41,7 +41,7 @@
 
 1. macOS에서 `⇧⌘A`, Windows / Linux X11에서 `Shift+Ctrl+A`를 눌러 캡처 화면을 엽니다.
 2. 스크린샷, 녹화 또는 OCR을 선택한 뒤 창을 클릭하거나 영역을 드래그합니다.
-3. 스크린샷은 `Enter`로 완료하고 `Esc`로 취소합니다. 완료한 이미지는 클립보드에 복사되고 라이브러리에 저장됩니다.
+3. `Enter`를 누르면 스크린샷이 복사되고 라이브러리에 저장됩니다. 저장하지 않고 복사만 하려면 `Shift+Enter`를, 취소하려면 `Esc`를 누르세요.
 
 [설치 및 사용 안내](../usage.ko.md) · [동영상 편집](../video-editing.ko.md) · [Linux](../linux.md) · [문제 신고](https://github.com/yuxino/kiri/issues)
 

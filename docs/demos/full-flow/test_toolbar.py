@@ -23,6 +23,7 @@ async def main():
                 for width, height, scale in [(w, h, s) for w,h in [(800,600), (640,480), (1512,982)] for s in [1,1.25,1.5,2]]:
                     for language in ['en', 'zh-Hans', 'ja']:
                         translations = json.loads((ROOT / 'src/i18n' / (language + '.json')).read_text())
+                        done_label = translations.get('Copy and save to library') or translations['Done — Copy to clipboard']
                         context = await browser.new_context(viewport={'width': width, 'height': height}, device_scale_factor=scale, locale=language)
                         try:
                             await context.route('**/*', lambda r: r.continue_() if r.request.url.startswith(('http://127.0.0.1:8791/', 'blob:http://127.0.0.1:8791/', 'data:image/')) else r.abort())
@@ -50,7 +51,7 @@ async def main():
                                 };
                             }''', {'width': width, 'height': height, 'scale': scale, 'language': language})
                             async def check(f):
-                                done = f.get_by_role('button', name=translations['Done — Copy to clipboard'], exact=True)
+                                done = f.get_by_role('button', name=done_label, exact=True)
                                 await done.wait_for()
                                 toolbar = f.locator('.kiri-capture-toolbar')
                                 # Wait for ResizeObserver placement to settle after tool reflow.
@@ -140,13 +141,13 @@ async def main():
                                             assert await options_toggle.get_attribute('aria-expanded') == 'true'
                                             _, reopened_options = await check(f)
                                             assert reopened_options['bar']['y'] + reopened_options['bar']['height'] <= y
-                                        assert await done.get_attribute('aria-label') == translations['Done — Copy to clipboard']
+                                        assert await done.get_attribute('aria-label') == done_label
                                         assert await done.get_attribute('aria-keyshortcuts') == 'Enter'
                                         await done.focus()
-                                        tooltip = f.get_by_role('tooltip').filter(has_text=translations['Done — Copy to clipboard'])
+                                        tooltip = f.get_by_role('tooltip').filter(has_text=done_label)
                                         await tooltip.wait_for()
                                         platform_key = await done.evaluate("e=>/Mac|iPhone|iPad/.test(e.ownerDocument.defaultView.navigator.platform)?'Return':'Enter'")
-                                        assert await tooltip.inner_text() == translations['Done — Copy to clipboard'] + ' · ' + platform_key
+                                        assert await tooltip.inner_text() == done_label + ' · ' + platform_key
                                         assert await tooltip.get_attribute('id') == await done.get_attribute('aria-describedby')
                                     await done.click()
                                     await page.wait_for_function('state.calls.some(x=>x.c==="confirm_capture")')

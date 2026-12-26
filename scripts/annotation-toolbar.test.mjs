@@ -76,3 +76,15 @@ test("completion keys retain platform names without advertising extra bindings",
     assert.ok(nodes(component.render()).some(item => item?.props?.title === `Save · ${expected}`));
   }
 });
+
+test("copy-only has a visible platform shortcut on hover and an accessible key binding", () => {
+  for (const [platform, label] of [["MacIntel", "⇧Return"], ["Win32", "Shift+Enter"], ["Linux x86_64", "Shift+Enter"]]) {
+    const component = toolbar(platform).mount("AnnotationToolbarButton", {
+      icon: "doc.on.doc", title: "Copy without saving", shortcut: "Shift+Enter", onClick() {},
+    });
+    const node = button(component);
+    assert.equal(node.props["aria-keyshortcuts"], "Shift+Enter");
+    node.props.onMouseEnter();
+    assert.ok(nodes(component.render()).some(item => item?.props?.title === `Copy without saving · ${label}`));
+  }
+});

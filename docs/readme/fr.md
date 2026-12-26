@@ -41,7 +41,7 @@ L’interface propose 18 langues et suit celle du système tant que vous n’en 
 
 1. Appuyez sur `⇧⌘A` sous macOS ou `Shift+Ctrl+A` sous Windows / Linux X11 pour ouvrir la capture.
 2. Choisissez Capture d’écran, Enregistrer ou OCR, puis cliquez sur une fenêtre ou faites glisser une zone.
-3. Pour une capture d’écran, `Entrée` termine et `Échap` annule. L’image est copiée dans le presse-papiers et enregistrée dans la bibliothèque.
+3. Appuyez sur `Entrée` pour copier la capture et l’enregistrer dans la bibliothèque, sur `Maj+Entrée` pour la copier sans l’enregistrer ou sur `Échap` pour annuler.
 
 [Installation et aide](../usage.fr.md) · [Montage vidéo](../video-editing.fr.md) · [Linux](../linux.md) · [Signaler un problème](https://github.com/yuxino/kiri/issues)
 

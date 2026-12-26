@@ -36,7 +36,9 @@ Appuyez sur ⇧⌘A sous macOS ou Shift+Ctrl+A sous Windows / Linux X11, puis s�
 
 Sous macOS, Windows et Linux, l’exécutable Kiri accepte aussi `--capture`, `--record`, `--ocr` et `--library` pour ouvrir respectivement la sélection de capture d’écran, la sélection d’enregistrement, la reconnaissance de texte et la fenêtre principale, que Kiri soit déjà lancé ou non.
 
-Choisissez Capture d’écran, Enregistrer ou OCR. La barre de capture propose aussi la reconnaissance QR. Entrée confirme une capture ; Échap annule. Les captures vont dans le presse-papiers et la bibliothèque locale.
+Choisissez Capture d’écran, Enregistrer ou OCR. La barre de capture propose aussi la reconnaissance QR. Entrée copie la capture et l’enregistre dans la bibliothèque locale. Échap annule la capture.
+
+Pour simplement coller une capture dans une discussion, cliquez sur l’icône de copie ou appuyez sur Maj+Entrée (Maj+Retour sur Mac) dans la zone de capture. Cette image va uniquement dans le presse-papiers du système. Kiri ne l’ajoute ni à la bibliothèque ni à l’index OCR. Entrée enregistre la capture suivante comme d’habitude.
 
 En mode OCR, relâchez le pointeur pour reconnaître la zone sélectionnée. **Copier le texte** copie tout le résultat et ferme la superposition. Pour copier une partie du texte, sélectionnez-le puis appuyez sur Ctrl+C ou ⌘C. Choisissez **Choisir une autre zone** pour essayer une autre zone, y compris après un résultat vide. Le panneau indique si le résultat a été enregistré dans l’historique du texte.
 

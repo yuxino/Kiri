@@ -36,7 +36,9 @@ Drücken Sie ⇧⌘A auf macOS oder Shift+Ctrl+A auf Windows / Linux X11 und wä
 
 Unter macOS, Windows und Linux öffnet die Kiri-Programmdatei mit `--capture`, `--record`, `--ocr` oder `--library` die Bereichsauswahl für Screenshots, die Bereichsauswahl für Aufnahmen, die Texterkennung beziehungsweise das Hauptfenster, auch wenn Kiri noch nicht läuft.
 
-Wählen Sie Screenshot, Aufnahme oder OCR. Die Screenshot-Leiste bietet auch QR-Erkennung. Enter bestätigt einen Screenshot; Esc bricht ab. Screenshots landen in der Zwischenablage und lokalen Bibliothek.
+Wählen Sie Screenshot, Aufnahme oder OCR. Die Screenshot-Leiste bietet auch QR-Erkennung. Enter kopiert den Screenshot und speichert ihn in der lokalen Bibliothek. Esc bricht die Aufnahme ab.
+
+Möchten Sie den Screenshot nur in einen Chat einfügen, klicken Sie auf das Kopiersymbol oder drücken Sie auf der Aufnahmefläche Shift+Enter (auf dem Mac Shift+Return). Dieser Screenshot landet nur in der Zwischenablage des Systems. Kiri fügt ihn weder der Bibliothek noch dem OCR-Index hinzu. Den nächsten Screenshot speichern Sie wie gewohnt mit Enter.
 
 Im OCR-Modus startet das Loslassen der Maustaste die Texterkennung für den gewählten Bereich. **Text kopieren** kopiert das gesamte Ergebnis und schließt das Overlay. Für einen Ausschnitt markieren Sie den Text und drücken Ctrl+C oder ⌘C. Wählen Sie **Bereich neu auswählen**, um einen anderen Ausschnitt zu testen, auch nach einem leeren Ergebnis. Das Panel zeigt an, ob das Ergebnis im Textverlauf gespeichert wurde.
 

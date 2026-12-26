@@ -748,13 +748,13 @@ function captureCompletion(options = {}) {
 
 test("direct pin exports annotations once and waits for confirmation before closing", async () => {
   const h = captureCompletion();
-  const pending = h.complete(true);
+  const pending = h.complete("pin");
   await h.complete();
   assert.deepEqual(h.calls, ["export"], "Done cannot race a pending pin export");
   h.exported.resolve(h.result);
   await settleRequests();
-  assert.deepEqual(h.calls[1], [h.result.png, { selection: h.selection, document: h.result.document }, true]);
-  await h.complete(true);
+  assert.deepEqual(h.calls[1], [h.result.png, { selection: h.selection, document: h.result.document }, "pin"]);
+  await h.complete("pin");
   assert.equal(h.calls.length, 2, "a second pin cannot race native confirmation");
   assert.equal(h.lock.locked, true);
   h.confirmed.resolve();
@@ -763,9 +763,29 @@ test("direct pin exports annotations once and waits for confirmation before clos
   assert.equal(h.lock.locked, false);
 });
 
+test("copy-only failure keeps the annotated selection alive and retries without saving", async () => {
+  const h = captureCompletion();
+  const pending = h.complete("copy-only");
+  await h.complete("pin");
+  h.exported.resolve(h.result);
+  await settleRequests();
+  h.confirmed.reject(new Error("clipboard busy"));
+  await pending;
+  assert.ok(!h.calls.includes("close"));
+  assert.equal(h.lock.locked, false);
+  assert.equal(h.errors.at(-1), "Couldn't copy the screenshot. Try again.");
+  const confirmed = h.nextConfirmation();
+  const retry = h.complete("copy-only");
+  assert.equal(h.errors.at(-1), null);
+  confirmed.resolve();
+  await retry;
+  assert.deepEqual(h.calls.filter(Array.isArray).map(args => args[2]), ["copy-only", "copy-only"]);
+  assert.equal(h.calls.filter(call => call === "close").length, 1);
+});
+
 test("failed pin confirmation keeps the overlay open and releases completion for retry", async () => {
   const h = captureCompletion();
-  const pending = h.complete(true);
+  const pending = h.complete("pin");
   h.exported.resolve(h.result);
   await settleRequests();
   h.confirmed.reject(new Error("save failed"));
@@ -775,7 +795,7 @@ test("failed pin confirmation keeps the overlay open and releases completion for
   assert.match(h.calls.at(-1), /save failed/);
   assert.equal(h.errors.at(-1), "Couldn't save the screenshot. Try again.");
   const confirmed = h.nextConfirmation();
-  const retry = h.complete(true);
+  const retry = h.complete("pin");
   assert.equal(h.errors.at(-1), null, "retry clears the compact error");
   await settleRequests();
   confirmed.resolve();
@@ -789,7 +809,7 @@ test("normal completion retains its non-pinning action", async () => {
   h.exported.resolve(h.result);
   h.confirmed.resolve();
   await pending;
-  assert.equal(h.calls[1][2], false);
+  assert.equal(h.calls[1][2], "save");
   assert.equal(h.calls[2], "close");
 });
 
@@ -808,22 +828,50 @@ test("the toolbar exposes direct pin, disables it while completing, and isolates
   const harness = createLibraryHarness({}, `import React,{useState,useRef,useEffect,useLayoutEffect} from "react";
     import {t} from "../i18n"; import {KiriIcon} from "../components/KiriIcons";
     import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton";
+    import {isTextComposition} from "../annotation/text-composition.js";
     const captureToolbarPosition=${captureToolbarPosition.toString()}, capturePanelLayout=${capturePanelLayout.toString()}, captureToolOptionsLayout=${captureToolOptionsLayout.toString()}; ${toolbar}; export {ToolButton};`);
-  let pins = 0, saves = 0;
+  let pins = 0, saves = 0, copies = 0;
   const props = { selection:{x:100,y:100,width:140,height:160}, bounds:{x:0,y:0,width:800,height:600},
     tool:"select", appearance:{}, canSetSize:true, disabled:false,
-    onPin:()=>pins++, onDone:()=>saves++ };
+    onPin:()=>pins++, onDone:()=>saves++, onCopyOnly:()=>copies++ };
   const component = harness.mount("Toolbar", props);
+  const copy = nodes(component.render()).find(node => node?.props?.icon === "doc.on.doc");
+  assert.equal(copy.props.title, "Copy without saving");
+  assert.equal(copy.props.shortcut, "Shift+Enter");
+  copy.props.onClick();
+  assert.equal(copies, 1);
+  assert.equal(pins, 0);
+  assert.equal(saves, 0);
+  const done = nodes(component.render()).find(node => node?.props?.icon === "checkmark");
+  assert.equal(done.props.title, "Copy and save to library");
+  assert.equal(done.props.primary, true);
+  const row = nodes(component.render()).find(node => node?.props?.className?.includes("kiri-annotation-tool-row"));
+  const key = (patch = {}) => {
+    const event = {key: "Enter", shiftKey: true, preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() { this.stopped = true; }, ...patch};
+    row.props.onKeyDownCapture(event);
+    if (!event.defaultPrevented) done.props.onClick();
+    return event;
+  };
+  assert.ok(key().stopped, "Shift+Enter wins over native Save activation");
+  assert.equal(copies, 2);
+  assert.ok(key({repeat:true}).defaultPrevented);
+  assert.ok(key({nativeEvent:{isComposing:true}}).defaultPrevented);
+  assert.equal(copies, 2);
+  assert.equal(saves, 0);
+  assert.ok(!key({shiftKey:false}).defaultPrevented);
+  assert.equal(saves, 1, "plain Enter still activates the focused button");
   const pin = nodes(component.render()).find(node => node?.props?.icon === "pin");
   assert.ok(pin);
   pin.props.onClick();
   assert.equal(pins, 1);
-  assert.equal(saves, 0);
+  assert.equal(saves, 1);
   const button = nodes(harness.mount("ToolButton", pin.props).render()).find(node => node?.type === "button");
   let stopped = 0;
   button.props.onKeyDown({ key:"Enter", stopPropagation:()=>stopped++ });
   assert.equal(stopped, 1, "Enter on Pin must not bubble into normal screenshot completion");
   const busy = nodes(component.render({ ...props, disabled:true }));
+  assert.equal(busy.find(node => node?.props?.icon === "doc.on.doc").props.disabled, true);
   assert.equal(busy.find(node => node?.props?.icon === "pin").props.disabled, true);
   assert.equal(busy.find(node => node?.props?.icon === "checkmark").props.disabled, true);
   component.unmount();

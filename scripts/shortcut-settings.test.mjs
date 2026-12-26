@@ -312,6 +312,20 @@ test("in-app reference groups expose their headings and keys without requiring d
   reference.unmount(); ui.page.unmount();
 });
 
+test("the capture reference distinguishes copy-only from a newline while editing text", () => {
+  for (const [userAgent, keys] of [
+    ["Macintosh", "⇧ Return"], ["Windows NT 10.0", "Shift Enter"], ["X11; Linux x86_64", "Shift Enter"],
+  ]) {
+    const ui = harness({}, snapshot(), {navigator: {userAgent}});
+    const reference = ui.runtime.mount("ShortcutReference");
+    const groups = nodes(reference.render()).filter(node => node?.props?.className === "kiri-shortcut-reference__group");
+    const row = nodes(groups[0]).find(node => node?.type === "div" && text(node).includes("Copy without saving"));
+    assert.equal(nodes(row).find(node => node?.type === "dd").props["aria-label"], keys);
+    assert.ok(text(groups[1]).includes("New line"));
+    reference.unmount(); ui.page.unmount();
+  }
+});
+
 test("native recording changes update scoped status and dispose their subscription", async () => {
   const ui = harness(); await tick();
   ui.change(snapshot().map((item) => item.scope === "recording" ? { ...item, status: "occupied" } : item));
