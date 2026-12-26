@@ -7,7 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
 
 export const themeDirectory = fileURLToPath(new URL('.', import.meta.url));
-export const fileNames = ['English.nsh', 'French.nsh', 'German.nsh', 'Japanese.nsh', 'Korean.nsh', 'SimpChinese.nsh', 'TradChinese.nsh', 'preview.nsi', 'sidebar.bmp', 'theme.nsh'];
+// Sync binds each generated loader to its host app, independently of the lock.
+const profile = {"product":"kiri","repository":"https://github.com/yuxino/kiri","identifier":"io.yuxino.kiri"};
+export const languageNames = [
+  'English', 'SimpChinese', 'TradChinese', 'Japanese', 'German',
+  'Korean', 'French', 'Thai', 'Russian', 'Spanish',
+  'PortugueseBR', 'Italian', 'Vietnamese', 'Indonesian', 'Turkish',
+  'Polish', 'Dutch', 'Ukrainian', 'Arabic',
+];
+export const fileNames = [...languageNames.map(n => n+'.nsh'), 'preview.nsi', 'sidebar.bmp', 'theme.nsh'].sort();
 export const digest = data => createHash('sha256').update(data).digest('hex');
 const maximumBundleSize = 8 * 1024 * 1024;
 const width = 656, height = 1256;
@@ -52,6 +60,13 @@ export function decodeBundle(compressed, lock) {
 
 export function loadBundle(directory = themeDirectory) {
   const lock = JSON.parse(readFileSync(join(directory, 'theme.lock.json'), 'utf8'));
+  if (profile) {
+    const app = JSON.parse(readFileSync(join(directory, '../tauri.conf.json'), 'utf8'));
+    if (profile.product !== lock.product || profile.repository !== lock.repository ||
+        profile.identifier !== (app.identifier ?? null) || lock.source !== 'yuxino/desktop-installer') {
+      throw new Error('Installer profile does not match this application. Re-sync the theme from source.');
+    }
+  }
   return decodeBundle(readFileSync(join(directory, 'theme.bundle.br')), lock);
 }
 
@@ -76,7 +91,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const args = process.argv.slice(2);
     if (args.length > 1 || args.some(a => a !== '--check')) throw new Error('Usage: build.mjs [--check]');
     buildTheme(undefined, args.includes('--check'));
-    console.log('Shared installer verified: offline, full-color 4x, seven languages.');
+    console.log('Shared installer verified: offline, full-color 4x, 19 languages.');
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

@@ -20,7 +20,19 @@
           "Japanese",
           "German",
           "Korean",
-          "French"
+          "French",
+          "Thai",
+          "Russian",
+          "Spanish",
+          "PortugueseBR",
+          "Italian",
+          "Vietnamese",
+          "Indonesian",
+          "Turkish",
+          "Polish",
+          "Dutch",
+          "Ukrainian",
+          "Arabic"
         ],
         "customLanguageFiles": {
           "English": "installer-theme/generated/English.nsh",
@@ -29,7 +41,19 @@
           "Japanese": "installer-theme/generated/Japanese.nsh",
           "German": "installer-theme/generated/German.nsh",
           "Korean": "installer-theme/generated/Korean.nsh",
-          "French": "installer-theme/generated/French.nsh"
+          "French": "installer-theme/generated/French.nsh",
+          "Thai": "installer-theme/generated/Thai.nsh",
+          "Russian": "installer-theme/generated/Russian.nsh",
+          "Spanish": "installer-theme/generated/Spanish.nsh",
+          "PortugueseBR": "installer-theme/generated/PortugueseBR.nsh",
+          "Italian": "installer-theme/generated/Italian.nsh",
+          "Vietnamese": "installer-theme/generated/Vietnamese.nsh",
+          "Indonesian": "installer-theme/generated/Indonesian.nsh",
+          "Turkish": "installer-theme/generated/Turkish.nsh",
+          "Polish": "installer-theme/generated/Polish.nsh",
+          "Dutch": "installer-theme/generated/Dutch.nsh",
+          "Ukrainian": "installer-theme/generated/Ukrainian.nsh",
+          "Arabic": "installer-theme/generated/Arabic.nsh"
         },
         "displayLanguageSelector": false
       }
