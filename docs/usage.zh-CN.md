@@ -2,7 +2,7 @@
 
 **简体中文** · [English](usage.md) · [繁體中文](usage.zh-TW.md) · [日本語](usage.ja.md) · [Deutsch](usage.de.md) · [한국어](usage.ko.md) · [Français](usage.fr.md) · [Русский](usage.ru.md)
 
-[返回 README](../README.md)
+[返回 README](readme/zh-CN.md)
 
 ## 安装与更新
 

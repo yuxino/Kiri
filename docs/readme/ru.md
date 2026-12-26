@@ -14,7 +14,7 @@
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux x86_64"></a>
   </p>
   <p><a href="https://github.com/yuxino/kiri/releases/latest"><strong>Скачать последнюю версию</strong></a> · <a href="https://kiri.yuxino.cn">Сайт</a> · <a href="../usage.ru.md">Руководство</a></p>
-  <p><a href="../../README.md">简体中文</a> · <a href="en.md">English</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <strong>Русский</strong></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <strong>Русский</strong></p>
 </div>
 
 ![Панель записи Kiri и пометки, сделанные во время записи на иллюстрации с сереброволосой девушкой](../assets/readme-preview.png)

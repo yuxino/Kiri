@@ -10,8 +10,8 @@
 
 | Language | Overview | Setup and help | Video editing |
 | --- | --- | --- | --- |
-| 简体中文 | [Kiri](../README.md) | [简体中文](usage.zh-CN.md) | [简体中文](video-editing.zh-CN.md) |
-| English | [Kiri](readme/en.md) | [English](usage.md) | [English](video-editing.md) |
+| 简体中文 | [Kiri](readme/zh-CN.md) | [简体中文](usage.zh-CN.md) | [简体中文](video-editing.zh-CN.md) |
+| English | [Kiri](../README.md) | [English](usage.md) | [English](video-editing.md) |
 | 繁體中文 | [Kiri](readme/zh-TW.md) | [繁體中文](usage.zh-TW.md) | [繁體中文](video-editing.zh-TW.md) |
 | 日本語 | [Kiri](readme/ja.md) | [日本語](usage.ja.md) | [日本語](video-editing.ja.md) |
 | Deutsch | [Kiri](readme/de.md) | [Deutsch](usage.de.md) | [Deutsch](video-editing.de.md) |

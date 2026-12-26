@@ -17,6 +17,7 @@ EXPECTED_USER_DOC_LOCALES = ["", ".zh-CN", ".zh-TW", ".ja", ".de", ".ko", ".fr",
 EXPECTED_README_FILES = [
     "README.md",
     "docs/readme/en.md",
+    "docs/readme/zh-CN.md",
     "docs/readme/zh-TW.md",
     "docs/readme/ja.md",
     "docs/readme/de.md",

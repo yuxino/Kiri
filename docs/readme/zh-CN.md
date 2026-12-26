@@ -14,7 +14,7 @@
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux x86_64"></a>
   </p>
   <p><a href="https://github.com/yuxino/kiri/releases/latest"><strong>下载最新版本</strong></a> · <a href="https://kiri.yuxino.cn">官网</a> · <a href="../usage.zh-CN.md">使用指南</a></p>
-  <p><strong>简体中文</strong> · <a href="en.md">English</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <strong>简体中文</strong> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
 </div>
 
 ![Kiri 录屏工具栏和银发少女插画上的实时标注](../assets/readme-preview.png)

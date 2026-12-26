@@ -14,7 +14,7 @@
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux x86_64"></a>
   </p>
   <p><a href="https://github.com/yuxino/kiri/releases/latest"><strong>Aktuelle Version herunterladen</strong></a> · <a href="https://kiri.yuxino.cn">Website</a> · <a href="../usage.de.md">Anleitung</a></p>
-  <p><a href="../../README.md">简体中文</a> · <a href="en.md">English</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <strong>Deutsch</strong> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <strong>Deutsch</strong> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
 </div>
 
 ![Kiris Aufnahmeleiste und Live-Markierungen auf einer Illustration eines Mädchens mit silbernem Haar](../assets/readme-preview.png)

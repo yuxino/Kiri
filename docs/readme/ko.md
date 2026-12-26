@@ -14,7 +14,7 @@
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/badge/Linux-x86__64-FCC624?style=flat&amp;logo=linux&amp;logoColor=white" alt="Linux x86_64"></a>
   </p>
   <p><a href="https://github.com/yuxino/kiri/releases/latest"><strong>최신 버전 다운로드</strong></a> · <a href="https://kiri.yuxino.cn">공식 웹사이트</a> · <a href="../usage.ko.md">사용 안내</a></p>
-  <p><a href="../../README.md">简体中文</a> · <a href="en.md">English</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <strong>한국어</strong> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <strong>한국어</strong> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
 </div>
 
 ![Kiri 녹화 도구 모음과 은발 소녀 일러스트 위에 실시간으로 그린 주석](../assets/readme-preview.png)
