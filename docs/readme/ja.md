@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="../brand/product-icon.png" width="96" height="96" alt="Kiri">
+  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" height="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>スクリーンショットの撮影、文字認識、画面録画をパソコン上で行えます。</p>
   <p><a href="https://kiri.yuxino.cn/ja/">公式サイト</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>最新版をダウンロード</strong></a> · <a href="../usage.ja.md">使い方</a></p>

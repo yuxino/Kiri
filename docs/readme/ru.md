@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="../brand/product-icon.png" width="96" height="96" alt="Kiri">
+  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" height="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>Делайте снимки экрана, распознавайте текст и записывайте видео с экрана на своём компьютере.</p>
   <p><a href="https://kiri.yuxino.cn/ru/">Сайт</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>Скачать последнюю версию</strong></a> · <a href="../usage.ru.md">Руководство</a></p>
