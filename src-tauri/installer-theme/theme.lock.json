@@ -1,10 +1,10 @@
 {
   "format": "yuxino-installer-lock-v2",
   "source": "yuxino/desktop-installer",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "product": "kiri",
   "repository": "https://github.com/yuxino/kiri",
-  "size": 922218,
-  "unpackedSize": 3347613,
-  "sha256": "3e34547435200f6b328ecd04754584353f0a69d44773dede0c37fba316d4d558"
+  "size": 872691,
+  "unpackedSize": 3420147,
+  "sha256": "c3975141fcd6a46f04a0d7bc339d8211451e2010a09d3696adc4df06023fa34b"
 }
