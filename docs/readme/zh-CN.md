@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="../brand/product-icon.png" width="96" height="96" alt="Kiri">
+  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" height="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>截图、文字识别和录屏，素材保存在本机。</p>
   <p><a href="https://kiri.yuxino.cn/zh/">官网</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>下载最新版本</strong></a> · <a href="../usage.zh-CN.md">使用指南</a></p>
