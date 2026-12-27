@@ -10,24 +10,24 @@ import "./text-history.css";
 export function TextReader({ text, imageId, saved = true, editor, heading, actions, feedback, actionsDisabled = false }: {
   text: string; imageId?: string; saved?: boolean; editor?: ReactNode; heading?: ReactNode; actions?: ReactNode; feedback?: ReactNode; actionsDisabled?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copied = copyState === "copied";
   const [imageFailed, setImageFailed] = useState(false);
   const copyGeneration = useRef(0);
   useEffect(() => {
-    setCopied(false); setCopyError(false); setImageFailed(false);
+    setCopyState("idle"); setImageFailed(false);
     copyGeneration.current += 1;
     return () => { copyGeneration.current += 1; };
   }, [text, imageId]);
   const copy = async () => {
     if (actionsDisabled) return;
     const generation = ++copyGeneration.current;
-    setCopyError(false);
+    setCopyState("idle");
     try {
       await api.copyHistoryText(text);
-      if (generation === copyGeneration.current) setCopied(true);
+      if (generation === copyGeneration.current) setCopyState("copied");
     } catch {
-      if (generation === copyGeneration.current) setCopyError(true);
+      if (generation === copyGeneration.current) setCopyState("failed");
     }
   };
   return <div className="text-reader">
@@ -45,7 +45,7 @@ export function TextReader({ text, imageId, saved = true, editor, heading, actio
       </div>
     </div>
     {feedback}
-    {copyError && <p className="text-history__error" role="alert">{t("Couldn't copy text.")}</p>}
+    {copyState === "failed" && <p className="text-history__error" role="alert">{t("Couldn't copy text.")}</p>}
     {!saved && text.trim() && <p className="text-history__error" role="status">{t("History wasn't saved. Copy the text before closing.")}</p>}
     {editor ?? <div className="text-reader__body" tabIndex={0} role="region" aria-label={t("Recognized Text")}>
       {text.trim() ? text : t("No Text Found")}
