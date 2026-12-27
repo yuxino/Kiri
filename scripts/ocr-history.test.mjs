@@ -192,6 +192,33 @@ test("copy completion for another record never marks the newly selected text cop
   component.unmount();
 });
 
+test("copying the same OCR text again clears stale success and allows retry after failure", async () => {
+  const pending = deferred();
+  const attempts = [];
+  const harness = createLibraryHarness({ copyHistoryText: async text => {
+    attempts.push(text);
+    if (attempts.length === 2) await pending.promise;
+  } }, source);
+  const reader = harness.mount("TextReader", { text: "KIRI 4826", imageId: "one" });
+  button(reader.render(), "Copy Text").props.onClick();
+  await settleRequests();
+  button(reader.render(), "Text Copied").props.onClick();
+  const waiting = reader.render();
+  pending.reject(new Error("clipboard unavailable"));
+  await settleRequests();
+  const failed = reader.render();
+  assert.equal(hasText(failed, "Couldn't copy text."), true);
+  assert.equal(hasText(failed, "Text Copied"), false);
+  assert.equal(hasText(waiting, "Text Copied"), false);
+  button(failed, "Copy Text").props.onClick();
+  await settleRequests();
+  const recovered = reader.render();
+  assert.equal(hasText(recovered, "Text Copied"), true);
+  assert.equal(hasText(recovered, "Couldn't copy text."), false);
+  assert.deepEqual(attempts, ["KIRI 4826", "KIRI 4826", "KIRI 4826"]);
+  reader.unmount();
+});
+
 test("copy failures and unsaved recognition remain visible without losing text", async () => {
   const harness = createLibraryHarness({ copyHistoryText: async () => { throw new Error("clipboard unavailable"); } }, source);
   const component = harness.mount("TextReader", { text: "keep this text", saved: false });
