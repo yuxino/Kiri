@@ -1,9 +1,10 @@
 // ViewerWindow — in-app image preview / video player. Opened from the
 // library (double-click, "Open", or the quick view button). Esc closes.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, mediaUrl, onAssetContentChanged, type AssetAvailability, type AssetDto } from "../lib/ipc";
+import { openPreview } from "./frame-session";
 import { VideoTrimPlayer, type VideoClosePreparation } from "./VideoTrimPlayer";
 import { VideoCloseGuard } from "./VideoCloseGuard";
 import { videoEditingCapabilities } from "./video-capabilities.js";
@@ -23,6 +24,9 @@ export function ViewerWindow(props: { id: string }) {
   const [state, setState] = useState<ViewerState>(createViewerLoadingState());
   const [mediaRevision, setMediaRevision] = useState(0);
   const [videoAsset, setVideoAsset] = useState<AssetDto | null>(null);
+  const preview = useRef<Awaited<ReturnType<typeof openPreview>>>(undefined);
+  const [session, setSession] = useState<Awaited<ReturnType<typeof openPreview>>>();
+  const stillSource = useMemo(() => session && { ...session, mediaRevision }, [session, mediaRevision]);
   const videoAssetRef = useRef<AssetDto | null>(null);
   const [ocrOpen, setOcrOpen] = useState(false);
   const [videoCapabilities, setVideoCapabilities] = useState(() => videoEditingCapabilities());
@@ -50,6 +54,14 @@ export function ViewerWindow(props: { id: string }) {
       const asset = await api.getAsset(props.id);
       if (generation === loadGeneration.current) {
         if (asset.kind === "video") {
+          const next = asset.trashedAt ? undefined : await openPreview(props.id);
+          if (generation !== loadGeneration.current) {
+            next?.close();
+            return false;
+          }
+          preview.current?.close();
+          preview.current = next;
+          setSession(next);
           videoAssetRef.current = asset;
           setVideoAsset(asset);
         }
@@ -77,6 +89,8 @@ export function ViewerWindow(props: { id: string }) {
     void loadAsset();
     return () => {
       mounted.current = false;
+      preview.current?.close();
+      preview.current = undefined;
       loadGeneration.current += 1;
     };
   }, [loadAsset]);
@@ -85,6 +99,7 @@ export function ViewerWindow(props: { id: string }) {
     const subscription = onAssetContentChanged((assetId) => {
       if (assetId !== props.id) return;
       if (videoAssetRef.current) {
+        preview.current?.close();
         // The existing player owns a possibly unsaved draft. A changed source
         // must pass its revision check before a decoder reload can reuse it.
         loadGeneration.current += 1;
@@ -255,7 +270,8 @@ export function ViewerWindow(props: { id: string }) {
       {videoAsset && <VideoTrimPlayer
         key={props.id}
         id={props.id}
-        src={mediaUrl(props.id, true)}
+        src={stillSource?.src ?? mediaUrl(props.id, true)}
+        stillSource={stillSource}
         mediaRevision={mediaRevision}
         suspended={state.kind !== "ready"}
         editable={videoCapabilities.videoEditing && !videoAsset.trashedAt}

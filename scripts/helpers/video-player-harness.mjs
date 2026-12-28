@@ -26,7 +26,7 @@ export function createVideoPlayerHarness(caps, configuration = {}) {
   const harness = createLibraryHarness(configuration.api ?? {}, source, {
     document: configuration.document,
     attachRef(node) {
-      if (node.type === "video") node.props.ref.current = player;
+      if (node.type === "video" && node.props.ref) node.props.ref.current = player;
       configuration.attachRef?.(node);
     },
     modules: {
@@ -65,6 +65,7 @@ export function createVideoPlayerHarness(caps, configuration = {}) {
       ...configuration.modules,
     },
   });
+  Object.assign(harness.window, { setTimeout, clearTimeout });
   const props = { id: "video", src: "media:video", editable: caps.videoEditing, capabilities: caps, onClosePreparationChange: configuration.onClosePreparationChange ?? (() => {}), onClose() {}, onError: configuration.onError ?? (() => {}) };
   const component = harness.mount("VideoTrimPlayer", props);
   const initial = component.render();

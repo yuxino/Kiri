@@ -15,6 +15,10 @@ mod gif;
 mod video_export;
 mod video_export_failure;
 mod video_project_commands;
+#[cfg(target_os="macos")]
+mod frame_core;
+#[cfg(target_os="macos")]
+mod preview_commands;
 mod media_import;
 mod microphone;
 #[cfg(target_os = "macos")]
@@ -120,11 +124,12 @@ pub fn run() {
         .manage(protocol::ProtocolStore::new())
         .register_asynchronous_uri_scheme_protocol("kiri", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
+            let viewer = ctx.webview_label().to_owned();
             // WebKit starts custom-scheme tasks on the application thread on
             // macOS. Thumbnail decoding and media I/O must not block that
             // thread, especially while a native save panel is closing.
             std::mem::drop(tauri::async_runtime::spawn_blocking(move || {
-                responder.respond(protocol::handle(&app, &request));
+                responder.respond(protocol::handle(&app, &viewer, &request));
             }));
         })
         .setup(|app| {
@@ -194,6 +199,8 @@ pub fn run() {
                     log::debug!("[scroll] panel moved native_x={} native_y={}", position.x, position.y);
                 }
                 tauri::WindowEvent::Destroyed => {
+                    #[cfg(target_os="macos")]
+                    preview_commands::retire(window.label(), None);
                     log::info!("[window] destroyed label={}", window.label());
                     if let Some(state) = window.app_handle().try_state::<AppState>() {
                         let label = window.label();
@@ -315,6 +322,14 @@ pub fn run() {
             commands::set_gif_quality,
             commands::export_video_copy,
             commands::cancel_video_export,
+            #[cfg(target_os="macos")]
+            preview_commands::open_video_preview,
+            #[cfg(target_os="macos")]
+            preview_commands::read_preview_frame,
+            #[cfg(target_os="macos")]
+            preview_commands::cancel_preview_frame,
+            #[cfg(target_os="macos")]
+            preview_commands::close_video_preview,
             video_project_commands::load_video_project,
             video_project_commands::save_video_project,
             commands::import_media,
@@ -415,6 +430,8 @@ pub fn run() {
                 if let Some(server) = app.try_state::<media_playback::MediaPlaybackServer>() {
                     server.stop();
                 }
+                #[cfg(target_os = "macos")]
+                preview_commands::retire_all();
                 log::info!("[app] process exiting");
             }
             #[cfg(target_os = "macos")]

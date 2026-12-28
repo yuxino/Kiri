@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createLibraryHarness, nodes } from "./helpers/library-render-harness.mjs";
+import { createLibraryHarness, deferred, nodes, settleRequests } from "./helpers/library-render-harness.mjs";
 import { createVideoPlayerHarness } from "./helpers/video-player-harness.mjs";
 import * as composition from "../src/annotation/text-composition.js";
 
@@ -283,7 +283,9 @@ test("nudging another clip's edge targets that clip for the next delete", t => {
 });
 
 test("play from a trimmed out point continues in output order across a deleted gap", t => {
-  const p = playerFixture(t);
+  const {p, media, frame, plays} = numberedPreview(t, 10);
+  media.readyState = 4;
+  p.openEditor();
   nodes(p.render()).find(n=>n?.props?.className==="kiri-video-ruler-input").props.onChange({target:{value:4}});
   p.render();
   p.window.dispatchEvent(keyEvent("s"));
@@ -291,40 +293,28 @@ test("play from a trimmed out point continues in output order across a deleted g
   const end = tree.find(n=>n?.props?.className==="kiri-video-trim-handle kiri-video-trim-handle--end");
   end.props.onKeyDown({key:"ArrowLeft",shiftKey:true,preventDefault(){}});
   p.render();
+  frame(89, media.currentTime);
   p.window.dispatchEvent(keyEvent(" "));
-  assert.equal(p.plays,1);
+  assert.equal(plays.length,1);
   assert.equal(tree.find(n=>n?.type==="video").props.ref.current.currentTime,4);
 });
 
 test("a presented frame ahead of currentTime cannot flash past the cut", t => {
-  let present;
-  const frames = [];
-  const canvas = () => ({getContext:()=>({clearRect(){},drawImage(){}})});
-  const output = {getContext:()=>({clearRect(){},drawImage(){frames.push("paint");}})};
-  const p = createVideoPlayerHarness(capabilities, {
-    document: {createElement:canvas},
-    modules: {"./video-effect-render":{paintVideoEffects(){}}},
-    attachRef(node) {
-      if(node.type==="canvas")node.props.ref.current=output;
-      if(node.type==="video")Object.assign(node.props.ref.current,{
-        paused:true,readyState:2,play(){this.paused=false;return Promise.resolve();},
-        requestVideoFrameCallback(fn){present=fn;return 1;},cancelVideoFrameCallback(){},
-      });
-    },
-  });
-  t.after(()=>p.unmount());
+  const {p, media, paints, frame, emit} = numberedPreview(t, 10);
+  media.readyState = 4;
   const tree = nodes(p.openEditor());
-  const media = tree.find(n=>n?.type==="video").props.ref.current;
   tree.find(n=>n?.props?.className==="kiri-video-trim-handle kiri-video-trim-handle--end")
     .props.onKeyDown({key:"ArrowLeft",shiftKey:true,preventDefault(){}});
   p.render();
+  frame(89, media.currentTime);
   p.window.dispatchEvent(keyEvent(" "));
+  emit("Play");
   media.currentTime=8.995;
-  frames.length=0;
-  present(0,{mediaTime:8.967});
-  assert.equal(frames.length,1);
-  present(0,{mediaTime:9});
-  assert.equal(frames.length,1);
+  paints.length=0;
+  frame(269,8.967);
+  assert.deepEqual(paints,[269]);
+  frame(270,9);
+  assert.deepEqual(paints,[269]);
 });
 
 test("the end of a retimed ruler preserves the exact exclusive source out point", async t => {
@@ -368,7 +358,7 @@ test("the delete control names the selected segment after split, reselection and
   press("z",{ctrlKey:true});check("02");
 });
 
-function numberedPreview(t, duration=24) {
+function numberedPreview(t, duration=24, visibilityState="visible", hasFrames=true) {
   const paints = [], plays = [], listeners = new Map();
   let present, media, decoded = 0;
   const canvas = () => {
@@ -379,23 +369,26 @@ function numberedPreview(t, duration=24) {
   };
   const output = {getContext:()=>({clearRect(){},drawImage(source){paints.push(source.frame);}})};
   const p = createVideoPlayerHarness(capabilities, {
-    document: {createElement:canvas},
+    document: {createElement:canvas,visibilityState},
     modules: {"./video-effect-render":{paintVideoEffects(){}}},
     attachRef(node) {
       if(node.type==="canvas")node.props.ref.current=output;
-      if(node.type!=="video" || media)return;
+      if(node.type!=="video" || !node.props.ref || media)return;
       media=Object.assign(node.props.ref.current,{
         paused:true, duration, readyState:1,
         pause(){this.paused=true;},
         play(){plays.push(this.currentTime);this.paused=false;return Promise.resolve();},
         addEventListener(name,fn){listeners.set(name,fn);},
         removeEventListener(name){listeners.delete(name);},
-        requestVideoFrameCallback(fn){present=fn;return 1;},cancelVideoFrameCallback(){present=null;},
+        ...(hasFrames && {requestVideoFrameCallback(fn){present=fn;return 1;},cancelVideoFrameCallback(){present=null;}}),
       });
     },
   });
   t.after(()=>p.unmount());
-  let refresh;
+  let refresh,timeout;
+  p.window.setTimeout=fn=>{timeout=fn;return 1;};
+  p.window.clearTimeout=()=>{timeout=null;};
+  const expire=()=>{const callback=timeout;timeout=null;callback?.();};
   p.window.requestAnimationFrame=fn=>{refresh=fn;return 1;};
   p.window.cancelAnimationFrame=()=>{refresh=null;};
   const paintCycle=()=>{const callback=refresh;refresh=null;callback?.();};
@@ -405,20 +398,23 @@ function numberedPreview(t, duration=24) {
     video()["on"+name]?.({currentTarget:media});
     p.render();
   };
-  const frame = id => {decoded=id;present?.(0,{mediaTime:id/30});};
-  return {p,media,plays,paints,video,emit,frame,paintCycle};
+  const frame = (id,mediaTime=id/30) => {decoded=id;present?.(0,{mediaTime});p.render();};
+  const covered=()=>nodes(p.render()).some(n=>n?.props?.className==="kiri-video-opening");
+  return {p,media,plays,paints,video,emit,frame,paintCycle,expire,covered};
 }
 
 test("opening a fresh copy starts at zero even when WebKit initially supplies a later keyframe", t => {
-  const {media,plays,video,emit} = numberedPreview(t,18);
+  const {media,plays,video,emit,frame} = numberedPreview(t,18);
   // The 18 s copy starts with source frame 90. A first sample at 1 s is 120.
   media.readyState=4;
   media.currentTime=1;
   if(video().autoPlay)media.play();
   emit("LoadedData");
-  const first = plays[0] ?? media.currentTime;
-  assert.equal(90+Math.round(first*30),90);
+  frame(120,1);
+  assert.equal(media.currentTime,0);
   emit("Seeked");
+  assert.deepEqual(plays,[]);
+  frame(90,0);
   assert.deepEqual(plays,[0]);
   media.pause();
   media.currentTime=2.4;
@@ -471,10 +467,11 @@ test("a discontinuous cut paints the retained in point before resuming the media
 });
 
 test("scrubbing away during a cut cancels its pending resume", async t => {
-  const {media,seek,frame,emit,plays,paintCycle}=await crossCut(t);
+  const {media,seek,frame,emit,plays,paintCycle,expire}=await crossCut(t);
   emit("Seeked");
   seek(1);
   paintCycle();
+  expire();
   frame(120);
   emit("Seeked");
   assert.equal(media.currentTime,4);
@@ -505,9 +502,195 @@ test("a seek made before the first data arrives takes precedence over autoplay",
 
 
 test("a paused decoder with no presentation callback cannot stall the next clip", async t => {
-  const {emit,paints,plays,paintCycle}=await crossCut(t);
+  const {emit,paints,plays,paintCycle,expire}=await crossCut(t);
   emit("Seeked");
   paintCycle();
+  assert.deepEqual(plays,[8.7]);
+  expire();
   assert.deepEqual(plays,[8.7,12]);
   assert.equal(paints.at(-1),269,"keep the last valid frame until a new sample arrives");
+});
+
+
+test("a zero clock cannot uncover a later first sample or start the player", t => {
+  const {media,emit,frame,covered,plays,expire}=numberedPreview(t,18);
+  media.readyState=4;
+  emit("LoadedData");
+  assert.equal(media.currentTime,0);
+  frame(120,1);
+  assert.equal(covered(),true);
+  emit("Seeking");
+  emit("Seeked");
+  assert.equal(media.currentTime,0);
+  emit("Seeked");
+  assert.deepEqual(plays,[]);
+  frame(90,0);
+  expire();
+  assert.equal(covered(),false);
+  assert.deepEqual(plays,[0]);
+});
+
+test("a manual seek during first sample correction is never rewound", t => {
+  const {media,emit,frame,covered,plays,expire}=numberedPreview(t,18);
+  media.readyState=4;
+  emit("LoadedData");
+  frame(120,1);
+  media.currentTime=3;
+  emit("Seeking");
+  emit("Seeked");
+  expire();
+  assert.equal(media.currentTime,3);
+  assert.equal(covered(),false);
+  assert.deepEqual(plays,[]);
+});
+
+test("a silent first presentation callback cannot hide controls or block playback", t => {
+  const {media,emit,covered,plays,expire}=numberedPreview(t,18);
+  media.readyState=4;
+  emit("LoadedData");
+  expire();
+  assert.equal(covered(),false);
+  assert.deepEqual(plays,[0]);
+});
+
+test("a stale presentation before seeked cannot release the next clip on the next refresh", async t => {
+  const {media,frame,emit,paints,plays,paintCycle,expire}=await crossCut(t);
+  media.seeking=true;
+  emit("Seeking");
+  frame(270);
+  media.seeking=false;
+  emit("Seeked");
+  paintCycle();
+  assert.deepEqual(plays,[8.7]);
+  assert.equal(paints.at(-1),269);
+  frame(360);
+  assert.equal(paints.at(-1),360);
+  expire();
+  assert.deepEqual(plays,[8.7,12]);
+});
+
+test("an in-point presentation before seeked survives until it can be painted", async t => {
+  const {media,frame,emit,paints,plays}=await crossCut(t);
+  media.seeking=true;
+  emit("Seeking");
+  frame(360);
+  assert.deepEqual(plays,[8.7]);
+  media.seeking=false;
+  emit("Seeked");
+  assert.equal(paints.at(-1),360);
+  assert.deepEqual(plays,[8.7,12]);
+});
+
+test("restoring an existing project retires the pending first presentation", async t => {
+  const {media,p,emit,frame,plays,expire,covered}=numberedPreview(t);
+  media.readyState=4;
+  emit("LoadedData");
+  frame(30,1);
+  const project=p.projectOptions().getProject();
+  await p.projectOptions().restore({...project,playhead:13,
+    edit:{...project.edit,segments:[{start:3,end:9},{start:12,end:21}]}},()=>true);
+  p.render();
+  emit("Seeked");
+  frame(390);
+  expire();
+  assert.equal(covered(),false);
+  assert.equal(media.currentTime,13);
+  assert.deepEqual(plays,[]);
+});
+
+test("hidden preview keeps a stale paused sample covered until the requested interval arrives", async t => {
+  const {p, media, paints, emit, frame} = numberedPreview(t, 24, "hidden");
+  const requests = [], closed = [];
+  const source = {
+    version: "A", assetId: "video", src: "media:video", mediaRevision: 0,
+    read(targetUs, signal) {
+      const request = deferred();
+      requests.push({targetUs, signal, ...request});
+      return request.promise;
+    },
+  };
+  p.updateProps({stillSource: source});
+  media.readyState = 4;
+  const project = p.projectOptions().getProject();
+  await p.projectOptions().restore({...project, playhead: 13,
+    edit: {...project.edit, segments: [{start: 3,end: 9}, {start: 12,end: 21,speed: .75}]}}, () => true);
+  p.render();
+  emit("Seeked");
+  await settleRequests();
+  const seek = value => {
+    nodes(p.render()).find(n => n?.props?.className === "kiri-video-ruler-input").props.onChange({target:{value}});
+    p.render();
+    emit("Seeked");
+  };
+  const send = (i, id, start, end, version = "A") => requests[i].resolve({
+    version, targetUs: requests[i].targetUs, start, end,
+    image: {frame: id, width: media.videoWidth, height: media.videoHeight, close: () => closed.push(id)},
+  });
+  seek(6.02);
+  await settleRequests();
+  assert.deepEqual(requests.map(r => r.targetUs), [13000000, 12015000]);
+  assert.equal(requests[0].signal.aborted, true);
+  send(0, 390, [13,1], [14,1]);
+  frame(360, 12); // No duration. This presentation alone cannot prove coverage.
+  await settleRequests();
+  assert.deepEqual(paints, []);
+  send(1, 360, [7200,600], [7220,600]);
+  await settleRequests();
+  assert.deepEqual(paints, [360]);
+  assert.deepEqual(closed, [390,360]);
+  assert.equal(Math.round(media.currentTime * 1e6), 12015000);
+
+  seek(6.04);
+  await settleRequests();
+  send(2, 360, [12000,1000], [12030,1000]); // Exact exclusive end.
+  await settleRequests();
+  assert.deepEqual(paints, [360]);
+  seek(6.08);
+  await settleRequests();
+  send(3, 361, [12040,1000], [12070,1000], "B");
+  await settleRequests();
+  assert.deepEqual(paints, [360]);
+  assert.deepEqual(closed, [390,360,360,361]);
+});
+
+test("without frame evidence only an explicit choice opens a separate, uncut original", async t => {
+  const {p, media, paints, plays, emit} = numberedPreview(t, 24, "visible", false);
+  media.readyState = 4;
+  const draft = p.projectOptions().getProject();
+  const segments = [{start:3,end:9},{start:12,end:21}];
+  await p.projectOptions().restore({...draft, playhead:13, edit:{...draft.edit,segments}},()=>true);
+  const view = () => nodes(p.render());
+  const fallback = () => view().find(n=>n?.type==="button" && nodes(n).includes("Original video (includes removed sections)"));
+  const videos = () => view().filter(n=>n?.type==="video");
+  emit("Seeked");
+  assert.ok(fallback());
+  assert.equal(videos().length,1);
+  assert.ok(!view().includes("Retry"));
+  assert.deepEqual(paints,[]);
+  p.window.dispatchEvent(keyEvent(" "));
+  assert.equal(videos().length,1, "Space must not reveal deleted material");
+  assert.deepEqual(plays,[]);
+  const seek = value => {
+    view().find(n=>n?.props?.className==="kiri-video-ruler-input").props.onChange({target:{value}});
+    emit("Seeked");
+  };
+  seek(6.015);
+  const before = structuredClone(p.projectOptions().getProject());
+  fallback().props.onClick();
+  const [,original] = videos();
+  assert.equal(original.props.src,"media:video");
+  assert.equal(original.props.controls,true);
+  assert.equal(original.props.autoPlay,true);
+  assert.equal(media.paused,true);
+  view().find(n=>n?.type==="button" && nodes(n).includes("Close")).props.onClick();
+  assert.equal(videos().length,1);
+  assert.deepEqual(p.projectOptions().getProject(),before);
+  fallback().props.onClick();
+  assert.equal(videos().length,2);
+  seek(5.5);
+  assert.equal(videos().length,1);
+  assert.deepEqual(p.projectOptions().getProject().edit.segments,segments);
+  assert.equal(media.currentTime,8.5);
+  assert.deepEqual(paints,[]);
+  assert.ok(fallback());
 });

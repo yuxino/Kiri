@@ -13,11 +13,13 @@ fn main() {
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("missing target platform");
     if target_os == "macos" {
+        println!("cargo:rerun-if-changed=src/frame_read.m");
         println!("cargo:rerun-if-changed=src/macos_media.m");
         println!("cargo:rerun-if-changed=src/macos_audio.m");
         println!("cargo:rerun-if-changed=src/video_export.m");
         println!("cargo:rerun-if-changed=src/macos_startup.m");
         cc::Build::new()
+            .file("src/frame_read.m")
             .file("src/macos_media.m")
             .file("src/macos_audio.m")
             .file("src/video_export.m")

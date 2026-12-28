@@ -38,6 +38,9 @@ type HistoryEntry = {doc:EditDocument; position:EditPosition};
 type TrimGesture = {index:number; edge:"start"|"end"; original:VideoSegment[]};
 const annotationLabel=(mark:AnnotationMark)=>(mark.kind==="text"&&mark.text.trim()?`${t("Text")} · ${mark.text.trim().replace(/\s+/g," ").slice(0,16)}`:t(({pen:"Pen",rectangle:"Rectangle",line:"Line",arrow:"Arrow",text:"Text",callout:"Numbered callout",mosaic:"Mosaic",watermark:"Watermark"} as const)[mark.kind]));
 const unchanged = sameVideoProjectValue;
+// A paused decoder may never deliver a callback. This is a liveness guard,
+// not a signal that the sought frame is ready.
+const presentationWatchdogMs=1000;
 
 async function makeRoomForVideoEditor() {
   const window = getCurrentWindow();
@@ -59,7 +62,16 @@ async function makeRoomForVideoEditor() {
 
 export type VideoClosePreparation = { busy: boolean; prepareClose(): Promise<boolean>; prepareReload(): Promise<boolean> };
 
-export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?: number; suspended?: boolean; editable: boolean; capabilities: VideoEditingCapabilities; previewActions?: ReactNode; onEditingChange?(editing: boolean): void; onClosePreparationChange(preparation: VideoClosePreparation | null): void; onClose(): void; onError(): void }) {
+// Optional, disabled without an immutable media lease from the native host.
+// The version is the content generation of this playback URL, not the saved
+// edit revision. read() resolves on the same pinned asset and selected track.
+type StillSource = {
+  readonly assetId:string; readonly src:string; readonly mediaRevision:number; readonly version:string;
+  read(targetUs:number,signal:AbortSignal):Promise<{
+    version:string;targetUs:number;start:[number,number];end:[number,number];image:ImageBitmap;
+  }>;
+};
+export function VideoTrimPlayer(props: { stillSource?:StillSource; id: string; src: string; mediaRevision?: number; suspended?: boolean; editable: boolean; capabilities: VideoEditingCapabilities; previewActions?: ReactNode; onEditingChange?(editing: boolean): void; onClosePreparationChange(preparation: VideoClosePreparation | null): void; onClose(): void; onError(): void }) {
   const capabilities=videoEditingCapabilities(props.capabilities);
   const video = useRef<HTMLVideoElement>(null);
   const container=useRef<HTMLDivElement>(null);
@@ -102,13 +114,77 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   const registerAnnotationCommit = useCallback((commit:(()=>void)|null)=>{commitAnnotation.current=commit;},[]);
   const previewing = useRef<boolean | "cut">(false);
   const autoplayPending = useRef(!props.mediaRevision && !props.suspended);
-  const [startReady,setStartReady] = useState(false);
+  const [startReady,setStartReady] = useState(!autoplayPending.current);
+  const opening=useRef<{cancel:()=>void; anchor:number|null; ready:()=>void}|null>(null);
+  const cutWatchdog=useRef<number|null>(null);
+  // A paused seek can complete while WebKit is still exposing the previous
+  // pixels. Keep a ticket across compositor resets and retire it only after
+  // drawing a confirmed sample or the exact cached composition.
+  const armStill=useRef<(()=>void)|null>(null);
+  const still=useRef<{time:number;timer:number;expired:boolean;resumeAt?:number}|null>(null);
+  const [stillStatus,setStillStatus]=useState<"waiting"|"unavailable"|null>(null);
+  // Original playback is a separate, explicitly chosen surface. Never
+  // reinterpret its clock as the playhead of the saved edit.
+  const [originalSrc,setOriginalSrc]=useState<string|null>(null);
+  useLayoutEffect(()=>{setOriginalSrc(null);},[props.src,props.suspended,props.mediaRevision]);
+  // A late loadeddata/seeked or layer invalidation can follow a valid sample
+  // while the HTML video element still exposes the previous pixels.
+  const held=useRef<{player:HTMLVideoElement;src:string;revision?:number;version?:string;time:number;pixels:HTMLCanvasElement}|null>(null);
+  function heldPixels(player:HTMLVideoElement){
+    const saved=held.current;
+    return saved && saved.player===player && saved.src===props.src && saved.revision===props.mediaRevision && saved.version===props.stillSource?.version &&
+      !props.suspended && saved.pixels.width===sourceSize.width && saved.pixels.height===sourceSize.height &&
+      player.paused && !previewing.current && saved.time===player.currentTime ? saved.pixels : null;
+  }
+  function expectStill(player:HTMLVideoElement) {
+    held.current=null;
+    if(still.current)window.clearTimeout(still.current.timer);
+    setOriginalSrc(null);
+    const unavailable=!props.stillSource && typeof player.requestVideoFrameCallback!=="function";
+    const ticket={time:player.currentTime,timer:0,expired:unavailable};
+    still.current=ticket;
+    if(unavailable){
+      // A completed seek or a timer alone cannot certify the paused pixels.
+      // Keep the edited canvas covered and offer an independent original.
+      setStillStatus("unavailable");
+      return;
+    }
+    setStillStatus("waiting");
+    ticket.timer=window.setTimeout(()=>{
+      if(still.current!==ticket)return;
+      ticket.expired=true;
+      setStillStatus("unavailable");
+    },player.readyState<2 ? 2*presentationWatchdogMs : presentationWatchdogMs);
+    // A presentation can precede both seeking and seeked. Subscribe at the
+    // actual request, so a drag never borrows a prior callback.
+    armStill.current?.();
+  }
+  function finishStill() {
+    if(!still.current)return;
+    window.clearTimeout(still.current.timer);
+    still.current=null;
+    setOriginalSrc(null);
+    setStillStatus(null);
+  }
+  function retryStill(){
+    const player=video.current,ticket=still.current;
+    if(!player||!ticket?.expired||!player.paused)return;
+    player.currentTime=ticket.time;
+    expectStill(player);
+  }
   const dragBase = useRef<EditDocument | null>(null);
   const history = useRef<{ past: HistoryEntry[]; future: HistoryEntry[] }>({past:[],future:[]});
   const [doc, setDoc] = useState<EditDocument>({segments:[],effects:[],annotations:[],stickers:[]});
   const docRef = useRef(doc); docRef.current=doc;
   const [editingRequested, setEditing] = useState(false);
   const editing=editingRequested&&props.editable&&capabilities.videoEditing;
+  useLayoutEffect(()=>{
+    if(!editing){held.current=null;finishStill();}
+  },[editing]);
+  useLayoutEffect(()=>()=>{
+    if(still.current)window.clearTimeout(still.current.timer);
+    still.current=null;
+  },[]);
   useEffect(() => { props.onEditingChange?.(editing); }, [editing, props.onEditingChange]);
   useEffect(() => {
     if (editing) void makeRoomForVideoEditor().catch(() => {});
@@ -207,24 +283,81 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     let index=project.edit.segments.findIndex(clip=>project.playhead>=clip.start&&project.playhead<clip.end);
     if(index<0)index=project.edit.segments.findIndex(clip=>Math.abs(project.playhead-clip.end)<.001);
     playbackIndex.current=Math.max(0,index);setSelected(Math.max(0,index));setTime(project.playhead);
-    autoplayPending.current=false;
     stopPreview();if(video.current){
       const clip=project.edit.segments[index];
       if(clip&&project.playhead===clip.end)showOutPoint(video.current,clip);
       else video.current.currentTime=project.playhead;
     }
-    if(hasVideoEdits(project.edit,project.sourceDuration)||project.preset!=="original")setEditing(true);
+    if(hasVideoEdits(project.edit,project.sourceDuration)||project.preset!=="original"){
+      if(video.current)expectStill(video.current);
+      setEditing(true);
+    }
   }
   const project=useVideoProject({id:props.id,enabled:props.editable&&capabilities.videoEditing,duration,getProject:projectSnapshot,restore:restoreProject});
-  // Native autoplay can start WebKit at a later keyframe. Prime the decoder
-  // while paused and let an existing project take precedence over autoplay.
+  function releaseOpening(cancelAutoplay=false) {
+    if(cancelAutoplay)autoplayPending.current=false;
+    opening.current?.cancel();
+    opening.current=null;
+    setStartReady(true);
+  }
+  function observeOpening(player:HTMLVideoElement) {
+    if(!autoplayPending.current || opening.current || typeof player.requestVideoFrameCallback!=="function")return;
+    let callback=0,watchdog:number|undefined,retried=false,atOrigin=false;
+    const pending={
+      anchor:null as number|null,
+      cancel(){
+        if(callback)player.cancelVideoFrameCallback(callback);
+        if(watchdog!==undefined)window.clearTimeout(watchdog);
+      },
+      ready(){
+        if(player.seeking || pending.anchor!==null || player.readyState<2)return;
+        if(atOrigin){releaseOpening();return;}
+        if(watchdog===undefined)watchdog=window.setTimeout(()=>{
+          if(opening.current===pending)releaseOpening();
+        },presentationWatchdogMs);
+      },
+    };
+    const presented:VideoFrameRequestCallback=(_,sample)=>{
+      if(opening.current!==pending)return;
+      callback=0;
+      if(!player.paused){releaseOpening(true);return;}
+      // The movie clock can be zero while the displayed sample belongs to
+      // the next sync point. Keep it covered and seek back from that sample
+      // once, after decoding, instead of seeking to zero during metadata.
+      if(sample.mediaTime<=0 && pending.anchor===null){
+        atOrigin=true;
+        pending.ready();
+        return;
+      }
+      callback=player.requestVideoFrameCallback(presented);
+      if(!retried && !player.seeking && sample.mediaTime>0 && sample.mediaTime<player.duration){
+        retried=true;
+        if(watchdog!==undefined)window.clearTimeout(watchdog);
+        watchdog=undefined;
+        if(player.currentTime===0)pending.anchor=sample.mediaTime;
+        player.currentTime=pending.anchor??0;
+      }
+    };
+    opening.current=pending;
+    callback=player.requestVideoFrameCallback(presented);
+  }
   function prepareStart(player:HTMLVideoElement, firstData=false) {
-    if(!autoplayPending.current || player.seeking || player.readyState<2)return;
+    if(!autoplayPending.current || player.seeking)return;
+    const pending=opening.current;
+    if(pending){
+      if(!firstData && pending.anchor!==null){
+        pending.anchor=null;
+        player.currentTime=0;
+      }else pending.ready();
+      return;
+    }
+    if(player.readyState<2)return;
     if(firstData && player.currentTime>0){player.currentTime=0;return;}
     setStartReady(true);
   }
+  useEffect(()=>()=>{opening.current?.cancel();opening.current=null;cancelCutWatchdog();},[]);
   useEffect(()=>{
-    if(editing || props.suspended || props.mediaRevision)autoplayPending.current=false;
+    if(editing || props.suspended || props.mediaRevision)releaseOpening(true);
     if(!startReady || !autoplayPending.current || project.state.status==="loading")return;
     const player=video.current;
     autoplayPending.current=false;
@@ -289,6 +422,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     const clip=clipIndex===undefined?undefined:docRef.current.segments[clipIndex];
     if(clip && next===clip.end)showOutPoint(player,clip);
     else {outPoint.current=null;player.currentTime=next;}
+    expectStill(player);
     setTime(next);scheduleProject.current?.();
   },[duration]);
 
@@ -356,12 +490,28 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     setEffectId(null);setAnnotationId(null);setAnnotationRevision(value=>value+1);
   }
   function setClipRate(player:HTMLVideoElement,segment:VideoSegment){player.playbackRate=segmentSpeed(segment);player.preservesPitch=!isWindows;}
+  function cancelCutWatchdog(){
+    if(cutWatchdog.current!==null)window.clearTimeout(cutWatchdog.current);
+    cutWatchdog.current=null;
+  }
   function stopPreview(){
+    releaseOpening(true);
+    cancelCutWatchdog();
     previewing.current=false;
     setPlaying(false);
     video.current?.pause();
   }
   function resumePreview(player:HTMLVideoElement){
+    cancelCutWatchdog();
+    held.current=null;
+    if(still.current){
+      const ticket=still.current;
+      ticket.resumeAt=player.currentTime;
+      window.clearTimeout(ticket.timer);
+      ticket.timer=window.setTimeout(()=>{
+        if(still.current===ticket && previewing.current===true)stopPreview();
+      },presentationWatchdogMs);
+    }
     previewing.current=true;
     void player.play().catch(()=>{if(player.paused && previewing.current===true)stopPreview();});
   }
@@ -369,6 +519,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     const player=video.current;if(!player||!valid||busy)return;
 
     if(!player.paused || previewing.current==="cut"){stopPreview();return;}
+    if(still.current && (!still.current.expired || typeof player.requestVideoFrameCallback!=="function"))return;
     commitAnnotation.current?.();setAnnotating(false);
     const clips=docRef.current.segments;
     const cursor=mediaTime(player);
@@ -438,26 +589,76 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     if(output.width!==buffer.width)output.width=buffer.width;
     if(output.height!==buffer.height)output.height=buffer.height;
     const maskScratch=document.createElement("canvas");
-    const sourceFrame=document.createElement("canvas");sourceFrame.width=sourceSize.width;sourceFrame.height=sourceSize.height;
+    const sourceFrame=heldPixels(player)??document.createElement("canvas");
+    if(sourceFrame.width!==sourceSize.width)sourceFrame.width=sourceSize.width;
+    if(sourceFrame.height!==sourceSize.height)sourceFrame.height=sourceSize.height;
     const frameCtx=sourceFrame.getContext("2d");
     const sourceCtx=buffer.getContext("2d"),ctx=output.getContext("2d");
     if(!sourceCtx || !ctx || !frameCtx) return;
-    let frame=0,repaintAttempts=3,decodedFrame=0,resumeFrame=0;
+    let frame=0,repaintAttempts=3,decodedFrame=0;
+    let landing:number|undefined;
+    // WebKit can finish a paused seek with the previous pixels and never
+    // present another sample. Keep only the last confirmed cut composition.
+    let entry:{clip:VideoSegment;doc:EditDocument;pixels:HTMLCanvasElement}|undefined;
     // A decoded frame may lead currentTime. During playback draw only on
     // presentation, so a frame beyond a cut cannot flash before the seek.
     const supportsFrames=typeof player.requestVideoFrameCallback==="function";
+    // Reuse sourceFrame, scoped to this compositor and seek. A single
+    // presentation can be the only one we get, even before seeked.
+    let captured:typeof still.current=null;
     const draw=(presentedTime?:number)=>{
       cancelAnimationFrame(frame);
       const clip=docRef.current.segments[playbackIndex.current];
-      const at=presentedTime??player.currentTime;
+      if(entry && entry.doc!==docRef.current)entry=undefined;
+      if(entry && !previewing.current && player.paused && !player.seeking && !outPoint.current &&
+          entry.clip===clip && player.currentTime===entry.clip.start){
+        ctx.clearRect(0,0,output.width,output.height);
+        ctx.drawImage(entry.pixels,0,0);
+        finishStill();
+        return;
+      }
+      const ticket=still.current;
+      const pausedSeek=ticket && player.paused && !previewing.current;
+      // A timed-out seek can be resumed. Do not lift its cover on the
+      // previous position's callback, including one from this very clip.
+      if(ticket && ticket.expired && !pausedSeek && previewing.current===true && !supportsFrames)return;
+      if(ticket && ticket.expired && !pausedSeek && supportsFrames && previewing.current===true &&
+          presentedTime!==undefined && (ticket.resumeAt===undefined || !Number.isFinite(presentedTime) ||
+          presentedTime<ticket.resumeAt || presentedTime>player.currentTime))return;
+      if(ticket && pausedSeek){
+        const target=Math.round(ticket.time*1e6);
+        if(Math.round(player.currentTime*1e6)!==target)return;
+        if(captured!==ticket){
+          if(presentedTime===undefined || !Number.isFinite(presentedTime))return;
+          const start=Math.round(presentedTime*1e6);
+          if(start>target)return;
+          // Only a known sample interval can justify an earlier PTS. The
+          // next observed callback might skip frames, even in a paused seek.
+          let sample:VideoFrame|undefined;
+          if(typeof VideoFrame!=="undefined"){
+            try{sample=new VideoFrame(player);}
+            catch{ /* Some WebViews cannot expose an HTML video frame. */ }
+          }
+          try{
+            if(sample && sample.timestamp!==start)return;
+            if(start!==target && (!sample?.duration || target>=start+sample.duration))return;
+            if(!sample && player.readyState<2)return;
+            frameCtx.drawImage(sample??player,0,0,sourceSize.width,sourceSize.height);
+            captured=ticket;
+          }finally{sample?.close();}
+        }
+        if(player.seeking)return;
+      }else captured=null;
+      const at=ticket && pausedSeek ? ticket.time : heldPixels(player)?player.currentTime:presentedTime??player.currentTime;
       const crossing=previewing.current==="cut";
       const waitForFrame=supportsFrames&&(!player.paused||crossing)&&presentedTime===undefined;
       const inDeletedGap=previewing.current&&(!clip||at<clip.start||at>=clip.end);
-      // A late presentation from the previous clip is not a silent decoder.
-      if(crossing && resumeFrame && presentedTime!==undefined && inDeletedGap)scheduleResume();
+      // Presentation may precede seeked. Only carry a retained sample across
+      // that event; a stale sample from the deleted range never qualifies.
+      if(crossing && presentedTime!==undefined)landing=inDeletedGap?undefined:presentedTime;
       if(player.readyState>=2 && !player.seeking && !waitForFrame && !inDeletedGap) {
         const active=effects.filter(e=>at>=e.start && at<e.end);
-        frameCtx.drawImage(player,0,0,sourceSize.width,sourceSize.height);
+        if(!pausedSeek && !heldPixels(player))frameCtx.drawImage(player,0,0,sourceSize.width,sourceSize.height);
 
         sourceCtx.drawImage(sourceFrame,0,0,buffer.width,buffer.height);
         const live=annotating?liveAnnotation.current:null;
@@ -477,7 +678,20 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
         }
         paintVideoEffects(sourceCtx,active.filter(isVideoAdjustment),at,maskScratch);
         ctx.clearRect(0,0,output.width,output.height);ctx.drawImage(buffer,0,0);
-        if(crossing)resumePreview(player);
+        if(ticket && pausedSeek)held.current={player,src:props.src,revision:props.mediaRevision,version:props.stillSource?.version,time:player.currentTime,pixels:sourceFrame};
+        finishStill();
+        if(pausedSeek)return;
+        if(crossing && !annotating && clip && presentedTime===clip.start){
+          const pixels=entry?.pixels??document.createElement("canvas");
+          if(!entry){pixels.width=buffer.width;pixels.height=buffer.height;}
+          const copy=pixels.getContext("2d");
+          if(copy){
+            copy.globalCompositeOperation="copy";
+            copy.drawImage(buffer,0,0);
+            entry={clip,doc:docRef.current,pixels};
+          }
+        }
+        if(crossing){landing=undefined;resumePreview(player);}
       }
       if((!player.paused||previewing.current==="cut")&&supportsFrames){
         if(!decodedFrame)requestFrame();
@@ -485,46 +699,101 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
         frame=requestAnimationFrame(()=>draw());
       }
     };
+    let disposed=false;
+    // Coalesce drag requests and allow a normal presentation to win first.
+    // Reuse the compositor's source pixels; never advance the edit cursor.
+    let attempt:{ticket:typeof still.current;abort:AbortController}|undefined;
+    let queued=0;
+    const requestStill=()=>{
+      const ticket=still.current,source=props.stillSource;
+      if(attempt && (attempt.ticket!==ticket || !player.paused || previewing.current || captured===ticket)){
+        attempt.abort.abort();attempt=undefined;
+      }
+      if(!ticket || captured===ticket || !source || !source.version || source.assetId!==props.id ||
+          source.src!==props.src || source.mediaRevision!==(props.mediaRevision??0) ||
+          props.suspended || attempt || queued)return;
+      const flush=()=>{
+        queued=0;
+        if(disposed)return;
+        if(ticket!==still.current){requestStill();return;}
+        const current=()=>!disposed && ticket===still.current && captured!==ticket && player.paused &&
+          !player.seeking && !previewing.current && player.currentTime===ticket.time;
+        if(!current() || player.readyState<2)return;
+        const abort=new AbortController(),targetUs=Math.round(ticket.time*1e6);
+        attempt={ticket,abort};
+        void (async()=>source.read(targetUs,abort.signal))().then(frame=>{
+          try{
+            if(abort.signal.aborted || !current() || frame.version!==source.version || frame.targetUs!==targetUs ||
+                frame.image.width!==sourceSize.width || frame.image.height!==sourceSize.height)return;
+            const [a,b]=frame.start,[c,d]=frame.end;
+            if(![a,b,c,d,targetUs].every(Number.isSafeInteger) || b<=0 || d<=0 || a<0 ||
+               !(a/b<=ticket.time && ticket.time<c/d) ||
+               BigInt(a)*1000000n>BigInt(targetUs)*BigInt(b) || BigInt(targetUs)*BigInt(d)>=BigInt(c)*1000000n)return;
+            frameCtx.drawImage(frame.image,0,0,sourceSize.width,sourceSize.height);
+            captured=ticket;
+            draw();
+          }finally{frame.image.close();}
+        }).catch(()=>{ /* Keep the existing timeout, retry and playback recovery. */ });
+      };
+      // An occluded WKWebView can deliver seeked but suspend rendering
+      // callbacks indefinitely. Grant no frame on that event: coalesce the
+      // read in a microtask and verify the same exact interval and pixels.
+      if(document.visibilityState==="hidden"){
+        queued=-1;
+        queueMicrotask(flush);
+      }else queued=requestAnimationFrame(flush);
+    };
     const requestFrame=()=>{
-      decodedFrame=player.requestVideoFrameCallback((_,metadata)=>{
+      const ticket=still.current;
+      const id=player.requestVideoFrameCallback((_,metadata)=>{
+        if(disposed || id!==decodedFrame || ticket!==still.current)return;
         decodedFrame=0;
         draw(metadata.mediaTime);
+        requestStill();
+        if(ticket && still.current===ticket && captured!==ticket && !decodedFrame)requestFrame();
       });
+      decodedFrame=id;
     };
-    // Some decoders emit no frame callback for a paused seek. If the
-    // presentation pass supplies none, resume without painting stale data.
-    const scheduleResume=()=>{
-      if(resumeFrame)window.cancelAnimationFrame(resumeFrame);
-      resumeFrame=window.requestAnimationFrame(()=>{
-        resumeFrame=0;
-        if(previewing.current==="cut" && !player.seeking)resumePreview(player);
-      });
+    armStill.current=()=>{
+      if(decodedFrame)player.cancelVideoFrameCallback(decodedFrame);
+      if(supportsFrames)requestFrame();
+      requestStill();
     };
     const redraw=(event?:Event)=>{
-      if(event?.type==="seeked" && previewing.current==="cut" && supportsFrames)scheduleResume();
+      if(event?.type==="seeking" || previewing.current!=="cut")landing=undefined;
+      if(event?.type==="seeked" && previewing.current==="cut" && supportsFrames){
+        // A rendering tick is not a decoded sample. The normal path resumes
+        // only after drawing above. Never paint unconfirmed pixels on timeout.
+        cancelCutWatchdog();
+        cutWatchdog.current=window.setTimeout(()=>{
+          if(previewing.current==="cut" && !player.seeking)resumePreview(player);
+        },presentationWatchdogMs);
+      }
       repaintAttempts=3;
       // seeked can precede presentation of the decoded frame in WKWebView.
-      if(supportsFrames && !(decodedFrame && previewing.current==="cut")){
-        if(decodedFrame)player.cancelVideoFrameCallback(decodedFrame);
-        requestFrame();
-      }
-      draw();
+      if(!(decodedFrame && (previewing.current==="cut" || still.current)))armStill.current?.();
+      draw(event?.type==="seeked"?landing:undefined);
+      requestStill();
     };
-    const events=["seeked","loadeddata","play","pause"];
+    const events=["seeking","seeked","loadeddata","play","pause"];
     redrawComposite.current=draw;events.forEach(event=>player.addEventListener(event,redraw)); redraw();
     return()=>{
+      disposed=true;
+      if(queued>0)cancelAnimationFrame(queued);
+      attempt?.abort.abort();
+      armStill.current=null;
       redrawComposite.current=null;
-      if(resumeFrame)window.cancelAnimationFrame(resumeFrame);
       cancelAnimationFrame(frame);
       if(decodedFrame)player.cancelVideoFrameCallback(decodedFrame);
       events.forEach(event=>player.removeEventListener(event,redraw));
     };
-  },[editing,effectId,annotating,effects,annotations,stickers,sourceSize]);
+  },[editing,effectId,annotating,effects,annotations,stickers,sourceSize,props.id,props.src,props.mediaRevision,props.suspended,props.stillSource]);
 
   useEffect(()=>{
     if(!editing||props.suspended) return;
     const onKey=(event:KeyboardEvent)=>{
       const target=event.target as HTMLElement;
+      if(originalSrc && target.closest("video"))return;
       if(trim||event.defaultPrevented||isTextComposition(event)||target.closest("select,textarea,[contenteditable],[role=listbox],[role=menu],dialog,[role=dialog]")||
         (target.closest("input")&&!target.closest(".kiri-video-ruler-input"))) return;
       if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="z") {event.preventDefault();undo(event.shiftKey);}
@@ -679,19 +948,19 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   }
 
   useEffect(()=>{
-    if(!annotating)return;
+    if(!annotating||stillStatus)return;
     setAnnotationRevision(value=>value+1);
     const player=video.current;if(!player)return;
     let disposed=false;
     const capture=()=>{
-      if(player.readyState<2||player.seeking)return;
+      if(still.current||player.readyState<2||player.seeking)return;
       const bitmap=document.createElement("canvas");bitmap.width=sourceSize.width;bitmap.height=sourceSize.height;
-      const ctx=bitmap.getContext("2d");if(!ctx)return;ctx.drawImage(player,0,0);
+      const ctx=bitmap.getContext("2d");if(!ctx)return;ctx.drawImage(heldPixels(player)??player,0,0);
       const image=new Image();image.onload=()=>{if(!disposed)setSourceImage(image);};image.src=bitmap.toDataURL("image/png");
     };
     capture();player.addEventListener("seeked",capture);
     return()=>{disposed=true;player.removeEventListener("seeked",capture);};
-  },[annotating,time,sourceSize,stickers,effectId]);
+  },[stillStatus,annotating,time,sourceSize,stickers,effectId]);
   function changeAnnotationMarks(marks:AnnotationMark[]){
     if(!capabilities.videoAnnotationsEditing)return;
     const current=docRef.current;
@@ -710,7 +979,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
       setAnnotationId(added[added.length-1].id);
       const player=video.current;
       if(player&&(player.currentTime<start||player.currentTime>=end)){
-        const next=videoLayerPreviewTime(start,end);player.currentTime=next;setTime(next);
+        const next=videoLayerPreviewTime(start,end);player.currentTime=next;expectStill(player);setTime(next);
       }
     }
   }
@@ -738,7 +1007,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   // Selecting a sticker or effect must not make the ink on the picture unclickable.
   // A stable surface owns cross-tool drags while the corresponding inspector mounts.
   function selectPictureObject(event:PointerEvent<HTMLDivElement>){
-    if(!editing||playing||busy||event.button!==0||(annotating&&annotationTool!=="select"))return;
+    if(!editing||still.current||playing||busy||event.button!==0||(annotating&&annotationTool!=="select"))return;
     // A selected camera tool owns the picture: dragging an existing annotation
     // underneath it must adjust the framing, not unexpectedly switch tools.
     if(!annotating&&docRef.current.effects.some(item=>item.id===effectId&&(item.kind==="zoom"||item.kind==="frame")))return;
@@ -787,6 +1056,8 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     target.addEventListener("pointermove",move);target.addEventListener("pointerup",finish);target.addEventListener("pointercancel",cancel);window.addEventListener("keydown",key,true);
   }
 
+  const canRequestFrames=typeof video.current?.requestVideoFrameCallback==="function";
+  const originalLabel=t("Original video (includes removed sections)");
   return <div ref={container} className={`kiri-video-player ${editing ? "kiri-video-player--editing" : ""}`}
     inert={props.suspended} style={{display:props.suspended?"none":undefined}}>
     <header className="kiri-video-editor-heading">
@@ -817,6 +1088,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
             // Keep the decoder's presentation surface live for paused WebKit seeks;
             // the opaque edited canvas above it owns the visible picture.
             style={{pointerEvents:editing?"none":"auto"}}
+            onLoadStart={event=>{if(!openedMedia.current)observeOpening(event.currentTarget);}}
             onLoadedMetadata={event=>{
               const player=event.currentTarget,value=player.duration;
               const d=Number.isFinite(value)?value:0;
@@ -825,21 +1097,25 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
               if(opened){
                 // Decoder retries keep the edit, undo history and save revision.
                 if(Math.abs(opened.duration-d)>.1||opened.width!==width||opened.height!==height){props.onError();return;}
-                if(reloadTime.current!==null){player.currentTime=Math.min(d,reloadTime.current);reloadTime.current=null;}
+                if(reloadTime.current!==null){player.currentTime=Math.min(d,reloadTime.current);reloadTime.current=null;if(editing)expectStill(player);}
                 return;
               }
               if(d>0)openedMedia.current={duration:d,width,height};
-              if(d>0 && autoplayPending.current && player.paused)player.currentTime=0;
+              if(d>0 && player.paused)observeOpening(player);
               setDuration(d);setSourceSize({width,height});
               const initial={segments:d>0?[{start:0,end:d}]:[],effects:[],annotations:[],stickers:[]};docRef.current=initial;setDoc(initial);
             }}
             onLoadedData={event=>prepareStart(event.currentTarget,true)}
-            onSeeking={event=>{if(event.currentTarget.currentTime>0)autoplayPending.current=false;}}
+            onSeeking={event=>{
+              const t=event.currentTarget.currentTime,anchor=opening.current?.anchor;
+              if(t>0 && (anchor==null || Math.abs(t-anchor)>.00001))releaseOpening(true);
+            }}
             onTimeUpdate={updatePlayback} onSeeked={event=>{prepareStart(event.currentTarget);updatePlayback();}}
-            onPlay={()=>{autoplayPending.current=false;setPlaying(true);}}
+            onPlay={()=>{releaseOpening(true);setPlaying(true);}}
             onPause={()=>{if(previewing.current==="cut")return;setPlaying(false);scheduleProject.current?.();}}
             onEnded={()=>{updatePlayback();if(!previewing.current)setPlaying(false);scheduleProject.current?.();}}
             onError={props.onError} />
+          {!editing&&!startReady&&<div aria-hidden="true" className="kiri-video-opening" style={{position:"absolute",inset:0,pointerEvents:"none",background:"#111"}}/>}
           {editing && <canvas ref={canvas} className="kiri-video-effect-preview" aria-label={t("Edited video preview")} />}
           {editing&&capabilities.videoAnnotationsEditing&&<div className="kiri-video-annotation-editor" style={{pointerEvents:annotating?"auto":"none",clipPath:annotationClip,transformOrigin:"0 0",transform:`translate(${previewTransform.x*fitted.width}px, ${previewTransform.y*fitted.height}px) scale(${previewTransform.sx}, ${previewTransform.sy})`}}><VideoAnnotationsEditor onTextDraftChange={receiveTextDraft} onToolChange={setAnnotationTool} onCancelGesture={()=>cancelCanvasDrag.current?.()??false} onLiveMarks={receiveLiveMarks} active={annotating} onActivate={()=>{stopPreview();setEffectId(null);if(!annotating)liveAnnotation.current=null;setAnnotating(true);}} extraTools={<><button type="button" className="kiri-video-annotation-tool" disabled={busy||importing||annotations.length+stickers.length>=128} title={t("Add image sticker")} aria-label={t("Add image sticker")} onClick={()=>stickerInput.current?.click()}><ImagePlus size={17}/></button>{capabilities.videoEffectsEditing&&<button type="button" className="kiri-video-effect-tool" disabled={busy} aria-expanded={inspectorOpen&&!annotating&&!selectedSticker} onClick={()=>{
             commitAnnotation.current?.();
@@ -849,6 +1125,22 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
 
           {editing && capabilities.videoEffectsEditing && !playing && effectId && !selectedSticker && <VideoEffectsOverlay transform={previewTransform} sourceSize={sourceSize} effects={effects} onChange={changeEffects} selectedId={effectId} onSelect={setEffectId} time={time} duration={duration} disabled={busy} />}
           {editing&&capabilities.videoAnnotationsEditing&&!playing&&!annotating&&<VideoEffectsOverlay transform={previewTransform} regionLabel={t("Sticker")} effects={stickers.map(item=>({...item,kind:"mask"}))} selectedId={effectId} onSelect={id=>{stopPreview();setEffectId(id);setAnnotationId(null);}} time={time} duration={duration} disabled={busy} onChange={(next,transient)=>{const rects=new Map(next.map(item=>[item.id,item]));apply({...docRef.current,stickers:docRef.current.stickers.map(item=>{const rect=rects.get(item.id);return rect?{...item,x:rect.x,y:rect.y,width:rect.width,height:rect.height}:item;})},transient);}}/>}
+          {editing && stillStatus && <div role="status" style={{position:"absolute",inset:0,zIndex:5,background:"#111",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:8}}>
+            {stillStatus==="waiting"?t("Loading…"):!canRequestFrames&&!props.suspended&&originalSrc===props.src?
+              <div style={{display:"grid",gridTemplateRows:"auto minmax(0,1fr)",height:"100%",width:"100%"}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:6}}>
+                  <span>{originalLabel}</span>
+                  <button type="button" className="kiri-button kiri-button--secondary" onClick={()=>setOriginalSrc(null)}>{t("Close")}</button>
+                </div>
+                <video controls playsInline autoPlay src={props.src} crossOrigin={videoResourceCrossOrigin(props.src)} aria-label={originalLabel}/>
+              </div>
+              : <>
+                <span>{t("Preview unavailable")}</span>
+                {!playing&&valid&&!busy&&canRequestFrames&&<span>{t("Play edited video · Space")}</span>}
+                {!playing&&!props.suspended&&!canRequestFrames&&<button type="button" className="kiri-button kiri-button--secondary" style={{whiteSpace:"normal",height:"auto"}} onClick={()=>setOriginalSrc(props.src)}>{t("Play")} · {originalLabel}</button>}
+                {!playing&&(canRequestFrames||props.stillSource)&&<button type="button" className="kiri-button kiri-button--secondary" onClick={retryStill}>{t("Retry")}</button>}
+              </>}
+          </div>}
         </div>
 
       </div>
@@ -863,7 +1155,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     {!editing&&!props.suspended&&<VideoPlaybackControls video={video}/>}
     {editing&&<><div className="kiri-video-timeline-divider" role="separator" aria-label={t("Timeline height")} aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={360} aria-valuenow={laneHeight} aria-valuetext={t("Timeline height") + `: ${laneHeight}`} tabIndex={0} onPointerDown={resizeTimeline} onDoubleClick={()=>setTimelineHeight(null)} onKeyDown={event=>{if(["ArrowUp","ArrowDown"].includes(event.key)){event.preventDefault();event.stopPropagation();setTimelineHeight(Math.max(160,Math.min(360,(container.current?.clientHeight??700)*.45,laneHeight+(event.key==="ArrowUp"?20:-20))));}}}/><section className="kiri-video-timeline" aria-label={t("Video timeline")} style={{height:laneHeight}}>
       <div className="kiri-video-edit-tools">
-        <button type="button" className="kiri-button kiri-button--secondary" disabled={!valid||busy} onClick={playEdit} title={t("Play edited video · Space")}>{playing?<Pause size={14}/>:<Play size={14}/>} {t(playing?"Pause":"Play")}</button>
+        <button type="button" className="kiri-button kiri-button--secondary" disabled={!valid||busy||(!playing&&(stillStatus==="waiting" || (!!stillStatus && !canRequestFrames)))} onClick={playEdit} title={t("Play edited video · Space")}>{playing?<Pause size={14}/>:<Play size={14}/>} {t(playing?"Pause":"Play")}</button>
         <span className="kiri-video-clock">{videoTimeLabel(clockTime)}<span> / {videoTimeLabel(total)}</span></span>
         <div className="kiri-video-tool-divider"/>
         <button type="button" className="kiri-button kiri-button--secondary" disabled={!canSplit||busy} onClick={split} aria-keyshortcuts="S" title={t("Split at playhead · S")}><Scissors size={14}/>{t("Split")}<kbd aria-hidden="true">S</kbd></button>
