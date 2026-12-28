@@ -17,3 +17,7 @@ export function sourceAtOutput(segments:VideoSegment[],time:number):{index:numbe
 export function outputTime(segments:VideoSegment[],sourceTime:number,indexHint?:number):number;
 export function deletedRanges(segments:VideoSegment[],duration:number):VideoSegment[];
 export function projectTimedRange(segments:VideoSegment[],start:number,end:number):ProjectedRange[];
+export const VIDEO_SAMPLE_COUNT:number;
+export function filmstripSlots(clip:VideoSegment,duration:number,total:number):number[];
+export function trimOverlay(original:VideoSegment,current:VideoSegment):{left:number;right:number};
+export function removeVideoClip(segments:VideoSegment[],index:number):VideoSegment[];

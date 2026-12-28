@@ -100,3 +100,34 @@ test('timed effects project onto output order and speed without changing source 
  assert.deepEqual(projectTimedRange(clips,4,8),[]);
  assert.deepEqual(clips,[{start:8,end:12,speed:2},{start:0,end:4,speed:.5}]);
 });
+
+import { filmstripSlots, trimOverlay, removeVideoClip } from '../src/windows/video-trim.js';
+
+test('the filmstrip spans the whole cut even when twelve samples fit in eight cells', () => {
+  assert.deepEqual(filmstripSlots({start:0,end:10},10,10),[0,2,3,5,6,8,9,11]);
+  assert.deepEqual(filmstripSlots({start:6,end:9,speed:2},10,6),[7,9,10]);
+  assert.deepEqual(filmstripSlots({start:9.99,end:10},10,10),[]);
+  assert.deepEqual(filmstripSlots({start:0,end:0},0,0),[]);
+});
+
+test('dragging a trim edge tracks the original strip until release, including retimed clips', () => {
+  const original = {start:2,end:10,speed:2};
+  assert.deepEqual(trimOverlay(original,{...original,start:4}),{left:25,right:0});
+  assert.deepEqual(trimOverlay(original,{...original,end:6}),{left:0,right:50});
+  assert.deepEqual(trimOverlay(original,{...original,start:0}),{left:0,right:0});
+});
+
+test('delete never removes the last clip or changes a stale selection', () => {
+  const a={start:0,end:1}, b={start:3,end:4}, c={start:5,end:6};
+  const single=[a], all=[a,b,c];
+  assert.equal(removeVideoClip(single,0),single);
+  assert.equal(removeVideoClip(all,-1),all);
+  assert.deepEqual(removeVideoClip(all,1),[a,c]);
+  assert.deepEqual(all,[a,b,c]);
+});
+
+test('a trimmed strip never borrows an excluded frame or repeats a sample', () => {
+  assert.deepEqual(filmstripSlots({start:1,end:4},10,6),[1,2,3,4]);
+  assert.deepEqual(filmstripSlots({start:6,end:9},10,6),[7,8,9,10]);
+  assert.deepEqual(filmstripSlots({start:1.3,end:1.5},10,1),[]);
+});

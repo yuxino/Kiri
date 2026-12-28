@@ -74,3 +74,29 @@ export function projectTimedRange(segments,start,end) {
     return [{index:entry.index,start:entry.start+(sourceStart-entry.segment.start)/speed,end:entry.start+(sourceEnd-entry.segment.start)/speed,sourceStart,sourceEnd,speed,clipStart:entry.start,clipEnd:entry.end}];
   });
 }
+
+// Decoder samples and visible cells have different counts. Use cell centres in
+// output order and map back into the original recording, even during loading.
+export const VIDEO_SAMPLE_COUNT = 12;
+export function filmstripSlots(clip,duration,total) {
+  if (!(duration>0 && total>0 && clip.end>clip.start)) return [];
+  const span=clip.end-clip.start;
+  const count=Math.min(8,Math.max(1,Math.ceil(span/segmentSpeed(clip)/total*VIDEO_SAMPLE_COUNT)));
+  // Never use a thumbnail from the discarded side of a cut. A very short
+  // clip without a decoded sample keeps its numbered lane and live preview.
+  const first=Math.max(0,Math.ceil(clip.start/duration*VIDEO_SAMPLE_COUNT-.5));
+  const limit=Math.min(VIDEO_SAMPLE_COUNT,Math.ceil(clip.end/duration*VIDEO_SAMPLE_COUNT-.5));
+  if(limit<=first)return [];
+  const cells=Math.min(count,limit-first);
+  return Array.from({length:cells},(_,i)=>first+Math.floor((i+.5)*(limit-first)/cells));
+}
+
+export function trimOverlay(original,current) {
+  const scale=100/(original.end-original.start);
+  return {left:Math.max(0,(current.start-original.start)*scale),right:Math.max(0,(original.end-current.end)*scale)};
+}
+
+export function removeVideoClip(segments,index) {
+  if(segments.length<=1||!segments[index])return segments;
+  return segments.filter((_,i)=>i!==index);
+}

@@ -228,3 +228,101 @@ test("plain preview shortcuts still toggle playback and seek within the video", 
   f.media.currentTime = 58; key("ArrowRight"); assert.equal(f.media.currentTime, 60);
   f.media.currentTime = 2; key("ArrowLeft"); assert.equal(f.media.currentTime, 0);
 });
+
+test("the focused ruler keeps split, delete and undo on the edited clock", t => {
+  const p = playerFixture(t);
+  const target = new FocusTarget("input", ".kiri-video-ruler-input");
+  const keys = (key, flags={}) => {
+    p.window.dispatchEvent(keyEvent(key, target, flags));
+    p.render();
+  };
+  const read = () => p.projectOptions().getProject();
+  const seek = value => {
+    nodes(p.render()).find(n=>n?.props?.className==="kiri-video-ruler-input").props.onChange({target:{value}});
+    p.render();
+  };
+  keys("Delete");
+  assert.deepEqual(read().edit.segments,[{start:0,end:10}]);
+  seek(4);keys("s");seek(6);keys("s");
+  assert.equal(read().edit.segments.length,3);
+  seek(5);keys("Delete");
+  assert.deepEqual(read().edit.segments,[{start:0,end:4},{start:6,end:10}]);
+  assert.equal(read().playhead,6);
+  keys("z",{ctrlKey:true});
+  assert.equal(read().playhead,5);
+  assert.equal(read().edit.segments.length,3);
+  keys("z",{ctrlKey:true,shiftKey:true});
+  assert.equal(read().playhead,6);
+  assert.equal(read().edit.segments.length,2);
+});
+
+test("the out point previews the retained side and saves the exact boundary", t => {
+  const p = playerFixture(t);
+  const tree = nodes(p.render());
+  const out = tree.find(node=>node?.props?.className==="kiri-video-trim-handle kiri-video-trim-handle--end");
+  out.props.onKeyDown({key:"ArrowLeft",shiftKey:true,preventDefault(){}});
+  p.render();
+  const media = tree.find(node=>node?.type==="video").props.ref.current;
+  assert.ok(media.currentTime<9 && media.currentTime>=8.999);
+  assert.equal(p.projectOptions().getProject().playhead,9);
+  assert.deepEqual(p.projectOptions().getProject().edit.segments,[{start:0,end:9}]);
+});
+
+test("nudging another clip's edge targets that clip for the next delete", t => {
+  const p = playerFixture(t);
+  const ruler = new FocusTarget("input", ".kiri-video-ruler-input");
+  nodes(p.render()).find(n=>n?.props?.className==="kiri-video-ruler-input").props.onChange({target:{value:4}});
+  p.render();
+  p.window.dispatchEvent(keyEvent("s", ruler));
+  const firstEnd = nodes(p.render()).find(n=>n?.props?.className==="kiri-video-trim-handle kiri-video-trim-handle--end");
+  firstEnd.props.onKeyDown({key:"ArrowLeft",shiftKey:true,preventDefault(){}});
+  p.render();
+  p.window.dispatchEvent(keyEvent("Delete", new FocusTarget("[role=slider]")));
+  p.render();
+  assert.deepEqual(p.projectOptions().getProject().edit.segments,[{start:4,end:10}]);
+});
+
+test("play from a trimmed out point continues in output order across a deleted gap", t => {
+  const p = playerFixture(t);
+  nodes(p.render()).find(n=>n?.props?.className==="kiri-video-ruler-input").props.onChange({target:{value:4}});
+  p.render();
+  p.window.dispatchEvent(keyEvent("s"));
+  const tree = nodes(p.render());
+  const end = tree.find(n=>n?.props?.className==="kiri-video-trim-handle kiri-video-trim-handle--end");
+  end.props.onKeyDown({key:"ArrowLeft",shiftKey:true,preventDefault(){}});
+  p.render();
+  p.window.dispatchEvent(keyEvent(" "));
+  assert.equal(p.plays,1);
+  assert.equal(tree.find(n=>n?.type==="video").props.ref.current.currentTime,4);
+});
+
+test("a presented frame ahead of currentTime cannot flash past the cut", t => {
+  let present;
+  const frames = [];
+  const canvas = () => ({getContext:()=>({clearRect(){},drawImage(){}})});
+  const output = {getContext:()=>({clearRect(){},drawImage(){frames.push("paint");}})};
+  const p = createVideoPlayerHarness(capabilities, {
+    document: {createElement:canvas},
+    modules: {"./video-effect-render":{paintVideoEffects(){}}},
+    attachRef(node) {
+      if(node.type==="canvas")node.props.ref.current=output;
+      if(node.type==="video")Object.assign(node.props.ref.current,{
+        paused:true,readyState:2,play(){this.paused=false;return Promise.resolve();},
+        requestVideoFrameCallback(fn){present=fn;return 1;},cancelVideoFrameCallback(){},
+      });
+    },
+  });
+  t.after(()=>p.unmount());
+  const tree = nodes(p.openEditor());
+  const media = tree.find(n=>n?.type==="video").props.ref.current;
+  tree.find(n=>n?.props?.className==="kiri-video-trim-handle kiri-video-trim-handle--end")
+    .props.onKeyDown({key:"ArrowLeft",shiftKey:true,preventDefault(){}});
+  p.render();
+  p.window.dispatchEvent(keyEvent(" "));
+  media.currentTime=8.995;
+  frames.length=0;
+  present(0,{mediaTime:8.967});
+  assert.equal(frames.length,1);
+  present(0,{mediaTime:9});
+  assert.equal(frames.length,1);
+});

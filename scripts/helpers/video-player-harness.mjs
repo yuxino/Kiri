@@ -24,7 +24,11 @@ export function createVideoPlayerHarness(caps, configuration = {}) {
   const player = { duration: 10, currentTime: 0, videoWidth: 1920, videoHeight: 1080, readyState: 1,
     loads: 0, pauses: 0, pause() { this.pauses++; }, load() { this.loads++; this.currentTime = 0; }, addEventListener() {}, removeEventListener() {} };
   const harness = createLibraryHarness(configuration.api ?? {}, source, {
-    attachRef(node) { if (node.type === "video") node.props.ref.current = player; },
+    document: configuration.document,
+    attachRef(node) {
+      if (node.type === "video") node.props.ref.current = player;
+      configuration.attachRef?.(node);
+    },
     modules: {
       "@tauri-apps/api/window": { getCurrentWindow: () => ({ isMaximized: async () => true }) },
       "lucide-react": {},

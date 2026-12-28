@@ -226,3 +226,25 @@
 .kiri-video-close-dialog p{font-size:13px;line-height:1.6;color:#c8c8c8;margin:12px 0 22px;}
 .kiri-video-close-dialog>div{display:flex;gap:10px;flex-wrap:wrap;}
 .kiri-video-visible-times { display: grid; gap: 3px; text-align: right; }
+
+/* Let simple cuts use the preview area until a tool needs its inspector. */
+.kiri-video-player--editing .kiri-video-workspace[data-inspector=false] {padding-right:0;}
+.kiri-video-effect-tool[aria-expanded=true] {background:var(--kiri-group-fill);border-radius:6px;}
+.kiri-video-edit-tools kbd {font:500 10px var(--kiri-font-ui);padding:1px 4px;border:1px solid var(--kiri-surface-border);border-radius:4px;}
+.kiri-video-clock {font-size:13px;min-width:0;white-space:nowrap;margin-inline:5px;}
+.kiri-video-clip-fields {font-size:11px;}
+.kiri-video-trim-handle {width:12px;}
+.kiri-video-trim-handle::after {top:calc(50% - 7px);bottom:auto;left:4px;height:14px;width:2px;background:#555;box-shadow:3px 0 #555;}
+.kiri-video-trim-handle[data-trimming=true] {background:white;z-index:4;}
+.kiri-video-removed {background:rgba(0,0,0,.78);z-index:2;}
+.kiri-video-ruler {align-items:flex-start;}
+.kiri-video-playhead {top:-7px;bottom:0;}
+.kiri-video-playhead>span {top:0;height:12px;left:-6px;width:13px;}
+.kiri-video-lanes-scroll {padding-right:8px;}
+.kiri-video-track {height:54px;}
+.kiri-video-clip-select {padding-inline:13px;}
+@media(max-width:700px) {
+  .kiri-video-clock {font-size:11px;margin-inline:1px;}
+  .kiri-video-edit-tools kbd {display:none;}
+  .kiri-video-clip-fields {font-size:10px;}
+}
