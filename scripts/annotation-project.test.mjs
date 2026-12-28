@@ -759,6 +759,29 @@ test("watermark movement, rotated resize and one-property styling preserve metad
   assert.equal(DEFAULT_APPEARANCE.mosaicShape,"brush");
 });
 
+test("watermarks follow paragraph direction across wraps and preserve blank lines in preview and export", async () => {
+  const {drawWatermark} = await loadWatermarkRender();
+  for (const exporting of [false, true]) {
+    const calls = [], stack = [];
+    const initial = exporting ? "ltr" : "rtl";
+    const ctx = {
+      direction: initial, globalAlpha: 1,
+      save() { stack.push(this.direction); }, restore() { this.direction = stack.pop(); },
+      beginPath() {}, rect() {}, clip() {}, scale() {}, translate() {}, rotate() {},
+      measureText: value => ({width: value.length * 5}),
+      fillText(value, x, y) { calls.push([value, x, y, this.direction]); },
+    };
+    drawWatermark({...WATERMARK, mode: "single", text: "مرحبا KIRI-123\r\n\nKiri 123 مرحبا\ncut",
+      fontSize: 20, rect: {x: 8, y: 12, width: 40, height: 125}},
+      {regionSize: {width: 360, height: 180}, exporting, scaleX: 1, scaleY: 1}, ctx);
+    assert.deepEqual(calls, [
+      ["مرحبا", -20, -62.5, "rtl"], ["KIRI-123", -20, -37.5, "rtl"],
+      ["Kiri 123", -20, 12.5, "ltr"], ["مرحبا", -20, 37.5, "ltr"],
+    ]);
+    assert.equal(ctx.direction, initial);
+  }
+});
+
 test("watermark drawing isolates alpha/transform and hides only the inline-edit master",async()=>{
   const {drawWatermark}=await loadWatermarkRender();
   const state=[],paint=[],scales=[],transforms=[];

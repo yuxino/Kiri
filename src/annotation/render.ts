@@ -11,7 +11,7 @@ import type {
 import { COLOR_HEX, MOSAIC_VIEW_BLOCK_SIZE, arrowHeadPoints, calloutConnectorEnd, selectionBounds, labelGeometry } from "./model";
 import type { Point, Rect } from "./geom";
 import { inset, intersection, maxX, maxY, minX, minY, pointBounds, standardized } from "./geom";
-import { layoutTextLines, textLineRuns } from "./text-layout.js";
+import { layoutTextLines, paragraphDirection, textLineRuns } from "./text-layout.js";
 import {blurCanvas} from "./canvas-blur";
 import { mosaicDocumentBlurRadius, orderedMosaics } from "./mosaic-render";
 import { drawWatermark } from "./watermark-render";
@@ -341,8 +341,7 @@ function wrapText(
   for (const paragraph of text.split(/\r?\n/)) {
     // Keep one base direction across soft wraps. Leave shaping and bidi ordering
     // to Canvas, including Latin identifiers and digits inside Arabic sentences.
-    const first = paragraph.match(/[\p{L}\u061c\u200e\u200f]/u)?.[0];
-    ctx.direction = first && /[\u0590-\u08ff\u200f\ufb1d-\ufdff\ufe70-\ufefc]/u.test(first) ? "rtl" : "ltr";
+    ctx.direction = paragraphDirection(paragraph);
     for (const line of layoutTextLines(paragraph, maxWidth, measure)) {
       for (const run of textLineRuns(line, measure).runs) {
         ctx.fillText(run.text, x + run.x, y);
