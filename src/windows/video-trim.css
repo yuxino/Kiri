@@ -248,3 +248,22 @@
   .kiri-video-edit-tools kbd {display:none;}
   .kiri-video-clip-fields {font-size:10px;}
 }
+
+/* Match the selected clip to the delete target without relying on colour. */
+.kiri-video-clip[data-selected=false] {border-color:#666;}
+.kiri-video-clip[data-selected=false] .kiri-video-filmstrip {opacity:.53;}
+.kiri-video-clip[data-selected=false] .kiri-video-trim-handle {background:#555;}
+.kiri-video-clip[data-selected=false] .kiri-video-trim-handle::after {background:#ddd;box-shadow:3px 0 #ddd;}
+.kiri-video-clip[data-selected=true] {border-color:var(--kiri-accent);outline:1px solid var(--kiri-on-accent);}
+.kiri-video-clip[data-selected=true] .kiri-video-clip-select {box-shadow:inset 0 0 0 1px var(--kiri-accent);}
+.kiri-video-clip[data-selected=true] .kiri-video-trim-handle {background:var(--kiri-accent);}
+.kiri-video-clip[data-selected=true] .kiri-video-trim-handle::after {background:var(--kiri-on-accent);box-shadow:3px 0 var(--kiri-on-accent);}
+.kiri-video-clip-select[aria-pressed=true]>span:first-child,
+.kiri-video-delete-number {
+  background:var(--kiri-accent);color:var(--kiri-on-accent);border-radius:4px;
+  font:650 11px/16px var(--kiri-font-ui);font-variant-numeric:tabular-nums;
+  padding:1px 5px;box-shadow:0 0 0 1px var(--kiri-on-accent);
+}
+@media(max-width:550px) {
+  .kiri-video-edit-tools>.kiri-button:has(.kiri-video-delete-number) {width:auto;gap:4px;flex:none;}
+}

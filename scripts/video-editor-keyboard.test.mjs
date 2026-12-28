@@ -343,3 +343,27 @@ test("the end of a retimed ruler preserves the exact exclusive source out point"
   ruler.props.onChange({target:{value:ruler.props.max-0.0005}});
   assert.ok(Math.abs(media.currentTime-7.9995)<1e-9);
 });
+
+test("the delete control names the selected segment after split, reselection and undo", t => {
+  const p = playerFixture(t);
+  const target = new FocusTarget("input", ".kiri-video-ruler-input");
+  const seek = value => {
+    nodes(p.render()).find(n=>n?.props?.className==="kiri-video-ruler-input").props.onChange({target:{value}});
+    p.render();
+  };
+  const press = (key, flags={}) => {
+    p.window.dispatchEvent(keyEvent(key,target,flags));
+    p.render();
+  };
+  const check = number => {
+    const tree = nodes(p.render());
+    const selected = tree.filter(n=>n?.props?.className==="kiri-video-clip-select"&&n.props["aria-pressed"]);
+    assert.equal(selected.length,1);
+    assert.ok(nodes(selected[0]).includes(number));
+    assert.ok(tree.some(n=>n?.props?.["aria-label"]==="Delete segment "+number));
+  };
+  seek(4);press("s");seek(6);press("s");check("03");
+  seek(5);check("02");press("Delete");
+  assert.deepEqual(p.projectOptions().getProject().edit.segments,[{start:0,end:4},{start:6,end:10}]);
+  press("z",{ctrlKey:true});check("02");
+});

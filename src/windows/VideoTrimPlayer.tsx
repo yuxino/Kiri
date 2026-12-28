@@ -32,6 +32,7 @@ import {hitTestHandle} from "../annotation/geom";
 import {VideoAnnotationsEditor} from "./VideoAnnotationsEditor";
 import {paintVideoAnnotation,rasterizeVideoAnnotations} from "./video-annotation-render";
 type EditDocument = VideoEdit;
+const clipNumber = (index:number) => String(index+1).padStart(2,"0");
 type EditPosition = {time:number; selected:number; playback:number};
 type HistoryEntry = {doc:EditDocument; position:EditPosition};
 type TrimGesture = {index:number; edge:"start"|"end"; original:VideoSegment[]};
@@ -148,6 +149,9 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   const trackLabels=Object.fromEntries([...annotations.map(item=>[item.id,annotationLabel(item.mark)]),...stickers.map((item,index)=>[item.id,`${t("Sticker")} ${index+1}`])]);
   const selectedTrack=timelineItems.find(item=>item.id===(annotating?annotationId:effectId));
   const selectedClip=segments[selected];
+  const deleteLabel=t(selectedTrack?(selectedAnnotation?"Delete annotation":selectedSticker?"Delete sticker":"Delete effect"):annotating?"Delete annotation":"Delete segment");
+  const deleteNumber=!selectedTrack&&!annotating&&selectedClip&&segments.length>1?clipNumber(selected):null;
+  const deleteName=deleteNumber?`${deleteLabel} ${deleteNumber}`:deleteLabel;
   const total=timelineDuration(segments);
   const inspectorOpen=annotating||!!selectedSticker||
     (capabilities.videoEffectsEditing&&(effectsOpen||!!effectId||!capabilities.videoAnnotationsEditing));
@@ -804,7 +808,11 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
         <span className="kiri-video-clock">{videoTimeLabel(clockTime)}<span> / {videoTimeLabel(total)}</span></span>
         <div className="kiri-video-tool-divider"/>
         <button type="button" className="kiri-button kiri-button--secondary" disabled={!canSplit||busy} onClick={split} aria-keyshortcuts="S" title={t("Split at playhead · S")}><Scissors size={14}/>{t("Split")}<kbd aria-hidden="true">S</kbd></button>
-        <button type="button" className="kiri-button kiri-button--secondary" disabled={(!selectedTrack&&(!selectedClip||segments.length<=1||annotating))||busy||!!trim} onClick={removeSelection}><Trash2 size={14}/>{t(selectedTrack?(selectedAnnotation?"Delete annotation":selectedSticker?"Delete sticker":"Delete effect"):annotating?"Delete annotation":"Delete segment")}</button>
+        <button type="button" className="kiri-button kiri-button--secondary" aria-label={deleteName} title={deleteName}
+          disabled={(!selectedTrack&&(!selectedClip||segments.length<=1||annotating))||busy||!!trim} onClick={removeSelection}>
+          <Trash2 size={14}/>{deleteLabel}
+          {deleteNumber&&<span className="kiri-video-delete-number" aria-hidden="true">{deleteNumber}</span>}
+        </button>
         <div className="kiri-video-history">
           <button type="button" className="kiri-button kiri-button--secondary" disabled={!history.current.past.length||busy} onClick={()=>undo()} title={t("Undo")} aria-label={t("Undo")}><Undo2 size={14}/></button>
           <button type="button" className="kiri-button kiri-button--secondary" disabled={!history.current.future.length||busy} onClick={()=>undo(true)} title={t("Redo")} aria-label={t("Redo")}><Redo2 size={14}/></button>
@@ -830,7 +838,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
           </div>
           {trim?.index===index&&trimOffset&&<div className="kiri-video-removed"
             style={{[trim.edge==="start"?"left":"right"]:0,width:`${trim.edge==="start"?trimOffset.left:trimOffset.right}%`}}/>}
-          <button type="button" className="kiri-video-clip-select" disabled={busy} aria-pressed={index===selected} aria-label={fmt("Segment %d: %@ to %@",index+1,videoTimeLabel(clip.start),videoTimeLabel(clip.end))} data-reorderable={segments.length>1} title={t(segments.length>1?"Drag to reorder. Alt + arrow keys also moves the clip.":"Drag to scrub")} onPointerDown={event=>dragClip(event,index)} onKeyDown={event=>{if(event.altKey&&["ArrowLeft","ArrowRight"].includes(event.key)){event.preventDefault();reorderClip(index,Math.max(0,Math.min(segments.length-1,index+(event.key==="ArrowLeft"?-1:1))));}}} onClick={event=>{event.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}commitAnnotation.current?.();setSelected(index);setEffectId(null);setAnnotating(false);const rect=track.current!.getBoundingClientRect();seekOutput(event.detail===0?start:Math.min(end,Math.max(start,(event.clientX-rect.left)/rect.width*total)));}}><span>{String(index+1).padStart(2,"0")}</span>{segmentSpeed(clip)!==1&&<span className="kiri-video-clip-rate">{segmentSpeed(clip)}×</span>}</button>
+          <button type="button" className="kiri-video-clip-select" disabled={busy} aria-pressed={index===selected&&!selectedTrack&&!annotating} aria-label={fmt("Segment %d: %@ to %@",index+1,videoTimeLabel(clip.start),videoTimeLabel(clip.end))} data-reorderable={segments.length>1} title={t(segments.length>1?"Drag to reorder. Alt + arrow keys also moves the clip.":"Drag to scrub")} onPointerDown={event=>dragClip(event,index)} onKeyDown={event=>{if(event.altKey&&["ArrowLeft","ArrowRight"].includes(event.key)){event.preventDefault();reorderClip(index,Math.max(0,Math.min(segments.length-1,index+(event.key==="ArrowLeft"?-1:1))));}}} onClick={event=>{event.stopPropagation();if(suppressClick.current){suppressClick.current=false;return;}commitAnnotation.current?.();setSelected(index);setEffectId(null);setAnnotating(false);const rect=track.current!.getBoundingClientRect();seekOutput(event.detail===0?start:Math.min(end,Math.max(start,(event.clientX-rect.left)/rect.width*total)));}}><span>{clipNumber(index)}</span>{segmentSpeed(clip)!==1&&<span className="kiri-video-clip-rate">{segmentSpeed(clip)}×</span>}</button>
           {(["start","end"] as const).map(edge=><div key={edge} className={`kiri-video-trim-handle kiri-video-trim-handle--${edge}`} style={trim?.index===index&&trim.edge===edge&&trimOffset?{[edge==="start"?"left":"right"]:`calc(${edge==="start"?trimOffset.left:trimOffset.right}% - 2px)`}:undefined}
             data-trimming={trim?.index===index&&trim.edge===edge}
             role="slider" tabIndex={busy?-1:0} aria-label={fmt(edge==="start"?"Segment %d start":"Segment %d end",index+1)} aria-valuemin={0} aria-valuemax={duration} aria-valuenow={segments[index][edge]} aria-valuetext={videoTimeLabel(segments[index][edge])} onPointerDown={event=>dragHandle(event,index,edge)} onClick={event=>event.stopPropagation()} onKeyDown={event=>{
