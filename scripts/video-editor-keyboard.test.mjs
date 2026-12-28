@@ -133,7 +133,7 @@ test("focused buttons keep document undo shortcuts", t => {
   assert.equal(f.calls.undo, 1);
 });
 
-function playbackFixture(t, video = null) {
+function playbackFixture(t, video = null, controls = {}) {
   const source = 'import React from "react";\n' + readFileSync(new URL("../src/windows/VideoPlaybackControls.tsx", import.meta.url), "utf8");
   const calls = { play: 0, pause: 0 };
   const media = video?.current ?? { duration: 60, currentTime: 10,
@@ -150,7 +150,7 @@ function playbackFixture(t, video = null) {
     },
     globals: { localStorage: { getItem: () => null } },
   });
-  const component = h.mount("VideoPlaybackControls", { video: { current: media } });
+  const component = h.mount("VideoPlaybackControls", { ...controls, video: { current: media } });
   component.render(); t.after(() => component.unmount());
   return { component, window: h.window, media, calls };
 }
@@ -400,7 +400,7 @@ function numberedPreview(t, duration=24, visibilityState="visible", hasFrames=tr
   };
   const frame = (id,mediaTime=id/30) => {decoded=id;present?.(0,{mediaTime});p.render();};
   const covered=()=>nodes(p.render()).some(n=>n?.props?.className==="kiri-video-opening");
-  return {p,media,plays,paints,video,emit,frame,paintCycle,expire,covered};
+  return {p,media,plays,paints,video,emit,frame,paintCycle,expire,covered,queued:()=>present};
 }
 
 test("opening a fresh copy starts at zero even when WebKit initially supplies a later keyframe", t => {
@@ -544,13 +544,181 @@ test("a manual seek during first sample correction is never rewound", t => {
   assert.deepEqual(plays,[]);
 });
 
-test("a silent first presentation callback cannot hide controls or block playback", t => {
-  const {media,emit,covered,plays,expire}=numberedPreview(t,18);
+function parkedOpening(t) {
+  const f=numberedPreview(t,18);
+  f.media.readyState=4;
+  f.emit("LoadedData");
+  f.frame(120,1);
+  assert.equal(f.media.currentTime,1);
+  f.media.seeking=true;
+  f.emit("Seeking");
+  return f;
+}
+
+test("Play and Space cannot start the original at a temporary opening anchor", t => {
+  const f=parkedOpening(t);
+  const props=nodes(f.p.render()).find(n=>n?.type==="playback-controls").props;
+  const ui=playbackFixture(t,props.video,props);
+  const click=()=>nodes(ui.component.render()).find(n=>n?.props?.className?.includes("kiri-playback-play")).props.onClick();
+  click();
+  ui.window.dispatchEvent(keyEvent(" "));
+  assert.equal(ui.calls.play,0);
+  f.media.seeking=false;
+  f.emit("Seeked");
+  assert.equal(f.media.currentTime,0);
+  click();
+  assert.equal(ui.calls.play,0);
+  assert.equal(f.covered(),true);
+  f.emit("Seeked");
+  f.frame(90,0);
+  assert.equal(f.covered(),false);
+  assert.equal(ui.calls.play,1);
+});
+
+test("a queued media play while correcting must not cancel the origin seek", t => {
+  const f=parkedOpening(t);
+  f.media.paused=false;
+  f.emit("Play");
+  assert.equal(f.covered(),true);
+  assert.equal(f.media.paused,true);
+  f.media.seeking=false;
+  f.emit("Seeked");
+  assert.equal(f.media.currentTime,0);
+  f.emit("Seeked");
+  f.frame(90,0);
+  assert.deepEqual(f.plays,[0]);
+});
+
+test("opening timeout retires the temporary position before late seeked or stale frames", t => {
+  const f=parkedOpening(t);
+  const late=f.queued();
+  f.expire();
+  assert.equal(f.media.currentTime,0);
+  assert.equal(f.covered(),true);
+  f.media.seeking=false;
+  f.emit("Seeked");
+  late(0,{mediaTime:1});
+  assert.deepEqual(f.plays,[]);
+  assert.equal(f.covered(),true);
+  f.expire();
+  assert.ok(nodes(f.p.render()).includes("Preview unavailable"));
+  assert.equal(f.media.currentTime,0);
+  f.media.paused=false;
+  f.emit("Play");
+  assert.equal(f.covered(),true);
+  f.emit("Playing");
+  assert.equal(f.covered(),false);
+});
+
+test("the user's newer target wins even before seeking is delivered", t => {
+  for(const event of ["timeout","seeked"]) {
+    const f=parkedOpening(t);
+    const late=f.queued();
+    f.media.currentTime=3;
+    f.media.seeking=false;
+    if(event==="timeout")f.expire();else f.emit("Seeked");
+    f.emit("Seeking");
+    f.emit("Seeked");
+    late(0,{mediaTime:0});
+    assert.equal(f.media.currentTime,3);
+    assert.equal(f.covered(),false);
+    assert.deepEqual(f.plays,[]);
+  }
+});
+
+test("a silent opening never unmasks the clock; retry accepts only fresh evidence", t => {
+  const {p,media,emit,covered,plays,expire,frame}=numberedPreview(t,18,"hidden");
   media.readyState=4;
   emit("LoadedData");
   expire();
+  assert.equal(covered(),true);
+  assert.deepEqual(plays,[]);
+  emit("Seeked");
+  expire();
+  assert.equal(covered(),true);
+  assert.deepEqual(plays,[]);
+  const view=nodes(p.render());
+  assert.ok(view.includes("Preview unavailable"));
+  assert.ok(view.some(node=>node?.type==="playback-controls"));
+  const retry=view.find(n=>n?.type==="button"&&nodes(n).includes("Retry"));
+  frame(90,0);
+  assert.equal(covered(),true,"expired evidence cannot reenable autoplay");
+  retry.props.onClick();
+  emit("Seeked");
+  assert.equal(covered(),true);
+  frame(90,0);
   assert.equal(covered(),false);
   assert.deepEqual(plays,[0]);
+});
+
+test("a silent first presentation can recover after one zero seek, without a user gesture", t => {
+  const {media,emit,covered,plays,expire,frame,queued}=numberedPreview(t,18);
+  let seeks=0;
+  Object.defineProperty(media,"currentTime",{get:()=>0,set:t=>{assert.equal(t,0);seeks++;}});
+  media.readyState=4;
+  emit("LoadedData");
+  const stale=queued();
+  expire();
+  assert.equal(seeks,1);
+  stale(0,{mediaTime:0});
+  assert.equal(covered(),true);
+  emit("Seeked");
+  frame(90,0);
+  expire();
+  assert.equal(covered(),false);
+  assert.deepEqual(plays,[0]);
+});
+
+test("closing an unconfirmed opening invalidates its callbacks before the next viewer", t => {
+  const first=numberedPreview(t,18);
+  first.media.readyState=4;
+  first.emit("LoadedData");
+  const late=first.queued();
+  first.p.unmount();
+  const next=numberedPreview(t,18);
+  next.media.readyState=4;
+  next.emit("LoadedData");
+  late(0,{mediaTime:0});
+  first.expire();
+  assert.equal(next.covered(),true);
+  assert.deepEqual(first.plays,[]);
+  next.frame(90,0);
+  assert.equal(next.covered(),false);
+  assert.deepEqual(next.plays,[0]);
+});
+
+test("a second wrong sample or a zero stamp before data cannot certify the opening", t => {
+  const {media,emit,covered,plays,expire,frame}=numberedPreview(t,18);
+  frame(120,0);
+  media.readyState=4;
+  emit("LoadedData");
+  assert.equal(covered(),true);
+  frame(120,1);
+  emit("Seeking");
+  emit("Seeked");
+  emit("Seeked");
+  frame(120,1);
+  expire();
+  assert.equal(covered(),true);
+  assert.deepEqual(plays,[]);
+});
+
+test("no presentation API leaves original playback under user control", t => {
+  const {p,media,emit,covered,plays}=numberedPreview(t,18,"visible",false);
+  media.readyState=4;
+  emit("LoadedData");
+  assert.equal(covered(),true);
+  assert.deepEqual(plays,[]);
+  const view=nodes(p.render());
+  assert.ok(view.includes("Preview unavailable"));
+  assert.ok(view.some(node=>node?.type==="playback-controls"));
+  assert.ok(!view.includes("Retry"));
+  media.paused=false;
+  emit("Play");
+  assert.equal(covered(),true);
+  emit("Playing");
+  assert.equal(covered(),false);
+  assert.deepEqual(plays,[],"no automatic play request was sent");
 });
 
 test("a stale presentation before seeked cannot release the next clip on the next refresh", async t => {

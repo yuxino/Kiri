@@ -71,7 +71,14 @@ test("a recovered video moved to Trash cannot keep an editable UI after its save
 });
 
 test("read-only preview does not pause ordinary autoplay when editing is unavailable", t => {
-  const component = createVideoPlayerHarness(none);
+  let present;
+  const component = createVideoPlayerHarness(none, {
+    attachRef(node) {
+      if(node.type==="video")Object.assign(node.props.ref.current,{
+        requestVideoFrameCallback(fn){present=fn;return 1;},cancelVideoFrameCallback(){},
+      });
+    },
+  });
   t.after(() => component.unmount());
   const video = nodes(component.render()).find(node => node?.type === "video");
   const player = video.props.ref.current;
@@ -80,6 +87,9 @@ test("read-only preview does not pause ordinary autoplay when editing is unavail
     starts.push(this.currentTime); this.paused = false; return Promise.resolve();
   } });
   video.props.onLoadedData({ currentTarget: player });
+  component.render();
+  assert.deepEqual(starts, [], "loadeddata does not prove that the opening frame is visible");
+  present(0,{mediaTime:0});
   component.render();
   assert.deepEqual(starts, [0], "ordinary playback starts as soon as the first frame is ready");
   assert.equal(player.pauses, 0);

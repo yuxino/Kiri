@@ -114,8 +114,9 @@ export function VideoTrimPlayer(props: { stillSource?:StillSource; id: string; s
   const registerAnnotationCommit = useCallback((commit:(()=>void)|null)=>{commitAnnotation.current=commit;},[]);
   const previewing = useRef<boolean | "cut">(false);
   const autoplayPending = useRef(!props.mediaRevision && !props.suspended);
-  const [startReady,setStartReady] = useState(!autoplayPending.current);
-  const opening=useRef<{cancel:()=>void; anchor:number|null; ready:()=>void}|null>(null);
+  const [openingState,setOpeningState]=useState<"pending"|"unavailable"|"ready">(autoplayPending.current?"pending":"ready");
+  const startReady=openingState==="ready";
+  const opening=useRef<{cancel:()=>void; anchor:number|null; correcting:boolean; rewind:()=>void; ready:()=>void}|null>(null);
   const cutWatchdog=useRef<number|null>(null);
   // A paused seek can complete while WebKit is still exposing the previous
   // pixels. Keep a ticket across compositor resets and retire it only after
@@ -298,62 +299,120 @@ export function VideoTrimPlayer(props: { stillSource?:StillSource; id: string; s
     if(cancelAutoplay)autoplayPending.current=false;
     opening.current?.cancel();
     opening.current=null;
-    setStartReady(true);
+    setOpeningState("ready");
+  }
+  function openingUnavailable(){
+    autoplayPending.current=false;
+    opening.current?.cancel();
+    opening.current=null;
+    setOpeningState("unavailable");
   }
   function observeOpening(player:HTMLVideoElement) {
     if(!autoplayPending.current || opening.current || typeof player.requestVideoFrameCallback!=="function")return;
-    let callback=0,watchdog:number|undefined,retried=false,atOrigin=false;
+    let callback:number|undefined,watchdog:number|undefined,generation=0;
+    let retried=false,refreshed=false,atOrigin=false;
+    function arm(){
+      if(callback!==undefined)player.cancelVideoFrameCallback(callback);
+      const ticket=++generation;
+      callback=player.requestVideoFrameCallback((now,frame)=>{
+        if(ticket===generation)presented(now,frame);
+      });
+    }
     const pending={
       anchor:null as number|null,
+      correcting:false,
+      rewind(){
+        if(opening.current!==pending || pending.anchor===null)return;
+        // An explicit scrub can change currentTime before seeking is dispatched.
+        if(player.currentTime!==0 && Math.abs(player.currentTime-pending.anchor)>.00001){
+          releaseOpening(true);
+          return;
+        }
+        pending.anchor=null;
+        arm();
+        player.currentTime=0;
+        pending.ready();
+      },
       cancel(){
-        if(callback)player.cancelVideoFrameCallback(callback);
+        if(callback!==undefined)player.cancelVideoFrameCallback(callback);
         if(watchdog!==undefined)window.clearTimeout(watchdog);
       },
       ready(){
-        if(player.seeking || pending.anchor!==null || player.readyState<2)return;
-        if(atOrigin){releaseOpening();return;}
+        if(atOrigin && !player.seeking && pending.anchor===null && player.readyState>=2 && player.currentTime===0){
+          releaseOpening();
+          return;
+        }
         if(watchdog===undefined)watchdog=window.setTimeout(()=>{
-          if(opening.current===pending)releaseOpening();
+          if(opening.current!==pending)return;
+          watchdog=undefined;
+          // Never strand the decoder on a temporary sync point if seeked is late.
+          if(pending.anchor!==null){pending.rewind();return;}
+          // A timeout proves nothing about the presented frame. Ask the
+          // paused decoder for a fresh origin sample once, still covered.
+          if(!refreshed && !retried && !player.seeking && player.paused && player.readyState>=2){
+            refreshed=true;
+            pending.correcting=true;
+            atOrigin=false;
+            arm();
+            player.currentTime=0;
+            pending.ready();
+          }else openingUnavailable();
         },presentationWatchdogMs);
       },
     };
     const presented:VideoFrameRequestCallback=(_,sample)=>{
       if(opening.current!==pending)return;
-      callback=0;
-      if(!player.paused){releaseOpening(true);return;}
+      callback=undefined;
+      if(!player.paused){
+        if(!pending.correcting){releaseOpening(true);return;}
+        player.pause();
+        arm();
+        return;
+      }
       // The movie clock can be zero while the displayed sample belongs to
       // the next sync point. Keep it covered and seek back from that sample
       // once, after decoding, instead of seeking to zero during metadata.
-      if(sample.mediaTime<=0 && pending.anchor===null){
+      if(sample.mediaTime===0 && player.currentTime===0 && pending.anchor===null &&
+          (player.readyState>=2 || retried || refreshed)){
         atOrigin=true;
         pending.ready();
         return;
       }
-      callback=player.requestVideoFrameCallback(presented);
+      arm();
       if(!retried && !player.seeking && sample.mediaTime>0 && sample.mediaTime<player.duration){
         retried=true;
+        pending.correcting=true;
         if(watchdog!==undefined)window.clearTimeout(watchdog);
         watchdog=undefined;
         if(player.currentTime===0)pending.anchor=sample.mediaTime;
         player.currentTime=pending.anchor??0;
+        pending.ready();
       }
     };
     opening.current=pending;
-    callback=player.requestVideoFrameCallback(presented);
+    arm();
   }
   function prepareStart(player:HTMLVideoElement, firstData=false) {
-    if(!autoplayPending.current || player.seeking)return;
+    if(!autoplayPending.current)return;
+    if(!opening.current && player.paused)observeOpening(player);
     const pending=opening.current;
     if(pending){
-      if(!firstData && pending.anchor!==null){
-        pending.anchor=null;
-        player.currentTime=0;
+      if(!firstData && !player.seeking && pending.anchor!==null){
+        pending.rewind();
       }else pending.ready();
       return;
     }
-    if(player.readyState<2)return;
-    if(firstData && player.currentTime>0){player.currentTime=0;return;}
-    setStartReady(true);
+    // Without frame callbacks keep original playback user-initiated.
+    if(player.readyState>=2)openingUnavailable();
+  }
+  function retryOpening(){
+    const player=video.current;
+    if(!player || !player.paused || props.suspended || editing || openingState!=="unavailable")return;
+    autoplayPending.current=true;
+    setOpeningState("pending");
+    observeOpening(player);
+    player.currentTime=0;
+    opening.current?.ready();
   }
   useEffect(()=>()=>{opening.current?.cancel();opening.current=null;cancelCutWatchdog();},[]);
   useEffect(()=>{
@@ -1111,11 +1170,21 @@ export function VideoTrimPlayer(props: { stillSource?:StillSource; id: string; s
               if(t>0 && (anchor==null || Math.abs(t-anchor)>.00001))releaseOpening(true);
             }}
             onTimeUpdate={updatePlayback} onSeeked={event=>{prepareStart(event.currentTarget);updatePlayback();}}
-            onPlay={()=>{releaseOpening(true);setPlaying(true);}}
+            onPlay={event=>{
+              if(opening.current?.correcting){event.currentTarget.pause();return;}
+              if(openingState!=="unavailable")releaseOpening(true);
+              setPlaying(true);
+            }}
+            onPlaying={event=>{if(openingState==="unavailable"&&!event.currentTarget.paused&&!event.currentTarget.seeking)releaseOpening(true);}}
             onPause={()=>{if(previewing.current==="cut")return;setPlaying(false);scheduleProject.current?.();}}
             onEnded={()=>{updatePlayback();if(!previewing.current)setPlaying(false);scheduleProject.current?.();}}
             onError={props.onError} />
-          {!editing&&!startReady&&<div aria-hidden="true" className="kiri-video-opening" style={{position:"absolute",inset:0,pointerEvents:"none",background:"#111"}}/>}
+          {!editing&&!startReady&&<div className="kiri-video-opening" style={{position:"absolute",inset:0,background:"#111",color:"#fff",display:"flex",justifyContent:"center",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+            {openingState==="unavailable"&&<>
+              <span role="status">{t("Preview unavailable")}</span>
+              {canRequestFrames&&<button type="button" className="kiri-button kiri-button--secondary" onClick={retryOpening}>{t("Retry")}</button>}
+            </>}
+          </div>}
           {editing && <canvas ref={canvas} className="kiri-video-effect-preview" aria-label={t("Edited video preview")} />}
           {editing&&capabilities.videoAnnotationsEditing&&<div className="kiri-video-annotation-editor" style={{pointerEvents:annotating?"auto":"none",clipPath:annotationClip,transformOrigin:"0 0",transform:`translate(${previewTransform.x*fitted.width}px, ${previewTransform.y*fitted.height}px) scale(${previewTransform.sx}, ${previewTransform.sy})`}}><VideoAnnotationsEditor onTextDraftChange={receiveTextDraft} onToolChange={setAnnotationTool} onCancelGesture={()=>cancelCanvasDrag.current?.()??false} onLiveMarks={receiveLiveMarks} active={annotating} onActivate={()=>{stopPreview();setEffectId(null);if(!annotating)liveAnnotation.current=null;setAnnotating(true);}} extraTools={<><button type="button" className="kiri-video-annotation-tool" disabled={busy||importing||annotations.length+stickers.length>=128} title={t("Add image sticker")} aria-label={t("Add image sticker")} onClick={()=>stickerInput.current?.click()}><ImagePlus size={17}/></button>{capabilities.videoEffectsEditing&&<button type="button" className="kiri-video-effect-tool" disabled={busy} aria-expanded={inspectorOpen&&!annotating&&!selectedSticker} onClick={()=>{
             commitAnnotation.current?.();
@@ -1152,7 +1221,7 @@ export function VideoTrimPlayer(props: { stillSource?:StillSource; id: string; s
         }}/></label>)}</details><button type="button" className="kiri-button kiri-button--secondary" disabled={busy} onClick={()=>{commitAnnotation.current?.();apply({...docRef.current,annotations:docRef.current.annotations.filter(item=>item.id!==selectedAnnotation.id)});setAnnotationId(null);setAnnotationRevision(v=>v+1);}}><Trash2 size={14}/>{t("Delete annotation")}</button></>}
         </section>:capabilities.videoEffectsEditing?<VideoEffectsControls segments={segments} sourceSize={sourceSize} effects={effects} onChange={changeEffects} selectedId={effectId} onSelect={id=>{stopPreview();setEffectsOpen(true);setEffectId(id);}} time={time} duration={duration} disabled={busy} onSeek={seek} />:null}</aside>}
     </div>
-    {!editing&&!props.suspended&&<VideoPlaybackControls video={video}/>}
+    {!editing&&!props.suspended&&<VideoPlaybackControls video={video} canStart={()=>!opening.current?.correcting}/>}
     {editing&&<><div className="kiri-video-timeline-divider" role="separator" aria-label={t("Timeline height")} aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={360} aria-valuenow={laneHeight} aria-valuetext={t("Timeline height") + `: ${laneHeight}`} tabIndex={0} onPointerDown={resizeTimeline} onDoubleClick={()=>setTimelineHeight(null)} onKeyDown={event=>{if(["ArrowUp","ArrowDown"].includes(event.key)){event.preventDefault();event.stopPropagation();setTimelineHeight(Math.max(160,Math.min(360,(container.current?.clientHeight??700)*.45,laneHeight+(event.key==="ArrowUp"?20:-20))));}}}/><section className="kiri-video-timeline" aria-label={t("Video timeline")} style={{height:laneHeight}}>
       <div className="kiri-video-edit-tools">
         <button type="button" className="kiri-button kiri-button--secondary" disabled={!valid||busy||(!playing&&(stillStatus==="waiting" || (!!stillStatus && !canRequestFrames)))} onClick={playEdit} title={t("Play edited video · Space")}>{playing?<Pause size={14}/>:<Play size={14}/>} {t(playing?"Pause":"Play")}</button>

@@ -32,7 +32,7 @@ function savedRate() {
   catch {return 1;}
 }
 
-export function VideoPlaybackControls({video}: {video: RefObject<HTMLVideoElement | null>}) {
+export function VideoPlaybackControls({video,canStart}: {video: RefObject<HTMLVideoElement | null>; canStart?:()=>boolean}) {
   const [playing,setPlaying]=useState(false), [time,setTime]=useState(0), [duration,setDuration]=useState(0);
   const [volume,setVolume]=useState(1), [muted,setMuted]=useState(false), [rate,setRate]=useState(savedRate);
   const [open,setOpen]=useState(false), [draft,setDraft]=useState(String(rate)), [fullscreen,setFullscreen]=useState(false);
@@ -69,7 +69,12 @@ export function VideoPlaybackControls({video}: {video: RefObject<HTMLVideoElemen
     sync();const listener=window.onResized(sync);
     return()=>{disposed=true;void listener.then(unlisten=>unlisten()).catch(()=>{});};
   },[]);
-  function togglePlay(){const player=video.current;if(!player)return;if(player.paused)void player.play().catch(()=>{});else player.pause();}
+  function requestPlay(){
+    // The editor may be parking the decoder on a nonzero sync point.
+    // Its pending start will resume only after confirming the origin.
+    if(canStart?.()!==false)void video.current?.play().catch(()=>{});
+  }
+  function togglePlay(){const player=video.current;if(!player)return;if(player.paused)requestPlay();else player.pause();}
   function changeRate(value:number){
     if(!video.current||!Number.isFinite(value)||value<.1||value>8)return;
     video.current.playbackRate=value;setRate(value);setDraft(String(value));setOpen(false);speedButton.current?.focus();
@@ -92,7 +97,7 @@ export function VideoPlaybackControls({video}: {video: RefObject<HTMLVideoElemen
   }}>
     <PlaybackSlider value={time} max={duration} label={t("Playback position")} preview
       onScrubStart={()=>{const player=video.current;if(player){resumeAfterScrub.current=!player.paused;player.pause();}}}
-      onScrubEnd={()=>{if(resumeAfterScrub.current){resumeAfterScrub.current=false;void video.current?.play().catch(()=>{});}}}
+      onScrubEnd={()=>{if(resumeAfterScrub.current){resumeAfterScrub.current=false;requestPlay();}}}
       onChange={value=>{if(video.current){video.current.currentTime=value;setTime(value);}}}/>
     <div className="kiri-playback-row">
       <button type="button" className="kiri-icon-button kiri-playback-play" disabled={!duration} onClick={togglePlay} aria-label={t(playing?"Pause":"Play")} title={t(playing?"Pause":"Play")}>
