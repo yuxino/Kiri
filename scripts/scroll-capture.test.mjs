@@ -62,9 +62,9 @@ function panel(t, options = {}) {
       if (!options.deferredMoves) move.resolve();
       return pending.promise;
     },
-    scrollCaptureStatus: sessionId => {
+    scrollCaptureStatus: (sessionId, previewSequence) => {
       requests.push(sessionId);
-      return options.read ? options.read() : Promise.resolve(current);
+      return options.read ? options.read(previewSequence) : Promise.resolve(current);
     },
     finishScrollCapture: (sessionId, allowPartial, destination) => {
       finishes.push({ sessionId, allowPartial, destination });
@@ -117,7 +117,7 @@ function panel(t, options = {}) {
         observe() {}
         disconnect() { resize = undefined; }
       },
-      setTimeout(callback) { const id = ++sequence; timers.set(id, callback); return id; },
+      setTimeout(callback, delay) { options.onDelay?.(delay); const id = ++sequence; timers.set(id, callback); return id; },
       clearTimeout(id) { timers.delete(id); },
     },
   });
@@ -146,6 +146,34 @@ function panel(t, options = {}) {
     pump,
   };
 }
+
+test("preview polling backs off for stationary frames and resumes on a same-revision revisit", async t => {
+  const delays = [];
+  const h = panel(t, { onDelay: delay => delays.push(delay) });
+  await h.ready();
+  const active = delays.at(-1);
+  assert.ok(active > 0 && active <= 80);
+  for (let i = 0; i < 10; i++) await h.update({ frames: 4 + i });
+  assert.ok(delays.at(-1) >= 180);
+  await h.update({ viewportTop: 75 });
+  assert.equal(delays.at(-1), active);
+});
+
+test("only received previews are acknowledged and a new session starts fresh", async t => {
+  const seen = [];
+  const h = panel(t, { read: async sequence => {
+    seen.push(sequence);
+    if (seen.length === 2) throw new Error("interrupted");
+    return snapshot({ previewSequence: 7, detailPreview: seen.length === 1 ? previewFrame("one") : null });
+  } });
+  await h.ready();
+  await h.pump();
+  await h.pump();
+  assert.equal(visibleImage(h).props.src, previewFrame("one").image);
+  h.component.render({ sessionId: "scroll-2", compact: false });
+  await h.ready();
+  assert.deepEqual(seen, [null, 7, 7, null]);
+});
 
 test("a slow status read stays single-flight and unmount stops polling", async t => {
   const pending = deferred();

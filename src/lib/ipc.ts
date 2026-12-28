@@ -49,6 +49,8 @@ export interface ScrollCaptureStatusDto {
   height: number;
   revision: number;
   frames: number;
+  /** Advances on each PNG publication, even on revisits at the same document revision. */
+  previewSequence: number;
   /** The image and its coordinates are published as one immutable snapshot. */
   detailPreview?: ScrollCaptureDetailPreviewDto | null;
   viewportTop: number;
@@ -428,8 +430,8 @@ export const api = {
     invoke<void>("start_scroll_capture", { captureId, selection }),
   moveScrollCapturePanel: (sessionId: string, x: number, y: number) =>
     invoke<{ x: number; y: number }>("move_scroll_capture_panel", { sessionId, x, y }),
-  scrollCaptureStatus: (sessionId: string) =>
-    invoke<ScrollCaptureStatusDto>("scroll_capture_status", { sessionId }),
+  scrollCaptureStatus: (sessionId: string, knownPreview: number | null) =>
+    invoke<ScrollCaptureStatusDto>("scroll_capture_status", { sessionId, knownPreview }),
   finishScrollCapture: (sessionId: string, allowPartial: boolean, destination: "preview" | "pin" | "edit") =>
     invoke<void>("finish_scroll_capture", { sessionId, allowPartial, destination }),
   cancelScrollCapture: (sessionId: string) =>
