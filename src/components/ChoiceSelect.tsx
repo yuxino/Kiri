@@ -36,7 +36,8 @@ export function ChoiceSelect<T extends string>({ value, onChange, options, label
       const width = Math.min(Math.max(rect.width, menuMinWidth), window.innerWidth - 16);
       const below = Math.max(0, window.innerHeight - rect.bottom - 12), above = Math.max(0, rect.top - 12);
       const up = below < Math.min(280, options.length * 70) && above > below;
-      setPosition({ position: "fixed", width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      const start = document.documentElement.dir === "rtl" ? rect.right - width : rect.left;
+      setPosition({ position: "fixed", width, left: Math.max(8, Math.min(start, window.innerWidth - width - 8)),
         ...(up ? { bottom: window.innerHeight - rect.top + 5 } : { top: rect.bottom + 5 }),
         maxHeight: Math.min(360, up ? above : below) });
     };

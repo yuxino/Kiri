@@ -1,6 +1,6 @@
 # Редактирование видео в Kiri
 
-[简体中文](video-editing.zh-CN.md) · [English](video-editing.md) · [繁體中文](video-editing.zh-TW.md) · [日本語](video-editing.ja.md) · [Deutsch](video-editing.de.md) · [한국어](video-editing.ko.md) · [Français](video-editing.fr.md) · **Русский**
+[简体中文](video-editing.zh-CN.md) · [English](video-editing.md) · [繁體中文](video-editing.zh-TW.md) · [日本語](video-editing.ja.md) · [Deutsch](video-editing.de.md) · [한국어](video-editing.ko.md) · [Français](video-editing.fr.md) · **Русский** · [العربية](video-editing.ar.md)
 
 
 Откройте видео из библиотеки и выберите **Обрезать и экспортировать** над изображением. Это руководство описывает текущий исходный код; смотрите примечания к выпуску для элементов управления, доступных в вашей установленной версии.

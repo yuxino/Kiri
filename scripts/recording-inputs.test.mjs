@@ -38,8 +38,8 @@ test('late microphone enumeration cannot replace a newer list, and missing selec
 test('device menu retains keyboard focus after the focused device disappears and Escape restores its trigger',()=>{
   const changes=[],focused=[];
   const selectSource='import React from "react";\n'+readFileSync(new URL('../src/components/ChoiceSelect.tsx',import.meta.url),'utf8');
-  const h=createLibraryHarness({},selectSource,{modules:{'./ChoiceSelect.css':{},'lucide-react':{Check:'check',ChevronDown:'chevron'}},attachRef(node){
-    if(node.props.ref && node.props.className?.startsWith('kiri-choice-trigger'))node.props.ref.current={focus(){focused.push('trigger');},getBoundingClientRect(){return {left:250,top:210,bottom:240,width:24};},contains(){return false;}};
+  const h=createLibraryHarness({},selectSource,{document:{documentElement:{dir:'rtl'}},modules:{'./ChoiceSelect.css':{},'lucide-react':{Check:'check',ChevronDown:'chevron'}},attachRef(node){
+    if(node.props.ref && node.props.className?.startsWith('kiri-choice-trigger'))node.props.ref.current={focus(){focused.push('trigger');},getBoundingClientRect(){return {left:250,right:274,top:210,bottom:240,width:24};},contains(){return false;}};
     if(node.props.role==='listbox')node.props.ref.current={contains(){return false;},querySelectorAll(){return nodes(node).filter(n=>n?.props?.role==='option').map(n=>({focus(){focused.push(n.props.children[0].props.children[0].props.children[0]);}}));}};
   }});
   h.window.innerWidth=320;h.window.innerHeight=360;
@@ -48,6 +48,7 @@ test('device menu retains keyboard focus after the focused device disappears and
   let tree=c.render();assert.equal(focused.at(-1),'c');
   tree=c.render({...props,options:props.options.slice(0,2)});assert.equal(focused.at(-1),'a');
   let menu=nodes(tree).find(n=>n?.props?.role==='listbox');
+  assert.equal(menu.props.style.left,8,'RTL placement respects the left viewport inset');
   const event=key=>({key,preventDefault(){},stopPropagation(){}});
   menu.props.onKeyDown(event('Enter'));assert.deepEqual(changes,['a']);assert.equal(focused.at(-1),'trigger');
   nodes(c.render()).find(n=>n?.props?.['aria-haspopup']==='listbox').props.onClick();
@@ -102,7 +103,7 @@ test('Tab follows the choice trigger within its modal without selecting a value'
   const trigger={...element('trigger'),closest(selector){return selector==="dialog[open], [aria-modal='true']"&&modalActive?modal:null;},getBoundingClientRect(){return {left:10,top:20,bottom:50,width:100};},contains(){return false;}};
   candidates=[before,trigger,hidden,disabled,after];
   const selectSource='import React from "react";\n'+readFileSync(new URL('../src/components/ChoiceSelect.tsx',import.meta.url),'utf8');
-  const h=createLibraryHarness({},selectSource,{document:{querySelectorAll},modules:{'lucide-react':{Check:'check',ChevronDown:'chevron'}},attachRef(node){
+  const h=createLibraryHarness({},selectSource,{document:{querySelectorAll,documentElement:{dir:'ltr'}},modules:{'lucide-react':{Check:'check',ChevronDown:'chevron'}},attachRef(node){
     if(node.props.ref&&node.props.className?.startsWith('kiri-choice-trigger'))node.props.ref.current=trigger;
     if(node.props.role==='listbox')node.props.ref.current={contains(){return false;},querySelectorAll(){return [{focus(){focused.push('option');}}];}};
   }});

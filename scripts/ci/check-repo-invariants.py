@@ -11,9 +11,9 @@ from pathlib import Path
 
 EXPECTED_LANGUAGES = [
     "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
-    "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk",
+    "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk", "ar",
 ]
-EXPECTED_USER_DOC_LOCALES = ["", ".zh-CN", ".zh-TW", ".ja", ".de", ".ko", ".fr", ".ru"]
+EXPECTED_USER_DOC_LOCALES = ["", ".zh-CN", ".zh-TW", ".ja", ".de", ".ko", ".fr", ".ru", ".ar"]
 EXPECTED_README_FILES = [
     "README.md",
     "docs/readme/en.md",
@@ -24,6 +24,7 @@ EXPECTED_README_FILES = [
     "docs/readme/ko.md",
     "docs/readme/fr.md",
     "docs/readme/ru.md",
+    "docs/readme/ar.md",
 ]
 
 # Enforced after blinded ablation established the lean Condition C root instruction budget.

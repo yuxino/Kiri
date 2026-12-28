@@ -6,7 +6,7 @@ import en from "./en.json";
 
 export const languages = [
   "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
-  "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk",
+  "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk", "ar",
 ] as const;
 export type KiriLanguage = (typeof languages)[number];
 export const languageNames: Record<KiriLanguage, string> = {
@@ -14,7 +14,7 @@ export const languageNames: Record<KiriLanguage, string> = {
   de: "Deutsch", ko: "한국어", fr: "Français", ru: "Русский",
   es: "Español", "pt-BR": "Português (Brasil)", it: "Italiano", th: "ไทย",
   vi: "Tiếng Việt", id: "Bahasa Indonesia", tr: "Türkçe", pl: "Polski",
-  nl: "Nederlands", uk: "Українська",
+  nl: "Nederlands", uk: "Українська", ar: "العربية",
 };
 export function isLanguage(value: string): value is KiriLanguage {
   return languages.includes(value as KiriLanguage);
@@ -55,6 +55,7 @@ const LOADERS: Record<Exclude<KiriLanguage, "en">, () => Promise<DictionaryModul
   pl: () => import("./pl.json"),
   nl: () => import("./nl.json"),
   uk: () => import("./uk.json"),
+  ar: () => import("./ar.json"),
 };
 
 const DICTIONARIES: Partial<Record<KiriLanguage, Dictionary>> = {
@@ -68,7 +69,11 @@ function detectLanguage(): KiriLanguage {
 
 let language: KiriLanguage = detectLanguage();
 let revision = 0;
-document.documentElement.lang = language;
+function applyDocumentLanguage(value: KiriLanguage) {
+  document.documentElement.lang = value;
+  document.documentElement.dir = value === "ar" ? "rtl" : "ltr";
+}
+applyDocumentLanguage(language);
 const listeners = new Set<() => void>();
 
 function notifyListeners() {
@@ -103,7 +108,7 @@ if (language !== "en") {
 }
 
 export function setLanguage(next: KiriLanguage) {
-  document.documentElement.lang = next;
+  applyDocumentLanguage(next);
   if (language === next) {
     if (!DICTIONARIES[next]) void ensureDictionary(next);
     return;
@@ -120,6 +125,16 @@ export function setLanguage(next: KiriLanguage) {
 export async function loadLanguage(next: KiriLanguage): Promise<void> {
   await ensureDictionary(next);
   setLanguage(next);
+}
+
+/** Preload before the backend broadcasts the change. A rejected preference
+ * write must leave the current language and reading direction intact. */
+export async function saveLanguage(next: KiriLanguage, persist: (value: KiriLanguage) => Promise<void>) {
+  await ensureDictionary(next);
+  if (!DICTIONARIES[next]) throw new Error("Language dictionary unavailable");
+  const previous = language;
+  await persist(next);
+  if (language === previous) setLanguage(next);
 }
 
 /** Subscribe to language changes and lazy dictionary arrivals. */

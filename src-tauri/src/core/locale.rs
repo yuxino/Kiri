@@ -1,7 +1,7 @@
 //! Shared persisted language codes and OS locale normalization.
-pub const LANGUAGES: [&str; 18] = [
+pub const LANGUAGES: [&str; 19] = [
     "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru", "es", "pt-BR", "it", "th", "vi", "id",
-    "tr", "pl", "nl", "uk",
+    "tr", "pl", "nl", "uk", "ar",
 ];
 pub fn is_language(value: &str) -> bool {
     LANGUAGES.contains(&value)
@@ -42,6 +42,7 @@ pub fn language_for_locale(value: &str) -> &'static str {
         "pl" => "pl",
         "nl" => "nl",
         "uk" => "uk",
+        "ar" => "ar",
         _ => "en",
     }
 }
@@ -73,6 +74,7 @@ pub fn png_filter_label(language: &str) -> &'static str {
         "pl" => "Obraz PNG",
         "nl" => "PNG-afbeelding",
         "uk" => "Зображення PNG",
+        "ar" => "صورة PNG",
         _ => "PNG image",
     }
 }
@@ -108,6 +110,7 @@ pub fn shortcut_descriptions(language: &str) -> [&'static str; 3] {
         "pl" => ["Przechwyć", "Wstrzymaj/Wznów nagrywanie", "Zatrzymaj nagrywanie"],
         "nl" => ["Vastleggen", "Opname pauzeren/hervatten", "Opname stoppen"],
         "uk" => ["Захопити", "Призупинити/Відновити запис", "Зупинити запис"],
+        "ar" => ["التقاط", "إيقاف التسجيل مؤقتًا أو استئنافه", "إيقاف التسجيل"],
         _ => ["Capture", "Pause/Resume Recording", "Stop Recording"],
     }
 }
@@ -120,7 +123,7 @@ mod tests {
     fn supported_languages_are_unique_canonical_persisted_codes() {
         assert_eq!(LANGUAGES, [
             "en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
-            "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk",
+            "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk", "ar",
         ]);
         for (index, language) in LANGUAGES.iter().enumerate() {
             assert!(is_language(language));
@@ -143,6 +146,7 @@ mod tests {
             ("it-CH", "it"), ("TH_th", "th"), ("vi_VN", "vi"),
             ("id-ID", "id"), ("ID_id", "id"), ("in", "id"), ("IN_id", "id"),
             ("tr-TR", "tr"), ("PL_pl", "pl"), ("nl-BE", "nl"), ("uk_UA", "uk"),
+            ("ar-SA", "ar"), ("AR_EG", "ar"), ("ar-Arab-MA", "ar"),
         ] {
             assert_eq!(language_for_locale(input), expected, "{input}");
         }
@@ -164,7 +168,7 @@ mod tests {
 
     #[test]
     fn unsupported_locales_do_not_match_language_prefixes() {
-        for input in ["", "unknown", "ar-SA", "sv-SE", "zhx-TW", "ptx-BR", "ind-ID", "espanol", "english", "-pt", "ukrainian"] {
+        for input in ["", "unknown", "arx-SA", "sv-SE", "zhx-TW", "ptx-BR", "ind-ID", "espanol", "english", "-pt", "ukrainian"] {
             assert_eq!(language_for_locale(input), "en", "{input}");
         }
     }
@@ -193,8 +197,9 @@ mod tests {
             "PNG image", "PNG 图片", "PNG 圖片", "PNG 画像", "PNG-Bild", "PNG 이미지",
             "Image PNG", "Изображение PNG", "Imagen PNG", "Imagem PNG", "Immagine PNG",
             "ภาพ PNG", "Ảnh PNG", "Gambar PNG", "PNG görüntüsü", "Obraz PNG",
-            "PNG-afbeelding", "Зображення PNG",
+            "PNG-afbeelding", "Зображення PNG", "صورة PNG",
         ];
+        assert_eq!(png_labels.len(), LANGUAGES.len());
         let english = shortcut_descriptions("en");
         assert_eq!(english, ["Capture", "Pause/Resume Recording", "Stop Recording"]);
         for (language, png_label) in LANGUAGES.into_iter().zip(png_labels) {
