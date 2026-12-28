@@ -326,3 +326,20 @@ test("a presented frame ahead of currentTime cannot flash past the cut", t => {
   present(0,{mediaTime:9});
   assert.equal(frames.length,1);
 });
+
+test("the end of a retimed ruler preserves the exact exclusive source out point", async t => {
+  const p = playerFixture(t);
+  const project = p.projectOptions().getProject();
+  const segments = [{start:0,end:4,speed:0.75},{start:5,end:8}];
+  await p.projectOptions().restore({...project, edit:{...project.edit,segments}}, () => true);
+  const tree = nodes(p.render());
+  const ruler = tree.find(n=>n?.props?.className==="kiri-video-ruler-input");
+  const media = tree.find(n=>n?.type==="video").props.ref.current;
+  ruler.props.onChange({target:{value:ruler.props.max}});
+  p.render();
+  assert.equal(media.currentTime,7.999);
+  assert.equal(p.projectOptions().getProject().playhead,8);
+  assert.deepEqual(p.projectOptions().getProject().edit.segments,segments);
+  ruler.props.onChange({target:{value:ruler.props.max-0.0005}});
+  assert.ok(Math.abs(media.currentTime-7.9995)<1e-9);
+});

@@ -42,7 +42,13 @@ export function timelineSegments(segments) {
 export function timelineDuration(segments) {return segments.reduce((sum,s)=>sum+(s.end-s.start)/segmentSpeed(s),0);}
 export function sourceAtOutput(segments,time) {
   const timeline=timelineSegments(segments);if(!timeline.length||!Number.isFinite(time))return null;
-  const entry=timeline.find(s=>time<s.end)??timeline[timeline.length-1];
+  const entry=timeline.find(s=>time<s.end);
+  if(!entry){
+    // Subtracting a fractional output offset can round just below the
+    // exclusive source end. Return the stored boundary at the ruler limit.
+    const last=timeline[timeline.length-1];
+    return {index:last.index,time:last.segment.end};
+  }
   return {index:entry.index,time:Math.min(entry.segment.end,entry.segment.start+Math.max(0,time-entry.start)*segmentSpeed(entry.segment))};
 }
 export function outputTime(segments,sourceTime,indexHint=-1) {
