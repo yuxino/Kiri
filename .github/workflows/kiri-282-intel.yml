@@ -1,0 +1,134 @@
+name: Kiri 282 isolated visible playback
+on:
+  push:
+    branches: [qa/kiri-282-intel]
+permissions:
+  contents: read
+jobs:
+  visible:
+    if: >-
+      github.repository == 'yuxino/Kiri' &&
+      github.event.repository.private == false &&
+      github.event.created == true && github.event.deleted == false &&
+      github.event.forced == false && github.run_number == '1' && github.run_attempt == '1' &&
+      github.event.before == '0000000000000000000000000000000000000000'
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    env:
+      QA: project/scripts/qa/kiri-282-intel
+      BASE: 235ec2772ebf2cd585846758a9b99cf44356f2d2
+      CARGO_BUILD_JOBS: '3'
+      CARGO_NET_RETRY: '0'
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - name: Verify hosted Intel Mac and public source before checkout
+        shell: bash
+        env: &environment_claims
+          HOST_KIND: ${{ runner.environment }}
+          SOURCE_REPO: ${{ github.event.repository.full_name }}
+          VISIBILITY: ${{ github.event.repository.visibility }}
+          PRIVATE_FLAG: ${{ toJSON(github.event.repository.private) }}
+        run: &require_host |
+          set -euo pipefail
+          test "$HOST_KIND" = github-hosted
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS:$RUNNER_ARCH" = macOS:X64
+          test "$GITHUB_SERVER_URL" = https://github.com
+          test "$GITHUB_REPOSITORY" = yuxino/Kiri
+          test "$SOURCE_REPO" = yuxino/Kiri
+          test "$VISIBILITY:$PRIVATE_FLAG" = public:false
+          test "$(/usr/bin/uname -s)" = Darwin
+          test "$(/usr/bin/uname -m)" = x86_64
+          test "$(/usr/sbin/sysctl -n hw.machine)" = x86_64
+          test "$(/usr/sbin/sysctl -n machdep.cpu.vendor)" = GenuineIntel
+          version="$(/usr/bin/sw_vers -productVersion)"
+          [[ "$version" =~ ^15[.][0-9]+([.][0-9]+)?$ ]]
+          echo "Verified github-hosted macOS $version x86_64 public yuxino/Kiri"
+      - uses: actions/checkout@v7
+        with:
+          path: project
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify a single child, added files only, and original inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_RUN_NUMBER:$GITHUB_RUN_ATTEMPT" = 1:1
+          test "$GITHUB_REF" = refs/heads/qa/kiri-282-intel
+          test "$(git -C project rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $BASE"
+          test "$(git -C project rev-parse "$BASE^{tree}")" = e800f0c69b45977652dc91d9ae1579b238a19535
+          cd project
+          manifest=scripts/qa/kiri-282-intel/files.sha256
+          test -z "$(git diff --no-renames --name-only --diff-filter=a "$BASE" HEAD)"
+          { cut -c67- "$manifest"; echo "$manifest"; } | LC_ALL=C sort > "$RUNNER_TEMP/expected"
+          git diff --no-renames --name-only "$BASE" HEAD | LC_ALL=C sort | cmp - "$RUNNER_TEMP/expected"
+          shasum -a 256 -c "$manifest" >/dev/null
+          shasum -a 256 -c scripts/qa/kiri-282-intel/public-inputs.sha256 >/dev/null
+      - name: Require an active GUI session before cold compilation
+        run: |
+          set -euo pipefail
+          test ! -e host
+          cp -R "$QA/host" host
+          cd host
+          clang -fobjc-arc -dynamiclib -framework AppKit origin.m -o origin.dylib
+          python3 - <<'PY'
+          import ctypes
+          lib=ctypes.CDLL('./origin.dylib')
+          lib.markOrigin.restype=ctypes.c_uint64
+          if not lib.markOrigin() or not lib.sameOrigin():
+              raise SystemExit('UNVERIFIED no active GUI origin')
+          PY
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.2
+          run_install: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Link only the isolated viewer from locked public inputs
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          pnpm --dir project install --frozen-lockfile --ignore-scripts
+          cd host
+          node ui.cjs
+          cp ../project/src-tauri/Cargo.lock Cargo.lock
+          cargo metadata --format-version 1 --filter-platform x86_64-apple-darwin >/dev/null
+          python3 - <<'PY'
+          import tomllib
+          def packages(path):
+              with open(path,'rb') as f:
+                  return tomllib.load(f)['package']
+          def key(p):
+              return tuple(p.get(k) for k in ('name','version','source','checksum'))
+          known={key(p) for p in packages('../project/src-tauri/Cargo.lock') if 'checksum' in p}
+          local=set()
+          for p in packages('Cargo.lock'):
+              if 'source' not in p:
+                  local.add((p['name'],p['version']))
+              elif 'checksum' not in p or key(p) not in known:
+                  raise SystemExit('Unpinned dependency: '+p['name'])
+          if local!={('kiri-timing-lab','0.0.1'),('wry','0.55.1')}:
+              raise SystemExit('Unexpected path dependencies')
+          PY
+          cargo build --frozen --bin kiri-timing-lab
+          for f in origin.dylib target/debug/kiri-timing-lab; do
+            test "$(lipo -archs "$f")" = x86_64
+          done
+          shasum -a 256 Cargo.lock origin.dylib ui/entry.js target/debug/kiri-timing-lab
+      - name: Recheck hosted Intel Mac and public source before launching the viewer
+        shell: bash
+        env: *environment_claims
+        run: *require_host
+      - name: One guarded playback and seven pixel checks
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          (cd project && shasum -a 256 -c scripts/qa/kiri-282-intel/files.sha256 >/dev/null && shasum -a 256 -c scripts/qa/kiri-282-intel/public-inputs.sha256 >/dev/null)
+          python3 -I "$QA/once.py"

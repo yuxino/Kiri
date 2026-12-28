@@ -1,0 +1,6 @@
+{
+  "identifier": "viewer",
+  "description": "Isolated video preview",
+  "windows": ["viewer-*"],
+  "permissions": ["core:default"]
+}

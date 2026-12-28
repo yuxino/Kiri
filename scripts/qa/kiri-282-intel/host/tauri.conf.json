@@ -1,0 +1,21 @@
+{
+  "productName": "KiriTimingLab",
+  "version": "0.0.1",
+  "identifier": "org.local.kirivisible282",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost kiri: http://kiri.localhost; img-src 'self' data: blob: kiri: http://kiri.localhost; media-src 'self' blob: kiri: http://kiri.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../project/src-tauri/icons/32x32.png"
+    ]
+  }
+}
