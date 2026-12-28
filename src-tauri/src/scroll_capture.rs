@@ -331,6 +331,7 @@ pub struct ScrollStatus {
     height: u32,
     revision: u64,
     frames: u64,
+    preview_sequence: u64,
     detail_preview: Option<DetailPreview>,
     viewport_top: u32,
     viewport_height: u32,
@@ -353,6 +354,33 @@ struct DetailPreview {
 }
 
 impl ScrollStatus {
+    // Acknowledgement belongs to the caller. A missed reply or a reopened
+    // panel must still be able to request the complete current snapshot.
+    fn snapshot(&self, known_preview: Option<u64>) -> Self {
+        Self {
+            detail_preview: if known_preview == Some(self.preview_sequence) {
+                None
+            } else {
+                self.detail_preview.clone()
+            },
+            ..*self
+        }
+    }
+
+    fn preview_interval(&self) -> Duration {
+        // Large native PNGs already cost several MB per transfer. Keep their
+        // original rate ceiling while allowing smaller previews to follow motion faster.
+        if self
+            .detail_preview
+            .as_ref()
+            .is_some_and(|p| p.image.len() > 1024 * 1024)
+        {
+            Duration::from_millis(200)
+        } else {
+            Duration::from_millis(100)
+        }
+    }
+
     fn new(id: uuid::Uuid) -> Self {
         Self {
             session_id: id,
@@ -361,6 +389,7 @@ impl ScrollStatus {
             height: 0,
             revision: 0,
             frames: 0,
+            preview_sequence: 0,
             detail_preview: None,
             viewport_top: 0,
             viewport_height: 0,
@@ -468,9 +497,10 @@ pub fn scroll_capture_status(
     window: WebviewWindow,
     app: AppHandle,
     session_id: uuid::Uuid,
+    known_preview: Option<u64>,
 ) -> Result<ScrollStatus, String> {
     let session = owner(&window, &app, session_id)?;
-    let result = session.status.lock().unwrap().clone();
+    let result = session.status.lock().unwrap().snapshot(known_preview);
     Ok(result)
 }
 /// Physical coordinates submitted to the native window after clamping.
@@ -847,6 +877,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                 &worker_control,
                 &capture,
                 selection,
+                compact,
                 &mut source,
             )
         }));
@@ -1003,10 +1034,15 @@ fn run(
     session: &Arc<Session>,
     capture: &CaptureSession,
     selection: Rect,
+    compact: bool,
     source: &mut ScrollSource,
 ) -> Option<CompletedCapture> {
     let mut stitcher = Stitcher::new(source.width, source.height).ok()?;
-    let preview = preview_worker(Arc::clone(session));
+    let preview = if compact {
+        None
+    } else {
+        preview_worker(Arc::clone(session))
+    };
     let mut last_preview = Instant::now() - Duration::from_secs(1);
     let mut detail_key = None;
     let mut source_started = Instant::now();
@@ -1083,14 +1119,17 @@ fn run(
         } else {
             std::thread::sleep(Duration::from_millis(25));
         }
-        let origin = session.status.lock().unwrap().content_origin;
+        let (origin, preview_interval) = {
+            let status = session.status.lock().unwrap();
+            (status.content_origin, status.preview_interval())
+        };
         let region = detail_region(
             stitcher.document.dimensions(),
             stitcher.document.viewport(),
             stitcher.detail_follows_top,
         );
         let next_detail_key = region.map(|region| (stitcher.revision, origin, region));
-        if next_detail_key != detail_key && last_preview.elapsed() >= Duration::from_millis(200) {
+        if next_detail_key != detail_key && last_preview.elapsed() >= preview_interval {
             if let Some(sender) = preview.as_ref() {
                 let submitted = sender.try_submit(|| {
                     region.and_then(|region| {
@@ -1370,6 +1409,7 @@ fn publish_preview(status: &mut ScrollStatus, detail: Option<DetailPreview>) {
     }) {
         // Revisited viewports can share a revision. The single FIFO worker
         // preserves their order while publishing all coordinates atomically.
+        status.preview_sequence += 1;
         status.detail_preview = Some(frame);
     }
 }
@@ -2309,14 +2349,30 @@ mod tests {
         // Current document geometry must not relabel an older PNG.
         let detail = status.detail_preview.as_ref().unwrap();
         assert_eq!((detail.revision, detail.top), (5, -404));
+        let sequence = status.snapshot(None).preview_sequence;
+        let unchanged = status.snapshot(Some(sequence));
+        assert!(unchanged.detail_preview.is_none());
+        assert_eq!(unchanged.content_origin, -808);
+        assert_eq!(status.snapshot(None).detail_preview.unwrap().top, -404);
         let mut revisited = encoded.clone();
         revisited.top = 120;
         publish_preview(&mut status, Some(revisited));
         assert_eq!(status.detail_preview.as_ref().unwrap().top, 120);
+        assert_eq!(
+            status.snapshot(Some(sequence)).detail_preview.unwrap().top,
+            120
+        );
+        assert_ne!(sequence, status.preview_sequence);
+        let latest = status.preview_sequence;
+        assert_eq!(status.preview_interval(), Duration::from_millis(100));
+        let mut large = status.snapshot(None);
+        large.detail_preview.as_mut().unwrap().image = "x".repeat(1024 * 1024 + 1);
+        assert_eq!(large.preview_interval(), Duration::from_millis(200));
         let mut obsolete = encoded;
         obsolete.revision = 4;
         publish_preview(&mut status, Some(obsolete));
         publish_preview(&mut status, None);
+        assert!(status.snapshot(Some(latest)).detail_preview.is_none());
         let retained = status.detail_preview.as_ref().unwrap();
         assert_eq!((retained.revision, retained.top), (5, 120));
         let png = base64::engine::general_purpose::STANDARD

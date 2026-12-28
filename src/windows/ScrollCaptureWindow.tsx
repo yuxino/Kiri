@@ -6,7 +6,8 @@ import { isTextComposition } from "../annotation/text-composition.js";
 import { useScrollCaptureDrag } from "./useScrollCaptureDrag";
 import "./scroll-capture.css";
 
-const STATUS_INTERVAL_MS = 180;
+const STATUS_INTERVAL_MS = 60;
+const IDLE_INTERVAL_MS = 180;
 type Destination = "preview" | "pin" | "edit";
 type DetailPreview = NonNullable<ScrollCaptureStatusDto["detailPreview"]>;
 type PreviewBuffer = {
@@ -88,6 +89,10 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let knownPreview: number | null = null;
+    let quietReads = 0;
+    let lastRevision = -1;
+    let lastTop = 0;
     stopPolling.current = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
@@ -96,18 +101,25 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
       if (disposed || settled.current) return;
       const recoveryAtRequest = recoveryError.current;
       try {
-        const next = await api.scrollCaptureStatus(sessionId);
+        const next = await api.scrollCaptureStatus(sessionId, knownPreview);
         if (disposed || settled.current || next.sessionId !== sessionId) return;
         if (recoveryAtRequest && recoveryError.current === recoveryAtRequest && next.phase === "capturing") {
           recoveryError.current = null;
           setError(null);
         }
+        if (next.detailPreview) knownPreview = next.previewSequence;
+        // Identical native frames still advance the frame counter.
+        const moved = next.revision !== lastRevision || next.viewportTop !== lastTop;
+        quietReads = moved || next.detailPreview ? 0 : quietReads + 1;
+        lastRevision = next.revision;
+        lastTop = next.viewportTop;
         failures = 0;
         setPollFailed(false);
         // Keep an encoded image and its coordinates together while a newer
         // accepted source position is still waiting for its PNG.
         setStatus(previous => ({
-          ...next, detailPreview: next.detailPreview ?? previous?.detailPreview ?? null,
+          ...next,
+          detailPreview: next.detailPreview ?? (previous?.sessionId === sessionId ? previous.detailPreview : null),
         }));
       } catch {
         if (disposed || settled.current) return;
@@ -115,7 +127,8 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
         if (failures >= 3) setPollFailed(true);
       } finally {
         // A slow capture or image encode never creates overlapping requests.
-        if (!disposed && !settled.current) timer = setTimeout(() => void poll(), STATUS_INTERVAL_MS);
+        const delay = failures || quietReads >= 6 ? IDLE_INTERVAL_MS : STATUS_INTERVAL_MS;
+        if (!disposed && !settled.current) timer = setTimeout(() => void poll(), delay);
       }
     };
     if (sessionId) void poll();
