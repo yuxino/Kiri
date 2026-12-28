@@ -585,6 +585,31 @@ mod tests {
     }
 
     #[test]
+    fn gif_does_not_show_the_next_keyframe_before_a_cut() {
+        use image::AnimationDecoder;
+        let directory = tempfile::tempdir().unwrap();
+        let video = directory.path().join("cut.mp4");
+        let mut encoder = MacosSegmentEncoder::new(&video, 64, 64, 30, 500_000, false).unwrap();
+        let before = [0, 0, 255, 255].repeat(64 * 64);
+        let after = [255, 0, 0, 255].repeat(64 * 64);
+        for index in 0..90 {
+            let pixels = if index < 60 { &before } else { &after };
+            assert!(encoder.append_video(pixels, index).unwrap());
+        }
+        encoder.finish().unwrap();
+        let (file, _, _, _) = export_gif(&video, 64, 12).unwrap();
+        let input = std::io::BufReader::new(std::fs::File::open(&file).unwrap());
+        let decoder = image::codecs::gif::GifDecoder::new(input).unwrap();
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(frames.len(), 36);
+        for (i, frame) in frames.iter().enumerate() {
+            let pixel = frame.buffer().get_pixel(32, 32).0;
+            assert_eq!(pixel[0] > pixel[2], i < 24, "wrong side of the cut at {i}");
+        }
+    }
+
+    #[test]
     fn invalid_gif_source_returns_native_reason() {
         let directory = tempfile::tempdir().unwrap();
         let video = directory.path().join("invalid.mp4");
