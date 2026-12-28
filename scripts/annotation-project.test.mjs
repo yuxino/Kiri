@@ -561,6 +561,40 @@ test("PNG exports clear their background instead of flattening source alpha onto
   assert.equal(calls[1][1], sourceImage);
 });
 
+test("text anchors stay physical and paragraph direction follows the text in preview and export", async () => {
+  const { drawMark } = await loadAnnotationRender();
+  const text = "KIRI 123\nمرحبا\n123 - الطلب A-42\nKIRI 123 طلب\n中文 123";
+  for (const exporting of [false, true]) {
+    const calls = [];
+    const ctx = {
+      direction: exporting ? "ltr" : "rtl", textAlign: "start",
+      save() {}, restore() {}, scale() {}, measureText: value => ({width: value.length * 5}),
+      fillText(value, x) { calls.push([value, x, this.textAlign, this.direction]); },
+    };
+    drawMark({...ALL_MARKS[4], text, rect: {x: 8, y: 12, width: 240, height: 150}},
+      {exporting, scaleX: 2, scaleY: 2}, ctx);
+    assert.deepEqual(calls, [
+      ["KIRI 123", 8, "left", "ltr"], ["مرحبا", 8, "left", "rtl"],
+      ["123 - الطلب A-42", 8, "left", "rtl"], ["KIRI 123 طلب", 8, "left", "ltr"],
+      ["中文 123", 8, "left", "ltr"],
+    ]);
+  }
+});
+
+test("soft wraps retain Arabic direction while explicit newlines start a new paragraph", async () => {
+  const {drawMark} = await loadAnnotationRender();
+  const calls = [];
+  const ctx = {
+    save() {}, restore() {}, scale() {}, measureText: value => ({width: value.length * 5}),
+    fillText(value, x, y) { calls.push([value, x, y, this.direction]); },
+  };
+  drawMark({...ALL_MARKS[4], text: "مرحبا KIRI-123\n\nKIRI", fontSize: 20,
+    rect: {x: 8, y: 12, width: 40, height: 100}}, {exporting: false}, ctx);
+  assert.deepEqual(calls, [
+    ["مرحبا", 8, 12, "rtl"], ["KIRI-123", 8, 37, "rtl"], ["KIRI", 8, 87, "ltr"],
+  ]);
+});
+
 test("text rendering places tab-separated columns at the same explicit stops", async () => {
   const { drawMark } = await loadAnnotationRender();
   const calls = [];
