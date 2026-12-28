@@ -761,6 +761,20 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.sig
             Kiri-*-Windows-x64-Portable.zip
           if-no-files-found: error
+      - name: Verify NSIS caller results on the disposable Windows install
+        if: >-
+          github.event_name == 'workflow_dispatch' && github.repository == 'yuxino/Kiri' &&
+          github.ref == 'refs/heads/qa/windows-installer-r3' &&
+          inputs.profile == 'windows' && needs.plan.outputs.package_windows == 'true'
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          KIRI_QA_HOST: ${{ runner.environment }}
+          KIRI_QA_PROFILE: ${{ inputs.profile }}
+        run: |
+          node --test src-tauri/windows/installer.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/qa/windows-installer-native.py
 
   windows-native-recheck:
     name: Recheck every native Windows gate with the original installer
