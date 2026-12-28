@@ -2423,7 +2423,7 @@ mod tests {
                     let shade = if (x + row) % 80 < 29 { 80 } else { 160 };
                     *pixel = Rgba([shade, shade, shade, 255]);
                 }
-                if (x + row + i as u32) % 9 == 0 {
+                if (x + row + i as u32).is_multiple_of(9) {
                     pixel[0] = pixel[0].saturating_sub(1);
                 }
             }
