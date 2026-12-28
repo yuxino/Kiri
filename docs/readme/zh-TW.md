@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
+  <a href="https://github.com/yuxino/Kiri/blob/9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>截圖、文字辨識與螢幕錄影，素材儲存在本機。</p>
   <p><a href="https://kiri.yuxino.cn/zh-tw/">官網</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>下載最新版本</strong></a> · <a href="../usage.zh-TW.md">使用指南</a></p>
