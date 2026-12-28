@@ -74,8 +74,15 @@ test("read-only preview does not pause ordinary autoplay when editing is unavail
   const component = createVideoPlayerHarness(none);
   t.after(() => component.unmount());
   const video = nodes(component.render()).find(node => node?.type === "video");
-  assert.equal(video.props.autoPlay, true);
-  assert.equal(video.props.ref.current.pauses, 0);
+  const player = video.props.ref.current;
+  const starts = [];
+  Object.assign(player, { paused: true, readyState: 2, play() {
+    starts.push(this.currentTime); this.paused = false; return Promise.resolve();
+  } });
+  video.props.onLoadedData({ currentTarget: player });
+  component.render();
+  assert.deepEqual(starts, [0], "ordinary playback starts as soon as the first frame is ready");
+  assert.equal(player.pauses, 0);
 });
 
 test("decoder recovery restarts a failed filmstrip without recreating the editor", async t => {

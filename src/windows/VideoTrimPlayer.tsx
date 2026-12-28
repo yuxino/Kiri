@@ -100,7 +100,9 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   const textDraft=useRef<{mark:AnnotationMark|null;previousId:number|null;start:number;end:number;layer:number}|null>(null);
   const scheduleProject=useRef<(()=>void)|null>(null);
   const registerAnnotationCommit = useCallback((commit:(()=>void)|null)=>{commitAnnotation.current=commit;},[]);
-  const previewing = useRef(false);
+  const previewing = useRef<boolean | "cut">(false);
+  const autoplayPending = useRef(!props.mediaRevision && !props.suspended);
+  const [startReady,setStartReady] = useState(false);
   const dragBase = useRef<EditDocument | null>(null);
   const history = useRef<{ past: HistoryEntry[]; future: HistoryEntry[] }>({past:[],future:[]});
   const [doc, setDoc] = useState<EditDocument>({segments:[],effects:[],annotations:[],stickers:[]});
@@ -205,7 +207,8 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     let index=project.edit.segments.findIndex(clip=>project.playhead>=clip.start&&project.playhead<clip.end);
     if(index<0)index=project.edit.segments.findIndex(clip=>Math.abs(project.playhead-clip.end)<.001);
     playbackIndex.current=Math.max(0,index);setSelected(Math.max(0,index));setTime(project.playhead);
-    previewing.current=false;video.current?.pause();if(video.current){
+    autoplayPending.current=false;
+    stopPreview();if(video.current){
       const clip=project.edit.segments[index];
       if(clip&&project.playhead===clip.end)showOutPoint(video.current,clip);
       else video.current.currentTime=project.playhead;
@@ -213,6 +216,20 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     if(hasVideoEdits(project.edit,project.sourceDuration)||project.preset!=="original")setEditing(true);
   }
   const project=useVideoProject({id:props.id,enabled:props.editable&&capabilities.videoEditing,duration,getProject:projectSnapshot,restore:restoreProject});
+  // Native autoplay can start WebKit at a later keyframe. Prime the decoder
+  // while paused and let an existing project take precedence over autoplay.
+  function prepareStart(player:HTMLVideoElement, firstData=false) {
+    if(!autoplayPending.current || player.seeking || player.readyState<2)return;
+    if(firstData && player.currentTime>0){player.currentTime=0;return;}
+    setStartReady(true);
+  }
+  useEffect(()=>{
+    if(editing || props.suspended || props.mediaRevision)autoplayPending.current=false;
+    if(!startReady || !autoplayPending.current || project.state.status==="loading")return;
+    const player=video.current;
+    autoplayPending.current=false;
+    if(player?.paused && !player.seeking && player.currentTime===0)void player.play().catch(()=>setPlaying(false));
+  },[startReady,editing,props.suspended,props.mediaRevision,project.state.status]);
   scheduleProject.current=project.schedule;
   useEffect(()=>{if(project.ready)project.schedule();},[doc,preset,project.ready,project.schedule]);
   const flushProject=useCallback(async()=>{
@@ -234,12 +251,12 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   },[exporting,flushProject,prepareReload,props.onClosePreparationChange]);
 
   useEffect(()=>{
-    if(props.suspended){previewing.current=false;video.current?.pause();}
+    if(props.suspended){stopPreview();}
   },[props.suspended]);
 
   useEffect(()=>{
     if((!props.editable||!capabilities.videoEditing)&&(editingRequested||annotating)){
-      setEditing(false);setAnnotating(false);setEffectsOpen(false);setEffectId(null);previewing.current=false;video.current?.pause();
+      setEditing(false);setAnnotating(false);setEffectsOpen(false);setEffectId(null);stopPreview();
     }
   },[props.editable,capabilities.videoEditing,editingRequested,annotating]);
 
@@ -247,9 +264,9 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     if(decoderRevision.current===props.mediaRevision)return;
     decoderRevision.current=props.mediaRevision;
     reloadTime.current=projectContext.current.time;
-    previewing.current=false;
+    stopPreview();
     // Reload the decoder in place: canvas/frame callbacks retain this element.
-    video.current?.pause();video.current?.load();
+    video.current?.load();
   },[props.mediaRevision]);
 
   useEffect(()=>{
@@ -265,7 +282,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     const player=video.current;
     if(!player || !Number.isFinite(value)) return;
     commitAnnotation.current?.();
-    previewing.current=false; player.pause();
+    stopPreview();
     const next=Math.max(0,Math.min(duration,value));
     const index=docRef.current.segments.findIndex(segment=>next>=segment.start&&next<segment.end);
     if(index>=0)playbackIndex.current=index;
@@ -298,7 +315,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
       }
     }
     docRef.current=next; setDoc(next);
-    setSavedId(null); setError(null); previewing.current=false; video.current?.pause();
+    setSavedId(null); setError(null); stopPreview();
   }
   function undo(redo=false) {
     if(busy || dragBase.current) return;
@@ -308,7 +325,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     (redo ? history.current.past : history.current.future).push({doc:docRef.current,position:editPosition()});
     docRef.current=entry.doc; setDoc(entry.doc); setEffectId(null);setAnnotationRevision(value=>value+1);
     restorePosition(entry.position);
-    setSavedId(null); setError(null); previewing.current=false; video.current?.pause();
+    setSavedId(null); setError(null); stopPreview();
   }
   function split() {
     if(busy||trim) return;
@@ -339,10 +356,19 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     setEffectId(null);setAnnotationId(null);setAnnotationRevision(value=>value+1);
   }
   function setClipRate(player:HTMLVideoElement,segment:VideoSegment){player.playbackRate=segmentSpeed(segment);player.preservesPitch=!isWindows;}
+  function stopPreview(){
+    previewing.current=false;
+    setPlaying(false);
+    video.current?.pause();
+  }
+  function resumePreview(player:HTMLVideoElement){
+    previewing.current=true;
+    void player.play().catch(()=>{if(player.paused && previewing.current===true)stopPreview();});
+  }
   function playEdit(){
     const player=video.current;if(!player||!valid||busy)return;
 
-    if(!player.paused){previewing.current=false;player.pause();return;}
+    if(!player.paused || previewing.current==="cut"){stopPreview();return;}
     commitAnnotation.current?.();setAnnotating(false);
     const clips=docRef.current.segments;
     const cursor=mediaTime(player);
@@ -356,16 +382,24 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     }
     if(index<0)index=clips.findIndex(clip=>cursor>=clip.start&&cursor<clip.end-.001);
     if(index<0){index=playbackIndex.current>=clips.length-1?0:Math.max(0,playbackIndex.current);player.currentTime=clips[index].start;}
-    playbackIndex.current=index;setSelected(index);setClipRate(player,clips[index]);previewing.current=true;
-    void player.play().catch(()=>{previewing.current=false;});
+    playbackIndex.current=index;setSelected(index);setClipRate(player,clips[index]);resumePreview(player);
   }
   function updatePlayback(){
     const player=video.current;if(!player)return;
-    if(previewing.current&&!player.seeking){
+    if(previewing.current===true&&!player.seeking){
       const clips=docRef.current.segments,current=clips[playbackIndex.current];
       if(current&&player.currentTime>=current.end-.001){
         const next=clips[playbackIndex.current+1];
-        if(next){playbackIndex.current++;setSelected(playbackIndex.current);setClipRate(player,next);player.currentTime=next.start;if(player.paused)void player.play().catch(()=>{previewing.current=false;});}
+        if(next){
+          playbackIndex.current++;setSelected(playbackIndex.current);setClipRate(player,next);
+          if(next.start!==current.end){
+            // Freeze the media clock across a gap. Seeking while playing can
+            // advance past the in point before its first frame is composited.
+            previewing.current="cut";
+            player.pause();
+            player.currentTime=next.start;
+          }else if(player.paused)resumePreview(player);
+        }
         else{previewing.current=false;player.pause();showOutPoint(player,current);}
       }
     }
@@ -408,7 +442,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     const frameCtx=sourceFrame.getContext("2d");
     const sourceCtx=buffer.getContext("2d"),ctx=output.getContext("2d");
     if(!sourceCtx || !ctx || !frameCtx) return;
-    let frame=0,repaintAttempts=3,decodedFrame=0;
+    let frame=0,repaintAttempts=3,decodedFrame=0,resumeFrame=0;
     // A decoded frame may lead currentTime. During playback draw only on
     // presentation, so a frame beyond a cut cannot flash before the seek.
     const supportsFrames=typeof player.requestVideoFrameCallback==="function";
@@ -416,8 +450,11 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
       cancelAnimationFrame(frame);
       const clip=docRef.current.segments[playbackIndex.current];
       const at=presentedTime??player.currentTime;
-      const waitForFrame=supportsFrames&&!player.paused&&presentedTime===undefined;
+      const crossing=previewing.current==="cut";
+      const waitForFrame=supportsFrames&&(!player.paused||crossing)&&presentedTime===undefined;
       const inDeletedGap=previewing.current&&(!clip||at<clip.start||at>=clip.end);
+      // A late presentation from the previous clip is not a silent decoder.
+      if(crossing && resumeFrame && presentedTime!==undefined && inDeletedGap)scheduleResume();
       if(player.readyState>=2 && !player.seeking && !waitForFrame && !inDeletedGap) {
         const active=effects.filter(e=>at>=e.start && at<e.end);
         frameCtx.drawImage(player,0,0,sourceSize.width,sourceSize.height);
@@ -440,8 +477,9 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
         }
         paintVideoEffects(sourceCtx,active.filter(isVideoAdjustment),at,maskScratch);
         ctx.clearRect(0,0,output.width,output.height);ctx.drawImage(buffer,0,0);
+        if(crossing)resumePreview(player);
       }
-      if(!player.paused&&supportsFrames){
+      if((!player.paused||previewing.current==="cut")&&supportsFrames){
         if(!decodedFrame)requestFrame();
       }else if(!player.paused||repaintAttempts-->0){
         frame=requestAnimationFrame(()=>draw());
@@ -453,10 +491,20 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
         draw(metadata.mediaTime);
       });
     };
-    const redraw=()=>{
+    // Some decoders emit no frame callback for a paused seek. If the
+    // presentation pass supplies none, resume without painting stale data.
+    const scheduleResume=()=>{
+      if(resumeFrame)window.cancelAnimationFrame(resumeFrame);
+      resumeFrame=window.requestAnimationFrame(()=>{
+        resumeFrame=0;
+        if(previewing.current==="cut" && !player.seeking)resumePreview(player);
+      });
+    };
+    const redraw=(event?:Event)=>{
+      if(event?.type==="seeked" && previewing.current==="cut" && supportsFrames)scheduleResume();
       repaintAttempts=3;
       // seeked can precede presentation of the decoded frame in WKWebView.
-      if(supportsFrames){
+      if(supportsFrames && !(decodedFrame && previewing.current==="cut")){
         if(decodedFrame)player.cancelVideoFrameCallback(decodedFrame);
         requestFrame();
       }
@@ -464,7 +512,13 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     };
     const events=["seeked","loadeddata","play","pause"];
     redrawComposite.current=draw;events.forEach(event=>player.addEventListener(event,redraw)); redraw();
-    return()=>{redrawComposite.current=null;cancelAnimationFrame(frame);if(decodedFrame)player.cancelVideoFrameCallback(decodedFrame);events.forEach(event=>player.removeEventListener(event,redraw));};
+    return()=>{
+      redrawComposite.current=null;
+      if(resumeFrame)window.cancelAnimationFrame(resumeFrame);
+      cancelAnimationFrame(frame);
+      if(decodedFrame)player.cancelVideoFrameCallback(decodedFrame);
+      events.forEach(event=>player.removeEventListener(event,redraw));
+    };
   },[editing,effectId,annotating,effects,annotations,stickers,sourceSize]);
 
   useEffect(()=>{
@@ -522,7 +576,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
   function dragClip(event:PointerEvent<HTMLButtonElement>,index:number){
     if(busy||event.button!==0||!track.current)return;
     if(docRef.current.segments.length===1){scrubTimeline(event);return;}
-    event.preventDefault();event.stopPropagation();commitAnnotation.current?.();video.current?.pause();previewing.current=false;
+    event.preventDefault();event.stopPropagation();commitAnnotation.current?.();stopPreview();
     const target=event.currentTarget,rect=track.current.getBoundingClientRect(),origin=event.clientX;
     const entries=timelineSegments(docRef.current.segments),length=entries.length,extent=timelineDuration(docRef.current.segments);
     let moved=false,slot=index;
@@ -589,7 +643,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     saving.current=true;setExporting(true);setError(null);setSavedId(null);setAnnotating(false);
     const requestId=crypto.randomUUID();exportRequest.current=requestId;exportStarted.current=false;cancelRequested.current=false;
     setExportProgress({requestId,phase:"preparing",progress:null});setCancelling(false);setExportCancelled(false);setCancelFailed(false);
-    previewing.current=false;video.current?.pause();setEffectId(null);
+    stopPreview();setEffectId(null);
     let stop:(()=>void)|undefined;
     let failureStage:"progress"|"annotations"|"render"="progress";
     try {
@@ -743,7 +797,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
         {editing&&<VideoExportPanel preset={preset} supportsPresets={capabilities.videoExportPresets} onPreset={next=>{if(!capabilities.videoExportPresets&&next!=="original")return;setPreset(next);projectContext.current.preset=next;project.schedule();setSavedId(null);}} sourceSize={sourceSize} duration={total} valid={!importing&&valid&&!unsupportedFeatures.length&&project.state.status!=="blocked"&&project.state.status!=="loading"&&!project.state.error?.includes("SOURCE_CHANGED")} busy={exporting} error={error} saved={!!savedId} progress={exportProgress} cancelling={cancelling} cancelled={exportCancelled} cancelFailed={cancelFailed} onCancel={()=>void cancelExport()} onSave={()=>void saveCopy()} onOpen={()=>{if(savedId){setError(null);void api.openAsset(savedId).catch(()=>setError({stage:"open",code:"unavailable"}));}}}/>}
 
 
-        {editing ? <button type="button" className="kiri-button kiri-button--secondary" disabled={busy} onClick={()=>{commitAnnotation.current?.();previewing.current=false;video.current?.pause();setEditing(false);setAnnotating(false);setEffectsOpen(false);setEffectId(null);}}>{t("Close editor")}</button>
+        {editing ? <button type="button" className="kiri-button kiri-button--secondary" disabled={busy} onClick={()=>{commitAnnotation.current?.();stopPreview();setEditing(false);setAnnotating(false);setEffectsOpen(false);setEffectId(null);}}>{t("Close editor")}</button>
           : props.editable && capabilities.videoEditing && <button type="button" className="kiri-button kiri-button--primary" disabled={duration<=0||!project.ready} onClick={()=>{video.current?.pause();if((video.current?.currentTime??0)>=duration-.001)seek(0);setEditing(true);}}><Scissors size={14}/>{t(project.state.status==="loading"?"Loading edit…":"Trim & Export")}</button>}
         <button type="button" className="kiri-icon-button" aria-label={t("Close · Esc")} title={t("Close · Esc")} onClick={props.onClose}><X size={16}/></button>
       </div>
@@ -759,7 +813,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
     <div className="kiri-video-workspace" data-inspector={inspectorOpen}>
       <div ref={stage} className="kiri-video-stage">
         <div className="kiri-video-surface" onPointerDownCapture={selectPictureObject} style={{width:fitted.width,height:fitted.height}}>
-          <video ref={video} src={props.src} crossOrigin={videoResourceCrossOrigin(props.src)} controls={false} playsInline autoPlay={!(props.mediaRevision??0)} preload="metadata"
+          <video ref={video} src={props.src} crossOrigin={videoResourceCrossOrigin(props.src)} controls={false} playsInline autoPlay={false} preload="auto"
             // Keep the decoder's presentation surface live for paused WebKit seeks;
             // the opaque edited canvas above it owns the visible picture.
             style={{pointerEvents:editing?"none":"auto"}}
@@ -775,21 +829,26 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
                 return;
               }
               if(d>0)openedMedia.current={duration:d,width,height};
+              if(d>0 && autoplayPending.current && player.paused)player.currentTime=0;
               setDuration(d);setSourceSize({width,height});
               const initial={segments:d>0?[{start:0,end:d}]:[],effects:[],annotations:[],stickers:[]};docRef.current=initial;setDoc(initial);
             }}
-            onTimeUpdate={updatePlayback} onSeeked={updatePlayback}
-            onPlay={()=>setPlaying(true)} onPause={()=>{setPlaying(false);scheduleProject.current?.();}} onEnded={()=>{updatePlayback();if(!previewing.current)setPlaying(false);scheduleProject.current?.();}}
+            onLoadedData={event=>prepareStart(event.currentTarget,true)}
+            onSeeking={event=>{if(event.currentTarget.currentTime>0)autoplayPending.current=false;}}
+            onTimeUpdate={updatePlayback} onSeeked={event=>{prepareStart(event.currentTarget);updatePlayback();}}
+            onPlay={()=>{autoplayPending.current=false;setPlaying(true);}}
+            onPause={()=>{if(previewing.current==="cut")return;setPlaying(false);scheduleProject.current?.();}}
+            onEnded={()=>{updatePlayback();if(!previewing.current)setPlaying(false);scheduleProject.current?.();}}
             onError={props.onError} />
           {editing && <canvas ref={canvas} className="kiri-video-effect-preview" aria-label={t("Edited video preview")} />}
-          {editing&&capabilities.videoAnnotationsEditing&&<div className="kiri-video-annotation-editor" style={{pointerEvents:annotating?"auto":"none",clipPath:annotationClip,transformOrigin:"0 0",transform:`translate(${previewTransform.x*fitted.width}px, ${previewTransform.y*fitted.height}px) scale(${previewTransform.sx}, ${previewTransform.sy})`}}><VideoAnnotationsEditor onTextDraftChange={receiveTextDraft} onToolChange={setAnnotationTool} onCancelGesture={()=>cancelCanvasDrag.current?.()??false} onLiveMarks={receiveLiveMarks} active={annotating} onActivate={()=>{video.current?.pause();previewing.current=false;setEffectId(null);if(!annotating)liveAnnotation.current=null;setAnnotating(true);}} extraTools={<><button type="button" className="kiri-video-annotation-tool" disabled={busy||importing||annotations.length+stickers.length>=128} title={t("Add image sticker")} aria-label={t("Add image sticker")} onClick={()=>stickerInput.current?.click()}><ImagePlus size={17}/></button>{capabilities.videoEffectsEditing&&<button type="button" className="kiri-video-effect-tool" disabled={busy} aria-expanded={inspectorOpen&&!annotating&&!selectedSticker} onClick={()=>{
+          {editing&&capabilities.videoAnnotationsEditing&&<div className="kiri-video-annotation-editor" style={{pointerEvents:annotating?"auto":"none",clipPath:annotationClip,transformOrigin:"0 0",transform:`translate(${previewTransform.x*fitted.width}px, ${previewTransform.y*fitted.height}px) scale(${previewTransform.sx}, ${previewTransform.sy})`}}><VideoAnnotationsEditor onTextDraftChange={receiveTextDraft} onToolChange={setAnnotationTool} onCancelGesture={()=>cancelCanvasDrag.current?.()??false} onLiveMarks={receiveLiveMarks} active={annotating} onActivate={()=>{stopPreview();setEffectId(null);if(!annotating)liveAnnotation.current=null;setAnnotating(true);}} extraTools={<><button type="button" className="kiri-video-annotation-tool" disabled={busy||importing||annotations.length+stickers.length>=128} title={t("Add image sticker")} aria-label={t("Add image sticker")} onClick={()=>stickerInput.current?.click()}><ImagePlus size={17}/></button>{capabilities.videoEffectsEditing&&<button type="button" className="kiri-video-effect-tool" disabled={busy} aria-expanded={inspectorOpen&&!annotating&&!selectedSticker} onClick={()=>{
             commitAnnotation.current?.();
             setEffectsOpen(!inspectorOpen||annotating||!!selectedSticker);
             setAnnotating(false);setAnnotationId(null);setEffectId(null);
           }}><SlidersHorizontal size={15}/>{t("Add effect")}</button>}<input ref={stickerInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void addSticker(file);}}/></>} onCommitReady={registerAnnotationCommit} toolbarHost={annotationToolbar} appearanceHost={appearanceHost} image={sourceImage} sourceSize={sourceSize} viewSize={fitted} marks={visibleAnnotations.map(item=>item.mark)} revision={annotationRevision} selectedMarkId={selectedAnnotation?.mark.id??null} onSelectionChange={markId=>setAnnotationId(markId===null?null:docRef.current.annotations.find(item=>item.mark.id===markId)?.id??null)} disabled={busy} onChange={changeAnnotationMarks} onUndo={()=>undo()} onRedo={()=>undo(true)} canUndo={!!history.current.past.length} canRedo={!!history.current.future.length} onClose={()=>{setAnnotating(false);setEffectId(null);setAnnotationId(null);}}/></div>}
 
           {editing && capabilities.videoEffectsEditing && !playing && effectId && !selectedSticker && <VideoEffectsOverlay transform={previewTransform} sourceSize={sourceSize} effects={effects} onChange={changeEffects} selectedId={effectId} onSelect={setEffectId} time={time} duration={duration} disabled={busy} />}
-          {editing&&capabilities.videoAnnotationsEditing&&!playing&&!annotating&&<VideoEffectsOverlay transform={previewTransform} regionLabel={t("Sticker")} effects={stickers.map(item=>({...item,kind:"mask"}))} selectedId={effectId} onSelect={id=>{video.current?.pause();previewing.current=false;setEffectId(id);setAnnotationId(null);}} time={time} duration={duration} disabled={busy} onChange={(next,transient)=>{const rects=new Map(next.map(item=>[item.id,item]));apply({...docRef.current,stickers:docRef.current.stickers.map(item=>{const rect=rects.get(item.id);return rect?{...item,x:rect.x,y:rect.y,width:rect.width,height:rect.height}:item;})},transient);}}/>}
+          {editing&&capabilities.videoAnnotationsEditing&&!playing&&!annotating&&<VideoEffectsOverlay transform={previewTransform} regionLabel={t("Sticker")} effects={stickers.map(item=>({...item,kind:"mask"}))} selectedId={effectId} onSelect={id=>{stopPreview();setEffectId(id);setAnnotationId(null);}} time={time} duration={duration} disabled={busy} onChange={(next,transient)=>{const rects=new Map(next.map(item=>[item.id,item]));apply({...docRef.current,stickers:docRef.current.stickers.map(item=>{const rect=rects.get(item.id);return rect?{...item,x:rect.x,y:rect.y,width:rect.width,height:rect.height}:item;})},transient);}}/>}
         </div>
 
       </div>
@@ -799,7 +858,7 @@ export function VideoTrimPlayer(props: { id: string; src: string; mediaRevision?
           const current=docRef.current,selected=current.annotations.find(item=>item.id===selectedAnnotation.id);if(!selected)return;
           const next={...selected,[edge]:value};if(!Number.isFinite(value)||next.start<0||next.end>duration||next.end-next.start<.05-1e-9)return;apply({...current,annotations:current.annotations.map(item=>item.id===next.id?next:item)});setAnnotationRevision(v=>v+1);
         }}/></label>)}</details><button type="button" className="kiri-button kiri-button--secondary" disabled={busy} onClick={()=>{commitAnnotation.current?.();apply({...docRef.current,annotations:docRef.current.annotations.filter(item=>item.id!==selectedAnnotation.id)});setAnnotationId(null);setAnnotationRevision(v=>v+1);}}><Trash2 size={14}/>{t("Delete annotation")}</button></>}
-        </section>:capabilities.videoEffectsEditing?<VideoEffectsControls segments={segments} sourceSize={sourceSize} effects={effects} onChange={changeEffects} selectedId={effectId} onSelect={id=>{video.current?.pause();previewing.current=false;setEffectsOpen(true);setEffectId(id);}} time={time} duration={duration} disabled={busy} onSeek={seek} />:null}</aside>}
+        </section>:capabilities.videoEffectsEditing?<VideoEffectsControls segments={segments} sourceSize={sourceSize} effects={effects} onChange={changeEffects} selectedId={effectId} onSelect={id=>{stopPreview();setEffectsOpen(true);setEffectId(id);}} time={time} duration={duration} disabled={busy} onSeek={seek} />:null}</aside>}
     </div>
     {!editing&&!props.suspended&&<VideoPlaybackControls video={video}/>}
     {editing&&<><div className="kiri-video-timeline-divider" role="separator" aria-label={t("Timeline height")} aria-orientation="horizontal" aria-valuemin={160} aria-valuemax={360} aria-valuenow={laneHeight} aria-valuetext={t("Timeline height") + `: ${laneHeight}`} tabIndex={0} onPointerDown={resizeTimeline} onDoubleClick={()=>setTimelineHeight(null)} onKeyDown={event=>{if(["ArrowUp","ArrowDown"].includes(event.key)){event.preventDefault();event.stopPropagation();setTimelineHeight(Math.max(160,Math.min(360,(container.current?.clientHeight??700)*.45,laneHeight+(event.key==="ArrowUp"?20:-20))));}}}/><section className="kiri-video-timeline" aria-label={t("Video timeline")} style={{height:laneHeight}}>
