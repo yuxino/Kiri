@@ -40,7 +40,7 @@ jobs:
       # Match the existing renderer QA runtime; no app dependency or browser
       # version is installed into the user's Tauri application.
       - run: python -m pip install playwright==1.55.0
-      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python -m playwright install --with-deps ${{ matrix.os == 'windows-latest' && matrix.browser == 'chromium' && '--only-shell chromium' || matrix.browser }}
       - run: python scripts/qa/shortcut-settings-ui.py --browser ${{ matrix.browser }}
         env:
           KIRI_SHORTCUT_QA_OUT: ${{ runner.temp }}/shortcut-layout-review
