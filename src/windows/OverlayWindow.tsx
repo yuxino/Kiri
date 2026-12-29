@@ -472,6 +472,9 @@ export function OverlayWindow() {
       }
       setCompleting(true);
       setAnnotationError(null);
+      const failureMessage = destination === "copy-only"
+        ? "Couldn't copy the screenshot. Try again."
+        : "Couldn't save the screenshot. Try again.";
       let confirmed = false;
       try {
         const canvas = canvasRef.current;
@@ -485,6 +488,8 @@ export function OverlayWindow() {
         }
         const result = await canvas.exportResult();
         if (!result) {
+          // Keep a more specific validation error reported by the canvas.
+          setAnnotationError(error => error ?? failureMessage);
           reportFrontend("complete: exportResult returned no data");
           return;
         }
@@ -497,9 +502,7 @@ export function OverlayWindow() {
         await getCurrentWindow().close();
       } catch (error) {
         reportFrontend(`confirm_capture rejected: ${String(error)}`);
-        if (!confirmed) setAnnotationError(destination === "copy-only"
-          ? "Couldn't copy the screenshot. Try again."
-          : "Couldn't save the screenshot. Try again.");
+        if (!confirmed) setAnnotationError(failureMessage);
       } finally {
         completionLock.release();
         setCompleting(false);
