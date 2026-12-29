@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use image::{ImageFormat, RgbaImage};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::capture::scroll::{self, ScrollSource};
@@ -924,7 +924,10 @@ impl Stitcher {
             detail_follows_top: true,
         })
     }
-    fn accept(&mut self, frame: ScrollFrame, session: &Session) -> Result<(), String> {
+    fn accept(&mut self, mut frame: ScrollFrame, session: &Session) -> Result<(), String> {
+        if let Some(bridge) = frame.bridge.take() {
+            self.accept(*bridge, session)?;
+        }
         if frame.sequence <= self.last_sequence
             || self
                 .last_captured_at
@@ -1041,10 +1044,49 @@ fn run(
     let preview = if compact {
         None
     } else {
-        preview_worker(Arc::clone(session))
+        preview_worker(app.clone(), Arc::clone(session))
     };
     let mut last_preview = Instant::now() - Duration::from_secs(1);
+    let mut expedited = None;
     let mut detail_key = None;
+    let mut refresh_detail = |stitcher: &Stitcher, final_frame: bool| {
+        let (origin, preview_interval) = {
+            let status = session.status.lock().unwrap();
+            (status.content_origin, status.preview_interval())
+        };
+        let region = detail_region(
+            stitcher.document.dimensions(),
+            stitcher.document.viewport(),
+            stitcher.detail_follows_top,
+        );
+        let next_detail_key = region.map(|region| (stitcher.revision, origin, region));
+        if next_detail_key != detail_key
+            && (final_frame || last_preview.elapsed() >= preview_interval)
+        {
+            if let Some(sender) = preview.as_ref() {
+                let submitted = sender.try_submit(|| {
+                    region.and_then(|region| {
+                        stitcher
+                            .document
+                            .preview_region(0, region.top, region.width, region.height)
+                            .map(|image| DetailFrame {
+                                revision: stitcher.revision,
+                                left: 0,
+                                top: origin + i64::from(region.top),
+                                display_scale: capture.display.backing_scale,
+                                image,
+                            })
+                    })
+                });
+                last_preview = Instant::now();
+                if submitted {
+                    detail_key = next_detail_key;
+                    return true;
+                }
+            }
+        }
+        false
+    };
     let mut source_started = Instant::now();
     let mut frozen = false;
     let mut source_failed = false;
@@ -1119,40 +1161,18 @@ fn run(
         } else {
             std::thread::sleep(Duration::from_millis(25));
         }
-        let (origin, preview_interval) = {
-            let status = session.status.lock().unwrap();
-            (status.content_origin, status.preview_interval())
-        };
-        let region = detail_region(
-            stitcher.document.dimensions(),
-            stitcher.document.viewport(),
-            stitcher.detail_follows_top,
-        );
-        let next_detail_key = region.map(|region| (stitcher.revision, origin, region));
-        if next_detail_key != detail_key && last_preview.elapsed() >= preview_interval {
-            if let Some(sender) = preview.as_ref() {
-                let submitted = sender.try_submit(|| {
-                    region.and_then(|region| {
-                        stitcher
-                            .document
-                            .preview_region(0, region.top, region.width, region.height)
-                            .map(|image| DetailFrame {
-                                revision: stitcher.revision,
-                                left: 0,
-                                top: origin + i64::from(region.top),
-                                display_scale: capture.display.backing_scale,
-                                image,
-                            })
-                    })
-                });
-                if submitted {
-                    detail_key = next_detail_key;
-                }
-            }
-            last_preview = Instant::now();
-        }
-        let request = {
+        let (request, early) = {
             let mut requests = session.requests.lock().unwrap();
+            // Cancel may have arrived while the last batch was stitching.
+            if requests.cancelled {
+                return None;
+            }
+            // Use the existing settling period for one unthrottled crop per
+            // finish. A busy encoder can try again on the next drain.
+            let early = requests.finish.as_ref().and_then(|request| {
+                (queue_empty && !frozen && stitcher.connected && !request.allow_partial)
+                    .then_some(request.since)
+            });
             let ready = requests.finish.as_ref().is_some_and(|request| {
                 request.since.elapsed() >= Duration::from_millis(150)
                     && queue_empty
@@ -1163,12 +1183,13 @@ fn run(
                         || stitcher.last_motion.elapsed() >= Duration::from_millis(100)
                         || request.since.elapsed() >= Duration::from_millis(1500))
             });
-            if ready {
-                requests.finish.take()
-            } else {
-                None
-            }
+            let request = if ready { requests.finish.take() } else { None };
+            (request, early)
         };
+        let expedite = early.is_some() && early != expedited;
+        if refresh_detail(&stitcher, expedite) && expedite {
+            expedited = early;
+        }
         let Some(request) = request else {
             continue;
         };
@@ -1243,6 +1264,11 @@ fn run(
             session.requests.lock().unwrap().finish_failed();
             let _ = request.reply.send(Err(RECONNECT.into()));
             continue;
+        }
+        // The last accepted crop may still be rate-limited when capture
+        // stops. Offer it once after draining, without waiting for the encoder.
+        if !request.allow_partial {
+            refresh_detail(&stitcher, true);
         }
         let Some(image) = stitcher.document.image() else {
             let mut status = session.status.lock().unwrap();
@@ -1438,7 +1464,7 @@ impl PreviewSender {
     }
 }
 
-fn preview_worker(session: Arc<Session>) -> Option<PreviewSender> {
+fn preview_worker(app: AppHandle, session: Arc<Session>) -> Option<PreviewSender> {
     // One reserved job, including the running encoder. The visible native
     // region has a fixed pixel budget and never clones the entire long image.
     let (sender, receiver) = mpsc::sync_channel::<DetailFrame>(1);
@@ -1449,8 +1475,27 @@ fn preview_worker(session: Arc<Session>) -> Option<PreviewSender> {
         .spawn(move || {
             for frame in receiver {
                 let detail = encode_detail(frame);
-                publish_preview(&mut session.status.lock().unwrap(), detail);
+                // A running encode can outlive the panel that requested it.
+                if session.closing.load(Ordering::Acquire)
+                    || session.requests.lock().unwrap().cancelled
+                {
+                    worker_available.store(true, Ordering::Release);
+                    break;
+                }
+                let wake = {
+                    let mut status = session.status.lock().unwrap();
+                    let previous = status.preview_sequence;
+                    publish_preview(&mut status, detail);
+                    (previous != status.preview_sequence
+                        && matches!(status.phase, "finishing" | "saving"))
+                    .then_some(status.preview_sequence)
+                };
                 worker_available.store(true, Ordering::Release);
+                // Wake only the owning panel. Pixels still travel through the
+                // normal, session-checked status read, never through events.
+                if let Some(sequence) = wake {
+                    let _ = app.emit_to(PANEL, "scroll-preview-ready", (session.id, sequence));
+                }
             }
         })
         .ok()
@@ -2541,7 +2586,8 @@ mod tests {
         assert!(stitcher.first_frame_timed_out(Duration::from_secs(9)));
         let pixels = vec![127; 32 * 64 * 4];
         let make_frame = || ScrollFrame {
-            pixels: pixels.clone(),
+            bridge: None,
+            pixels: pixels.clone().into(),
             width: 32,
             height: 64,
             stride: 128,
@@ -2599,7 +2645,8 @@ mod tests {
                 pixel.swap(0, 2);
             }
             ScrollFrame {
-                pixels,
+                bridge: None,
+                pixels: pixels.into(),
                 width,
                 height,
                 stride: width as usize * 4,
@@ -2661,7 +2708,7 @@ mod tests {
         let last_motion = stitcher.last_motion;
         for sequence in 2..=3 {
             let mut flicker = frame_at(180, sequence);
-            flicker.pixels[0] ^= 128;
+            Arc::make_mut(&mut flicker.pixels)[0] ^= 128;
             stitcher.accept(flicker, &session).unwrap();
             assert!(stitcher.document.stationary_rejection());
             assert!(stitcher.connected);
@@ -2673,7 +2720,8 @@ mod tests {
     #[test]
     fn raw_frame_conversion_respects_stride_and_odd_dimensions() {
         let image = rgba(ScrollFrame {
-            pixels: vec![3, 2, 1, 0, 6, 5, 4, 0, 9, 8, 7, 0, 99, 99, 99, 99],
+            bridge: None,
+            pixels: vec![3, 2, 1, 0, 6, 5, 4, 0, 9, 8, 7, 0, 99, 99, 99, 99].into(),
             width: 3,
             height: 1,
             stride: 16,

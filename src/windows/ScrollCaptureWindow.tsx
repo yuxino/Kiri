@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type ScrollCaptureStatusDto } from "../lib/ipc";
 import { t } from "../i18n";
 import { KiriIcon } from "../components/KiriIcons";
@@ -90,6 +91,8 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     let knownPreview: number | null = null;
+    let reading = false;
+    let wakeSequence = 0;
     let quietReads = 0;
     let lastRevision = -1;
     let lastTop = 0;
@@ -98,7 +101,9 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
       timer = undefined;
     };
     const poll = async () => {
-      if (disposed || settled.current) return;
+      if (disposed || settled.current || reading) return;
+      reading = true;
+      wakeSequence = 0;
       const recoveryAtRequest = recoveryError.current;
       try {
         const next = await api.scrollCaptureStatus(sessionId, knownPreview);
@@ -126,19 +131,40 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
         failures++;
         if (failures >= 3) setPollFailed(true);
       } finally {
+        reading = false;
+        // Coalesce notifications while a status read is in flight. A single
+        // follow-up is enough, even if the previous request failed.
+        if (!disposed && !settled.current && wakeSequence > (knownPreview ?? 0)) {
+          void poll();
+          return;
+        }
         // A slow capture or image encode never creates overlapping requests.
         const delay = failures || quietReads >= 6 ? IDLE_INTERVAL_MS : STATUS_INTERVAL_MS;
         if (!disposed && !settled.current) timer = setTimeout(() => void poll(), delay);
       }
     };
+    let unlisten: (() => void) | undefined;
+    if (sessionId && !compact) {
+      void getCurrentWindow().listen<[string, number]>("scroll-preview-ready", ({ payload }) => {
+        const [id, sequence] = payload;
+        if (disposed || settled.current || id !== sessionId || sequence <= (knownPreview ?? 0)) return;
+        stopPolling.current();
+        if (reading) wakeSequence = Math.max(wakeSequence, sequence);
+        else void poll();
+      }).then(off => {
+        if (disposed) off();
+        else unlisten = off;
+      }).catch(() => { /* Regular polling remains available. */ });
+    }
     if (sessionId) void poll();
     else setPollFailed(true);
     return () => {
       disposed = true;
       mounted.current = false;
+      unlisten?.();
       stopPolling.current();
     };
-  }, [sessionId]);
+  }, [sessionId, compact]);
 
   useLayoutEffect(() => {
     if (presentationRef.current.sessionId === sessionId) return;
