@@ -669,7 +669,7 @@
   .kiri-settings-section__heading { align-items: flex-start; }
 }
 
-.kiri-language-select:hover:not(:disabled) { background: var(--kiri-card); border-color: var(--kiri-secondary-label); }
+.kiri-language-select:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--kiri-card); border-color: var(--kiri-secondary-label); }
 .kiri-language-menu { box-sizing: border-box; background: var(--kiri-card); color: var(--kiri-label); border-color: var(--kiri-surface-border); font-size: 14px; box-shadow: 0 4px 14px #0002; }
 .kiri-language-menu .kiri-choice-option { padding: 9px 10px; min-height: 36px; }
 .kiri-language-menu .kiri-choice-option:hover,

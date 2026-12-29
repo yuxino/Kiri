@@ -54,8 +54,13 @@ const label = (shortcut: string) => {
   return [...modifiers.filter(([name]) => parts.includes(name)).map(tokens => tokens[mac ? 1 : 2]),
     key].join(mac ? "" : "+");
 };
+let finishPendingLanguageSave: (() => void) | undefined;
 const qa = {
   editing: false,
+  deferLanguageSave: false,
+  languageSavePending: false,
+  languageWrites: 0,
+  finishLanguageSave() { finishPendingLanguageSave?.(); finishPendingLanguageSave = undefined; },
   failNext: "",
   calls: [] as Array<{command: string; payload: unknown}>,
   snapshot,
@@ -81,6 +86,13 @@ mockIPC((command, payload) => {
     return snapshot();
   }
   switch (command) {
+    case "set_language":
+      qa.languageWrites++;
+      if (!qa.deferLanguageSave) return;
+      qa.languageSavePending = true;
+      return new Promise<void>(resolve => {
+        finishPendingLanguageSave = () => { qa.languageSavePending = false; resolve(); };
+      });
     case "get_shortcut_settings": return snapshot();
     case "set_capture_shortcut_editing": qa.editing = !!data.editing; return;
     case "get_ocr_provider_settings": return {schemaVersion: 1, activeEngine: {kind: "local"}, profiles: []};
