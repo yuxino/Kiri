@@ -1699,6 +1699,98 @@ async fn import_clipboard_image(app: AppHandle) -> Result<AssetDto, String> {
     }).await.map_err(|_| "Clipboard image import stopped unexpectedly.".to_string())?
 }
 
+// A native reader may still deny deletion on Windows. Keep the original
+// end-of-scope cleanup attempt if early removal fails.
+fn release_export_snapshot(snapshot: &mut tempfile::TempPath) {
+    if std::fs::remove_file(&*snapshot).is_ok() {
+        snapshot.disable_cleanup(true);
+    }
+}
+
+#[cfg(test)]
+mod export_snapshot_tests {
+    use super::release_export_snapshot;
+
+    #[test]
+    fn release_before_import_does_not_delete_a_reused_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut snapshot = tempfile::NamedTempFile::new_in(dir.path()).unwrap().into_temp_path();
+        let path = snapshot.to_path_buf();
+        release_export_snapshot(&mut snapshot);
+        assert!(!path.try_exists().unwrap());
+        std::fs::write(&path, b"replacement").unwrap();
+        drop(snapshot);
+        assert_eq!(std::fs::read(path).unwrap(), b"replacement");
+    }
+
+    #[test]
+    fn save_errors_clean_up_output_and_retry_a_failed_snapshot_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        let output = dir.path().join("output");
+        let held = dir.path().join("held");
+        let library = dir.path().join("library");
+        std::fs::create_dir(&library).unwrap();
+
+        for busy in [false, true] {
+            for cancel in [false, true] {
+                let save = || -> std::io::Result<()> {
+                    std::fs::write(&source, b"snapshot")?;
+                    let mut snapshot = tempfile::TempPath::try_from_path(&source)?;
+                    std::fs::write(&output, b"rendered")?;
+                    let rendered = tempfile::TempPath::try_from_path(&output)?;
+                    if busy {
+                        // A directory forces remove_file to fail even on Unix.
+                        std::fs::rename(&source, &held)?;
+                        std::fs::create_dir(&source)?;
+                    }
+                    release_export_snapshot(&mut snapshot);
+                    if busy {
+                        std::fs::remove_dir(&source)?;
+                        std::fs::rename(&held, &source)?;
+                    }
+                    assert_eq!(source.try_exists()?, busy);
+                    assert_eq!(std::fs::read(&rendered)?, b"rendered");
+                    if cancel {
+                        return Err(std::io::ErrorKind::Interrupted.into());
+                    }
+                    // Import into a missing destination directory must fail.
+                    std::fs::copy(&rendered, library.join("missing/video.mp4"))?;
+                    Ok(())
+                };
+                let expected = if cancel {
+                    std::io::ErrorKind::Interrupted
+                } else {
+                    std::io::ErrorKind::NotFound
+                };
+                assert_eq!(save().unwrap_err().kind(), expected);
+                assert!(!source.try_exists().unwrap());
+                assert!(!output.try_exists().unwrap());
+                assert!(!held.try_exists().unwrap());
+                assert!(std::fs::read_dir(&library).unwrap().next().is_none());
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn busy_snapshot_is_retried_on_scope_exit() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut snapshot = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+        let path = snapshot.to_path_buf();
+        let reader = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ, without FILE_SHARE_DELETE
+            .open(&path)
+            .unwrap();
+        release_export_snapshot(&mut snapshot);
+        assert!(path.try_exists().unwrap());
+        drop(reader);
+        drop(snapshot);
+        assert!(!path.try_exists().unwrap());
+    }
+}
+
 #[tauri::command]
 pub async fn export_video_copy(
     window: WebviewWindow,
@@ -1777,7 +1869,7 @@ pub async fn export_video_copy(
             };
             let source_length = source.metadata()?.len();
             stage = ExportStage::Snapshot;
-            let snapshot = crate::video_export::prepare_export_source(
+            let mut snapshot = crate::video_export::prepare_export_source(
                 &mut source,
                 source_length,
                 &control,
@@ -1795,6 +1887,7 @@ pub async fn export_video_copy(
                 )?;
             // RAII also removes the finished temporary export on import failure.
             let output = tempfile::TempPath::try_from_path(path)?;
+            release_export_snapshot(&mut snapshot);
             stage = ExportStage::Save;
             let exported = {
                 let mut context = state.library.lock().unwrap();

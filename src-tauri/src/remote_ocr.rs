@@ -204,7 +204,11 @@ struct ImageUrl {
 }
 
 fn build_request_body<'a>(model: &'a str, png: &[u8]) -> ChatCompletionRequest<'a> {
-    let encoded = BASE64_STANDARD.encode(png);
+    const PREFIX: &str = "data:image/png;base64,";
+    let encoded_len = base64::encoded_len(png.len(), true).expect("validated PNG size");
+    let mut url = String::with_capacity(PREFIX.len() + encoded_len);
+    url.push_str(PREFIX);
+    BASE64_STANDARD.encode_string(png, &mut url);
     ChatCompletionRequest {
         model,
         messages: [ChatMessage {
@@ -212,9 +216,7 @@ fn build_request_body<'a>(model: &'a str, png: &[u8]) -> ChatCompletionRequest<'
             content: [
                 ChatContent::Text { text: OCR_PROMPT },
                 ChatContent::ImageUrl {
-                    image_url: ImageUrl {
-                        url: format!("data:image/png;base64,{encoded}"),
-                    },
+                    image_url: ImageUrl { url },
                 },
             ],
         }],
@@ -374,6 +376,51 @@ mod tests {
             value["messages"][0]["content"][1]["image_url"]["url"],
             format!("data:image/png;base64,{}", BASE64_STANDARD.encode(png))
         );
+    }
+
+    #[test]
+    fn data_url_preserves_png_bytes_across_padding_and_chunk_boundaries() {
+        let model = "视觉🔍";
+        for len in [8, 9, 10, 767, 768, 769, 4095, 4096, 4097] {
+            let mut png = PNG_SIGNATURE.to_vec();
+            png.extend((png.len()..len).map(|i| i as u8));
+            validate_png(&png).unwrap();
+            let body = build_request_body(model, &png);
+            assert_eq!(body.model, model);
+            let ChatContent::ImageUrl { image_url } = &body.messages[0].content[1] else {
+                panic!("missing image URL");
+            };
+            let encoded = image_url
+                .url
+                .strip_prefix("data:image/png;base64,")
+                .unwrap();
+            assert_eq!(encoded.len(), 4 * len.div_ceil(3));
+            assert_eq!(BASE64_STANDARD.decode(encoded).unwrap(), png);
+        }
+    }
+
+    #[test]
+    fn data_url_respects_png_input_limits() {
+        assert_eq!(validate_png(&[]), Err(RemoteOcrError::InvalidImage));
+        let mut png = vec![0xff; MAX_PNG_BYTES + 1];
+        png[..PNG_SIGNATURE.len()].copy_from_slice(PNG_SIGNATURE);
+        assert_eq!(validate_png(&png), Err(RemoteOcrError::ImageTooLarge));
+        png.pop();
+        validate_png(&png).unwrap();
+        let body = build_request_body("vision", &png);
+        let ChatContent::ImageUrl { image_url } = &body.messages[0].content[1] else {
+            panic!("missing image URL");
+        };
+        let encoded = image_url
+            .url
+            .strip_prefix("data:image/png;base64,")
+            .unwrap();
+        assert_eq!(encoded.len(), 4 * MAX_PNG_BYTES.div_ceil(3));
+        png.fill(0);
+        let written = BASE64_STANDARD.decode_slice(encoded, &mut png).unwrap();
+        assert_eq!(written, MAX_PNG_BYTES);
+        assert!(png.starts_with(PNG_SIGNATURE));
+        assert!(png[PNG_SIGNATURE.len()..].iter().all(|&byte| byte == 0xff));
     }
 
     #[test]
