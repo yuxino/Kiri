@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: shortcut-layout-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: shortcut-layout-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   layout:
@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: 'pnpm'
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -40,6 +41,16 @@ jobs:
       # Match the existing renderer QA runtime; no app dependency or browser
       # version is installed into the user's Tauri application.
       - run: python -m pip install playwright==1.55.0
+      # The Ubuntu Azure mirror stalled a WebKit dependency install for over
+      # nine minutes; the browser itself downloaded in under two seconds.
+      # Match the official HTTPS archive used by the native Linux build.
+      - name: Use Ubuntu archive for Playwright system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo sed -i -E \
+            -e 's|mirror\+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu/|g' \
+            -e 's|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+            /etc/apt/sources.list.d/ubuntu.sources
       - run: python -m playwright install --with-deps ${{ matrix.os == 'windows-latest' && matrix.browser == 'chromium' && '--only-shell chromium' || matrix.browser }}
       - run: python scripts/qa/shortcut-settings-ui.py --browser ${{ matrix.browser }}
         env:
