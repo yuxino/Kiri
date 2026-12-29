@@ -1179,8 +1179,12 @@ fn append_error_log(message: &str, recovery: Option<RecoveryAction>) {
         Some(RecoveryAction::AuthorizeScreenshot) => " [authorizeScreenshot]",
         None => "",
     };
+    #[cfg(not(windows))]
     use std::io::Write;
     let line = format!("{} {}{}\n", now_rfc3339(), message, recovery);
+    #[cfg(windows)]
+    let result = crate::diagnostics::append_windows_error(&path, line.as_bytes());
+    #[cfg(not(windows))]
     let mut file = match std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -1192,7 +1196,9 @@ fn append_error_log(message: &str, recovery: Option<RecoveryAction>) {
             return;
         }
     };
-    if let Err(error) = file.write_all(line.as_bytes()) {
+    #[cfg(not(windows))]
+    let result = file.write_all(line.as_bytes());
+    if let Err(error) = result {
         log::warn!("[error] could not append to {path:?}: {error}");
     }
 }
