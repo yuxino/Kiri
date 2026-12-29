@@ -462,7 +462,7 @@ export const api = {
   copySupportInfo: () => invoke<void>("copy_support_info"),
   openSupportFolder: (folder: "settings" | "logs" | "errors" | "temporary") => invoke<void>("open_support_folder", { folder }),
   openProjectPage: () => invoke<void>("open_project_page"),
-  copyText: (text: string) => invoke<void>("copy_text", { text }),
+  copyText: (captureId: string, text: string) => invoke<void>("copy_text", { captureId, text }),
   copyCaptureColor: (hex: string) => invoke<void>("copy_capture_color", { hex }),
   getOcrProviderSettings: () =>
     invoke<OcrProviderSettingsDto>("get_ocr_provider_settings"),
