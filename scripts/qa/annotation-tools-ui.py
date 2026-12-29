@@ -458,6 +458,37 @@ async def placement_setup(browser, surface):
         raise
 
 
+async def overlay_export_failure_case(browser, report):
+    context, page, errors, source_hash, empty_hash = await placement_setup(browser, "overlay")
+    try:
+        await page.get_by_role("button", name="Rectangle (R)", exact=True).click()
+        await placement_drag(page, await placement_point(page, .18, .27), await placement_point(page, .36, .42))
+        await page.mouse.click(**await placement_point(page, .12, .82))
+        pixels = await placement_canvas_hash(page)
+        assert pixels != empty_hash
+        for shortcut, message in [("Enter", "Couldn't save the screenshot. Try again."),
+                                  ("Shift+Enter", "Couldn't copy the screenshot. Try again.")]:
+            # A failed PNG encoder calls the callback with null. Fail one export only.
+            await page.evaluate("""() => {
+              const original = HTMLCanvasElement.prototype.toBlob;
+              HTMLCanvasElement.prototype.toBlob = function(callback) {
+                HTMLCanvasElement.prototype.toBlob = original;
+                setTimeout(() => callback(null), 0);
+              };
+            }""")
+            await page.keyboard.press(shortcut)
+            await page.get_by_role("alert").get_by_text(message, exact=True).wait_for(timeout=3000)
+            assert await page.evaluate("__annotationToolsQa.exports.length") == 0
+            assert await placement_canvas_hash(page) == pixels
+        document = await placement_export(page, "overlay", source_hash)
+        assert [mark["kind"] for mark in document["marks"]] == ["rectangle"]
+        assert await page.get_by_role("alert").count() == 0
+        assert not errors, errors
+        report["overlayExportFailure"] = {"save": True, "copyOnly": True, "retry": True}
+    finally:
+        await context.close()
+
+
 async def ocr_annotation_round_trip(browser, report):
     context, page, errors, source_hash, _ = await placement_setup(browser, "overlay")
     try:
@@ -822,6 +853,7 @@ async def verify():
             await callout_pointer_case(browser, report)
             await anchored_label_case(browser, report)
             await ocr_annotation_round_trip(browser, report)
+            await overlay_export_failure_case(browser, report)
             await finish_before_placement_cases(browser, report)
             await deletion_cases(browser, report)
             await browser.close()
