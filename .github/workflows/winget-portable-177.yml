@@ -1,0 +1,398 @@
+name: Verify Kiri 1.7.7 portable manifests
+on:
+  push:
+    branches: [qa/winget-portable-177-client]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'yuxino/Kiri' && github.event.created &&
+      !github.event.deleted && github.ref == 'refs/heads/qa/winget-portable-177-client'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /manifests/y/yuxino/Kiri/Portable/1.7.7/
+            /.github/workflows/winget-portable-177.yml
+      - name: Validate pinned manifests and verify portable registration without launching Kiri
+        shell: python -I -B {0}
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          PINNED_APPX_UPDATE: |
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            $release = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320/'
+            $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+            $tool = Get-ChildItem -Path "$sdk\10.*\x64\signtool.exe" -File |
+                Sort-Object -Property FullName -Descending | Select-Object -First 1
+            if (!$tool) { exit 10 }
+            function Read-ReleaseFile([string]$name, [string]$digest) {
+                $path = Join-Path $PWD $name
+                Invoke-WebRequest -UseBasicParsing -Uri ($release + $name) -OutFile $path -TimeoutSec 120
+                if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $digest) { exit 11 }
+                return $path
+            }
+            function Confirm-SignedFile([string]$path) {
+                & $tool.FullName verify /pa /all $path | Out-Null
+                if ($LASTEXITCODE -ne 0) { exit 12 }
+            }
+            $meta = Read-ReleaseFile 'DesktopAppInstaller_Dependencies.json' 'aa5690c80f91a5000d3145dee8d0cffd4ceb3b349944d963513863fd41583c7f'
+            $deps = @( (Get-Content -Raw -LiteralPath $meta | ConvertFrom-Json).Dependencies )
+            if (!$deps.Count) { exit 13 }
+            $missing = @()
+            foreach ($d in $deps) {
+                if ($d.Name -notmatch '^Microsoft\.[A-Za-z0-9.-]+$' -or
+                    $d.Version -notmatch '^\d+\.\d+\.\d+\.\d+$') { exit 13 }
+                $ready = @(Get-AppxPackage -Name $d.Name -PackageTypeFilter Framework |
+                    Where-Object { $_.Architecture -eq 'X64' -and $_.Status -eq 'Ok' -and
+                        $_.PublisherId -eq '8wekyb3d8bbwe' -and $_.SignatureKind -in 'Store','System' -and
+                        [version]$_.Version -ge [version]$d.Version })
+                if (!$ready.Count) { $missing += ('{0}_{1}_x64.appx' -f $d.Name, $d.Version) }
+            }
+            $bundle = Read-ReleaseFile 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle' 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c'
+            Confirm-SignedFile $bundle
+            $params = @{Path=$bundle; ErrorAction='Stop'}
+            if ($missing.Count) {
+                $zip = Read-ReleaseFile 'DesktopAppInstaller_Dependencies.zip' '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0'
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+                try {
+                    $paths = @()
+                    foreach ($file in $missing) {
+                        $entries = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -eq "x64/$file" })
+                        if ($entries.Count -ne 1) { exit 14 }
+                        $path = Join-Path $PWD $file
+                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $path)
+                        Confirm-SignedFile $path
+                        $paths += $path
+                    }
+                    $params.DependencyPath = $paths
+                } finally { $archive.Dispose() }
+            }
+            Add-AppxPackage @params
+        run: |
+          from hashlib import sha256
+          import ctypes as ct
+          import json, os, re, stat, subprocess, sys, tempfile, winreg
+          from ctypes import wintypes as wt
+          from pathlib import Path
+
+          # Do not print paths, environment contents, child output or tracebacks.
+          def redact(kind, error, trace):
+              print("Stopped:", "timeout" if kind is subprocess.TimeoutExpired else "unexpected error",
+                    flush=True)
+
+          sys.excepthook = redact
+
+          def require(ok, reason):
+              if not ok:
+                  raise SystemExit(reason)
+
+          require(os.environ["RUNNER_OS"] == "Windows" and ct.sizeof(ct.c_void_p) == 8
+                  and os.environ["HOST_KIND"] == "github-hosted" and os.environ["RUNNER_ARCH"] == "X64"
+                  and os.environ["GITHUB_RUN_ATTEMPT"] == "1", "Requires the first hosted x64 attempt")
+          base = "bcf39b572c307d30c4beff77c2eea1a9abd7ddb2"
+          source = "manifests/y/yuxino/Kiri/Portable/1.7.7/"
+          pins = {
+              "yuxino.Kiri.Portable.installer.yaml": "a8af04eed064fd81ee088cf1a461749f0bb1ef96961d94d0224fc8c3018d6268",
+              "yuxino.Kiri.Portable.locale.en-US.yaml": "caf9cf0ca80c262f21f11066ac871f89080ecfe04901bd5330b441f7a8f1ccbc",
+              "yuxino.Kiri.Portable.locale.zh-CN.yaml": "8f3b66e0b22a97fa9057d464ee418c638e67c18585efa40e4e347bc0a5b4f4f1",
+              "yuxino.Kiri.Portable.yaml": "92bcb7f31e96c774aaea11a67b312ba6c7d7058fc6a2f67a8b0edd2e71bd0f54",
+          }
+          payload = {
+              "kiri.exe": "56750f7fb001020550625491481254b7726a280cf62c0cdb6da78a64d09e3e85",
+              "kiri.portable": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "ocr-runtime/LICENSE": "ff63d2d59027b11a236e5e797ece0a7c2bb8ffeacd98cd6ff2877a34911c7d32",
+              "ocr-runtime/NOTICE.txt": "09475168e3ad8282caf5bf790ab42778a6fb8528633c52b8229bfe9c98ae86e6",
+              "ocr-runtime/PP-OCRv6_small_det.mnn": "2c6277abbbddb4c77a790f4650cdd7f8ab33512db38fac372ed5471538070619",
+              "ocr-runtime/PP-OCRv6_small_rec.mnn": "ed59cc294fe2d564bd64f929b5356b70abd0977f99e7e60e3b08cfeef4ef72be",
+              "ocr-runtime/nbocr.exe": "11e8ca14a406f20cc1545b8c4e15a0117a45ea9b5224376407f9b7237102a527",
+              "ocr-runtime/ppocr_keys_v6_small.txt": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
+          }
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], stdin=subprocess.DEVNULL,
+                                             stderr=subprocess.PIPE, timeout=45)
+
+          require(git("rev-list", "--parents", "-n", "1", "HEAD").decode().split()
+                  == [os.environ["GITHUB_SHA"], base], "Unexpected commit or parent")
+          require(set(git("diff", "--no-renames", "--name-only", base, "HEAD").decode().splitlines())
+                  == {source + f for f in pins} | {".github/workflows/winget-portable-177.yml"},
+                  "Expected exactly the four manifests and the QA workflow")
+          folder = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"]))
+          for name, expected in pins.items():
+              data = git("show", "HEAD:" + source + name)
+              require(sha256(data).hexdigest() == expected, "Manifest bytes changed")
+              (folder / name).write_bytes(data)
+
+          local = Path(os.environ["LOCALAPPDATA"]) / "Microsoft"
+          client = local / "WindowsApps" / "winget.exe"
+
+          system = Path(os.environ["SystemRoot"]) / "System32"
+          identity = r"""
+          $ErrorActionPreference = 'Stop'
+          $app = @(Get-AppxPackage -Name Microsoft.DesktopAppInstaller -PackageTypeFilter Main)
+          if ($app.Count -ne 1) { exit 1 }
+          $p = $app[0]
+          if ($p.PackageFamilyName -cne 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe' -or
+              $p.PublisherId -cne '8wekyb3d8bbwe' -or $p.Status -ne 'Ok' -or
+              $p.SignatureKind -notin 'Store','System' -or $p.IsDevelopmentMode -ne $false -or
+              $p.Architecture -ne 'X64') { exit 2 }
+          $m = Get-AppxPackageManifest -Package $p.PackageFullName
+          if ($m.SelectNodes("//*[local-name()='ExecutionAlias' and @Alias='winget.exe']").Count -ne 1) { exit 3 }
+          $a = Get-Command -Name winget.exe -CommandType Application -All
+          if (@($a).Count -ne 1 -or $a[0].Source -ne "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe") { exit 4 }
+          [Console]::Write($p.Version.ToString())
+          """
+          def winget(*args):
+              result = subprocess.run([str(client), *args], stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+              print(args[0], "exit", hex(result.returncode & 0xffffffff), flush=True)
+              require(result.returncode == 0, "WinGet stopped; do not retry or override")
+              return result.stdout.decode("utf-8-sig", errors="replace").strip()
+
+          def installed_client():
+              app = subprocess.run([str(system / "WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile",
+                                    "-NonInteractive", "-Command", identity], stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45)
+              require(app.returncode == 0 and re.fullmatch(rb"\d+\.\d+\.\d+\.\d+", app.stdout),
+                      "Current user App Installer identity or alias unverified")
+
+              version = winget("--version")
+              require(re.fullmatch(r"v\d+\.\d+\.\d+", version), "Expected a stable WinGet client")
+              print("WinGet", version, flush=True)
+              require(version in ("v1.11.510", "v1.30.320"), "Unexpected client before update")
+              require(re.search(r"Microsoft\.DesktopAppInstaller v" + re.escape(app.stdout.decode("ascii"))
+                                + r"(?![\d.])", winget("--info")),
+                      "WinGet is not running in the verified package")
+              return version
+
+          kernel, adv, userenv = ct.windll.kernel32, ct.windll.advapi32, ct.windll.userenv
+          kernel.GetCurrentProcess.restype = wt.HANDLE
+          token = wt.HANDLE()
+          # This process only. CreateEnvironmentBlock requires TOKEN_QUERY | TOKEN_DUPLICATE.
+          require(adv.OpenProcessToken(wt.HANDLE(kernel.GetCurrentProcess()), 0x0008 | 0x0002,
+                                       ct.byref(token)), "Cannot check current process")
+          kind, length = wt.DWORD(), wt.DWORD()
+          require(adv.GetTokenInformation(token, 18, ct.byref(kind), ct.sizeof(kind), ct.byref(length))
+                  and length.value == 4 and kind.value == 1 and ct.windll.shell32.IsUserAnAdmin(),
+                  "Need the hosted administrator's default token, not a split elevated token")
+
+          def unmanaged():
+              for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                  for path in (r"SOFTWARE\Policies\Microsoft\Windows\AppInstaller",
+                               r"SOFTWARE\Microsoft\PolicyManager\current\device\DesktopAppInstaller"):
+                      try:
+                          with winreg.OpenKey(hive, path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY):
+                              raise SystemExit("Managed App Installer policy; no installation")
+                      except FileNotFoundError:
+                          continue
+
+          unmanaged()
+
+          version = installed_client()
+          if version == "v1.11.510":
+              unmanaged()
+              print("Checking pinned Microsoft packages for this temporary account", flush=True)
+              with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+                  update = subprocess.run([str(system / "WindowsPowerShell/v1.0/powershell.exe"),
+                                           "-NoProfile", "-NonInteractive", "-Command", os.environ["PINNED_APPX_UPDATE"]],
+                                          cwd=tmp, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, timeout=360)
+                  print("App Installer update exit", update.returncode, flush=True)
+                  require(update.returncode == 0, "Package update failed; no retry")
+              unmanaged()
+              version = installed_client()
+          require(version == "v1.30.320", "Unreviewed WinGet version")
+          winget("validate", "--manifest", str(folder), "--disable-interactivity")
+          print("Validated four manifest files; installation not yet tested", flush=True)
+          unmanaged()
+
+          def local_manifests():
+              return json.loads(winget("settings", "export"))["adminSettings"]["LocalManifestFiles"]
+
+          enabled = local_manifests()
+          require(type(enabled) is bool, "Unknown LocalManifestFiles state")
+          package = "yuxino.Kiri.Portable"
+          home = local / "WinGet"
+          links = home / "Links"
+          alias = links / "kiri-portable.exe"
+          arp = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
+          def registrations():
+              rows = []
+              for hive, view in [(winreg.HKEY_CURRENT_USER, winreg.KEY_WOW64_64KEY),
+                                 (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY),
+                                 (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY)]:
+                  try:
+                      key = winreg.OpenKey(hive, arp, 0, winreg.KEY_READ | view)
+                  except FileNotFoundError:
+                      continue
+                  with key:
+                      for i in range(winreg.QueryInfoKey(key)[0]):
+                          code = winreg.EnumKey(key, i)
+                          with winreg.OpenKey(key, code) as entry:
+                              try:
+                                  label = winreg.QueryValueEx(entry, "DisplayName")[0]
+                              except FileNotFoundError:
+                                  label = ""
+                          if "kiri" in code.casefold() or re.match(r"(?i)^kiri\b", label):
+                              rows.append((hive, code))
+              return rows
+
+          def path_value(hive, key):
+              with winreg.OpenKey(hive, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as handle:
+                  try:
+                      raw, regtype = winreg.QueryValueEx(handle, "Path")
+                  except FileNotFoundError:
+                      return "", None
+                  require(regtype in (winreg.REG_SZ, winreg.REG_EXPAND_SZ), "Unknown PATH type")
+                  return raw, regtype
+
+          def link_state():
+              result = {}
+              try:
+                  entries = list(links.iterdir())
+              except FileNotFoundError:
+                  require(not os.path.lexists(links), "Broken Links directory")
+                  return result
+              require(links.resolve(strict=True) == links, "Unexpected Links redirect")
+              for p in entries:
+                  if p.is_symlink():
+                      result[p.name] = ("link", os.readlink(p))
+                  else:
+                      require(p.is_file() and not p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                              "Unknown item in Links")
+                      result[p.name] = ("file", sha256(p.read_bytes()).hexdigest())
+              return result
+
+          # New, non-inherited user environment. Read only PATH and PATHEXT for the child.
+          def fresh_search():
+              block = ct.c_void_p()
+              require(userenv.CreateEnvironmentBlock(ct.byref(block), token, False), "No fresh environment")
+              env = {"SystemRoot": os.environ["SystemRoot"]}
+              try:
+                  ptr = ct.cast(block, ct.POINTER(ct.c_wchar))
+                  i = 0
+                  while ptr[i]:
+                      start = i
+                      while ptr[i] and ptr[i] != "=":
+                          i += 1
+                      name = ct.wstring_at(block.value + start * ct.sizeof(ct.c_wchar), i - start).upper()
+                      if name in ("PATH", "PATHEXT"):
+                          require(name not in env, "Ambiguous environment")
+                          env[name] = ct.wstring_at(block.value + (i + 1) * ct.sizeof(ct.c_wchar))
+                      while ptr[i]:
+                          i += 1
+                      i += 1
+              finally:
+                  userenv.DestroyEnvironmentBlock(block)
+              require(env.get("PATH") and env.get("PATHEXT"), "Incomplete PATH")
+              probe = r"""
+          import os, json
+          from pathlib import Path
+          exts = list(dict.fromkeys(x.lower() for x in
+                      ["", *os.environ["PATHEXT"].split(";"), ".exe", ".com", ".cmd", ".bat", ".ps1"]))
+          matches = []
+          for part in os.environ["PATH"].split(";"):
+              if not part:
+                  continue
+              d = Path(part.strip('"'))
+              if not d.is_absolute() or str(d).startswith("\\\\") or "%" in str(d):
+                  raise SystemExit(1)
+              for name in ("kiri", "kiri-portable", "nbocr"):
+                  for ext in exts:
+                      p = d / (name + ext)
+                      try:
+                          p.lstat()
+                      except (FileNotFoundError, NotADirectoryError):
+                          continue
+                      matches.append(str(p))
+          print(json.dumps(matches))
+          """
+              hits = subprocess.check_output([sys.executable, "-I", "-B", "-c", probe], cwd=folder,
+                                             env=env, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+              return env["PATH"], env["PATHEXT"], [Path(p) for p in json.loads(hits)]
+
+          def snapshot():
+              machine = path_value(winreg.HKEY_LOCAL_MACHINE,
+                                   r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")
+              user = path_value(winreg.HKEY_CURRENT_USER, "Environment")
+              return machine, user, link_state(), fresh_search()
+
+          def links_only(old, new):
+              # Preserve order and duplicates. Only appending Links is permitted.
+              def parts(raw):
+                  return [p for p in raw.split(";") if p]
+              previous, current = parts(old), parts(new)
+              if previous == current:
+                  return True
+              return current[:-1] == previous and len(current) == len(previous) + 1 and (
+                  Path(os.path.expandvars(current[-1].strip('"'))) == links)
+
+          code = "yuxino.Kiri.Portable__DefaultSource"
+          before = snapshot()
+          machine, user, initial_links, (fresh, extensions, hits) = before
+          require(not registrations() and not os.path.lexists(alias) and not hits,
+                  "Existing registration or command conflict")
+          packages = home / "Packages"
+          if os.path.lexists(packages):
+              require(not any(p.name.casefold().startswith(package.casefold()) for p in packages.iterdir()),
+                      "Prior package directory")
+          unmanaged()
+          if enabled is False:
+              # Requires separate approval for this disposable hosted VM.
+              require(local_manifests() is False, "LocalManifestFiles changed")
+              winget("settings", "--enable", "LocalManifestFiles")
+              unmanaged()
+              enabled = local_manifests()
+          require(enabled is True and local_manifests() is True, "LocalManifestFiles unavailable; no installation")
+          print("Installing yuxino.Kiri.Portable 1.7.7 x64 via local manifest, user scope", flush=True)
+          winget("install", "--manifest", str(folder), "--scope", "user", "--disable-interactivity")
+          rows = registrations()
+          require(rows == [(winreg.HKEY_CURRENT_USER, code)], "Registration not uniquely owned")
+          with winreg.OpenKey(winreg.HKEY_CURRENT_USER, arp + "\\" + code) as key:
+              def value(name):
+                  return winreg.QueryValueEx(key, name)[0]
+              require(value("WinGetPackageIdentifier") == package and value("WinGetInstallerType").casefold() == "portable"
+                      and value("UninstallString") == "winget uninstall --product-code " + code
+                      and value("WinGetSourceIdentifier") == "*DefaultSource"
+                      and value("Publisher") == "yuxino" and value("DisplayName") == "Kiri (Portable)"
+                      and value("DisplayVersion") == "1.7.7", "Wrong package metadata")
+              root = Path(value("InstallLocation")).resolve(strict=True)
+          require(root == home / "Packages" / code, "Unexpected location")
+          index = root / (code + ".db")
+          expected_paths = {root / name for name in payload} | {root / "ocr-runtime", index}
+          require(set(root.iterdir()) == {p for p in expected_paths if p.parent == root},
+                  "Unexpected package contents")
+          for p in expected_paths:
+              require(not p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                      "Unexpected redirect in package")
+          require(set((root / "ocr-runtime").iterdir()) == {p for p in expected_paths if p.parent != root},
+                  "Unexpected OCR contents")
+          with index.open("rb") as f:
+              require(f.read(16) == b"SQLite format 3\0", "Unknown WinGet index")
+          for name, expected in payload.items():
+              require(sha256((root / name).read_bytes()).hexdigest() == expected, "Installed file mismatch")
+          require(alias.is_symlink() and alias.resolve(strict=True) == root / "kiri.exe", "Wrong alias")
+          system_now, user_now, links_now, (current, exts, found) = snapshot()
+          require(links_now == {**initial_links, alias.name: ("link", os.readlink(alias))}, "Unexpected Links delta")
+          require(system_now == machine and user_now[1] in (winreg.REG_SZ, winreg.REG_EXPAND_SZ)
+                  and links_only(user[0], user_now[0]) and links_only(fresh, current)
+                  and extensions == exts and found == [alias], "Unexpected PATH delta or command resolution")
+          print("Owned registration, eight files, WinGet index, Links and fresh PATH checked", flush=True)
+          unmanaged()
+          require(registrations() == [(winreg.HKEY_CURRENT_USER, code)], "Registration changed")
+          winget("uninstall", "--product-code", code, "--exact", "--source", "winget",
+                 "--scope", "user", "--disable-interactivity")
+          require(not registrations() and not os.path.lexists(root) and not os.path.lexists(alias)
+                  and snapshot() == before, "Uninstall residue")
+          kernel.CloseHandle(token)
+          print("Uninstalled; no Kiri launch or ordinary-user test", flush=True)
