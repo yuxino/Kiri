@@ -56,3 +56,9 @@ test('toolbar OCR is explicit, disabled while completing and independent of scre
  assert.equal(busy.props.disabled,true);
  component.unmount();
 });
+
+test('OCR result copies only with its active capture ID', () => {
+ const ipc=readFileSync(new URL('../src/lib/ipc.ts',import.meta.url),'utf8');
+ assert.match(ipc,/copyText: \(captureId: string, text: string\) => invoke<void>\("copy_text", \{ captureId, text \}\)/);
+ assert.match(source,/onCopy=\{\(\) => context\?\.captureId\s*\? api\.copyText\(context\.captureId, ocrText\)\s*:\s*Promise\.reject\(/);
+});

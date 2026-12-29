@@ -1387,7 +1387,9 @@ export function OverlayWindow() {
           anchor={selection ?? { x: 0, y: 0, width: bounds.width, height: 0 }}
           bounds={bounds}
           modeSelectorBounds={modeSelectorBounds}
-          onCopy={() => api.copyText(ocrText)}
+          onCopy={() => context?.captureId
+            ? api.copyText(context.captureId, ocrText)
+            : Promise.reject(new Error("No active capture session."))}
           onReselect={selectAnotherOcrRegion}
           onClose={selectAnotherOcrRegion}
         />

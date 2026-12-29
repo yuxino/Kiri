@@ -4397,13 +4397,41 @@ pub async fn open_support_folder(app: AppHandle, window: WebviewWindow, folder: 
     { reveal_path_async(path).await }
 }
 
+fn take_capture_after_text_copy(
+    capture: &mut crate::state::CaptureFlow,
+    capture_id: uuid::Uuid,
+    owner: &str,
+    write: impl FnOnce() -> Result<(), String>,
+) -> Result<CaptureSession, String> {
+    capture.session.as_ref()
+        .filter(|session| session.capture_id == capture_id &&
+            session.overlay_labels.iter().any(|label| label == owner))
+        .ok_or("Capture command is only available to its overlay.")?;
+    // Clipboard failure leaves the active capture intact for an explicit retry.
+    write()?;
+    capture.session.take().ok_or_else(|| "No active capture session.".into())
+}
+
 #[tauri::command]
-pub fn copy_text(app: AppHandle, window: WebviewWindow, text: String) -> Result<(), String> {
-    platform::write_text_to_clipboard(&text).map_err(|e| e.to_string())?;
-    // OCR runs inside a screen-covering always-on-top overlay. Tear that
-    // capture session down before presenting confirmation, otherwise the
-    // resident toast exists but remains hidden until the user closes OCR.
-    cancel_capture(window, app.clone())?;
+pub fn copy_text(
+    app: AppHandle,
+    window: WebviewWindow,
+    capture_id: uuid::Uuid,
+    text: String,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let _transition = state.library_transition.lock().unwrap();
+    let session = {
+        let mut capture = state.capture.lock().unwrap();
+        // Overlay labels are reused. Validate the exact active capture before
+        // copying, and consume that same session only after a successful write.
+        take_capture_after_text_copy(&mut capture, capture_id, window.label(),
+            || platform::write_text_to_clipboard(&text).map_err(|error| error.to_string()))?
+    };
+    // OCR runs inside a screen-covering always-on-top overlay. Tear down the
+    // copied session before presenting confirmation.
+    crate::microphone::stop();
+    teardown_cancelled_capture(&app, session, true);
     emit_notice(&app, "Text Copied".into(), "checkmark.circle.fill".into());
     Ok(())
 }
@@ -7348,6 +7376,56 @@ mod command_security_tests {
         session.overlay_labels.push("overlay-b".into());
         assert_eq!(super::update_capture_mode(session, id, "overlay-b", Ocr).unwrap(), ["overlay"]);
         assert_eq!(super::capture_context(session).initial_mode, Ocr);
+    }
+
+    #[test]
+    fn ocr_copy_checks_active_capture_and_owner_before_writing() {
+        let (capture, _, _, _) = retryable_capture_fixture();
+        let mut flow = capture.lock().unwrap();
+        let id = flow.session.as_ref().unwrap().capture_id;
+        let writes = std::cell::Cell::new(0);
+        let write = || { writes.set(writes.get() + 1); Ok(()) };
+        assert!(super::take_capture_after_text_copy(&mut flow, id, "library", write).is_err());
+        assert!(super::take_capture_after_text_copy(&mut flow, uuid::Uuid::new_v4(), "overlay", write).is_err());
+        assert_eq!(flow.session.as_ref().unwrap().capture_id, id);
+        assert_eq!(writes.get(), 0);
+
+        // A later capture reuses the overlay label, but not its capture ID.
+        let (replacement, _, _, _) = retryable_capture_fixture();
+        flow.session = replacement.lock().unwrap().session.take();
+        let replacement_id = flow.session.as_ref().unwrap().capture_id;
+        assert!(super::take_capture_after_text_copy(&mut flow, id, "overlay", write).is_err());
+        assert_eq!(flow.session.as_ref().unwrap().capture_id, replacement_id);
+        assert_eq!(writes.get(), 0);
+
+        flow.session = None;
+        assert!(super::take_capture_after_text_copy(&mut flow, replacement_id, "overlay", write).is_err());
+        assert_eq!(writes.get(), 0);
+    }
+
+    #[test]
+    fn ocr_copy_keeps_the_capture_on_failure_and_consumes_it_once_on_success() {
+        let (capture, _, _, _) = retryable_capture_fixture();
+        let mut flow = capture.lock().unwrap();
+        let id = flow.session.as_ref().unwrap().capture_id;
+        let writes = std::cell::Cell::new(0);
+        let failed = super::take_capture_after_text_copy(&mut flow, id, "overlay", || {
+            writes.set(writes.get() + 1);
+            Err("clipboard unavailable".into())
+        });
+        assert_eq!(failed.err().as_deref(), Some("clipboard unavailable"));
+        assert_eq!(flow.session.as_ref().unwrap().capture_id, id);
+        let copied = super::take_capture_after_text_copy(&mut flow, id, "overlay", || {
+            writes.set(writes.get() + 1);
+            Ok(())
+        }).unwrap();
+        assert_eq!(copied.capture_id, id);
+        assert!(flow.session.is_none());
+        assert!(super::take_capture_after_text_copy(&mut flow, id, "overlay", || {
+            writes.set(writes.get() + 1);
+            Ok(())
+        }).is_err());
+        assert_eq!(writes.get(), 2);
     }
 
     #[test]
