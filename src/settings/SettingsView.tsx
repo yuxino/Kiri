@@ -507,7 +507,7 @@ function GeneralSettingsSection() {
           menuMinWidth={220}
           label={t("Language")}
           value={language}
-          disabled={languageBusy}
+          busy={languageBusy}
           onChange={(next) => { if (next !== language) void switchTo(next); }}
           options={languages.map((item) => ({ value: item, label: languageNames[item] }))}
         />
