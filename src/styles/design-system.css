@@ -173,7 +173,7 @@ textarea {
   box-sizing: border-box;
   padding: 22px 12px 14px;
   background: var(--kiri-sidebar);
-  border-right: 1px solid color-mix(in srgb, var(--kiri-surface-border) 65%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--kiri-surface-border) 65%, transparent);
   overflow-y: auto;
 }
 .library-sidebar__brand { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; margin-bottom: 26px; }
@@ -372,7 +372,7 @@ textarea {
 
 .library-section-picker { display: flex; flex: 1; flex-direction: column; gap: 3px; min-height: min-content; }
 .library-section-picker__footer { margin-top: auto; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--kiri-surface-border) 65%, transparent); }
-.library-section-picker__button { display: flex; flex-shrink: 0; align-items: center; gap: 11px; width: 100%; min-height: 40px; padding: 9px 10px; box-sizing: border-box; color: var(--kiri-secondary-label); background: transparent; border: 0; border-radius: 7px; font: 400 14px/1.4 var(--kiri-font-ui); text-align: left; cursor: pointer; }
+.library-section-picker__button { display: flex; flex-shrink: 0; align-items: center; gap: 11px; width: 100%; min-height: 40px; padding: 9px 10px; box-sizing: border-box; color: var(--kiri-secondary-label); background: transparent; border: 0; border-radius: 7px; font: 400 14px/1.4 var(--kiri-font-ui); text-align: start; cursor: pointer; }
 .library-section-picker__button svg { width: 17px; height: 17px; flex: 0 0 17px; stroke-width: 1.7; }
 .library-section-picker__button:hover:not([data-active]):not(:disabled) { color: var(--kiri-label); background: color-mix(in srgb, var(--kiri-label) 3%, transparent); }
 .library-section-picker__button:disabled { opacity: .4; cursor: default; }
@@ -941,7 +941,7 @@ button:active:not(:disabled) {
 
 /* Tools wrap as small groups; primary actions remain visible at narrow widths. */
 .kiri-annotation-tool-group { display:flex; align-items:center; flex:0 0 auto; gap:2px; }
-.kiri-annotation-tool-group + .kiri-annotation-tool-group { padding-left:5px; margin-left:3px; border-left:1px solid rgba(255,255,255,.14); }
+.kiri-annotation-tool-group + .kiri-annotation-tool-group { padding-inline-start:5px; margin-inline-start:3px; border-inline-start:1px solid rgba(255,255,255,.14); }
 .kiri-capture-tool-options { width:100%; max-width:620px; min-height:0; overflow:auto; pointer-events:auto; box-sizing:border-box; }
 .kiri-annotation-error { position:absolute; left:50%; transform:translateX(-50%); z-index:25; display:flex; align-items:center; gap:8px; max-width:calc(100% - 24px); padding:8px 10px; border:1px solid #555; border-radius:8px; background:#101010; color:var(--kiri-label-dark); font:500 11px/1.4 var(--kiri-font-ui); }
 .kiri-annotation-error-dismiss { flex:0 0 24px; width:24px; height:24px; border:0; border-radius:5px; background:#232323; color:#fff; cursor:pointer; }
@@ -1163,8 +1163,8 @@ button:active:not(:disabled) {
 .kiri-record-options__input-group[data-wide] .kiri-record-options__input-label { flex: 1 0 33%; }
 .kiri-record-options__detail {
   max-width: 54%;
-  margin-right: 4px;
-  text-align: right;
+  margin-inline-end: 4px;
+  text-align: end;
   color: var(--kiri-secondary-label-dark);
   font-size: 11px;
 }
@@ -1186,16 +1186,17 @@ button:active:not(:disabled) {
 .kiri-record-options__input:disabled { cursor: default; opacity: 0.5; }
 .kiri-record-options__input[aria-checked=false] { color: #b8b8b8; }
 .kiri-record-options__input-icon { position: relative; display: flex; flex-shrink: 0; }
-.kiri-record-options__input-label { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.kiri-record-options__input-label { flex: 1; min-width: 0; text-align: start; overflow-wrap: anywhere; }
 .kiri-record-options__input-toggle { position: relative; width: 20px; height: 12px; flex: 0 0 20px; border: 1px solid #6b6b6b; border-radius: 8px; box-sizing: border-box; background: #353535; }
-.kiri-record-options__input-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: #b8b8b8; }
+.kiri-record-options__input-toggle::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 6px; height: 6px; border-radius: 50%; background: #b8b8b8; }
 .kiri-record-options__input[aria-checked=true] .kiri-record-options__input-toggle { border-color: var(--kiri-label-dark); background: var(--kiri-label-dark); }
-.kiri-record-options__input[aria-checked=true] .kiri-record-options__input-toggle::after { left: 10px; background: #111; }
+.kiri-record-options__input[aria-checked=true] .kiri-record-options__input-toggle::after { inset-inline-start: 10px; background: #111; }
 .kiri-record-options__input:hover:not(:disabled) { background: #292929; }
 .kiri-record-options__input:active:not(:disabled) { background: #333333; }
 .kiri-record-options__microphone.kiri-choice-trigger {
   flex: 0 0 28px; width: 28px; min-height: 36px;
-  padding: 0; justify-content: center; border: 0; border-left: 1px solid #353535; border-radius: 0 5px 5px 0;
+  padding: 0; justify-content: center; border: 0; border-inline-start: 1px solid #353535; border-radius: 0;
+  border-start-end-radius: 5px; border-end-end-radius: 5px;
   background: transparent; color: #b8b8b8;
 }
 .kiri-record-options__microphone .kiri-choice-trigger-label { display: none; }
@@ -1415,7 +1416,7 @@ button:active:not(:disabled) {
   background: transparent;
   color: var(--kiri-label);
   font: 400 12.5px var(--kiri-font-ui);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     background var(--kiri-motion-hover) ease-out,
@@ -1521,7 +1522,7 @@ button:active:not(:disabled) {
   border: 1px solid var(--kiri-surface-border);
   border-radius: 7px;
   font: 500 13px/1.3 var(--kiri-font-ui);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1567,16 +1568,17 @@ button:active:not(:disabled) {
   width: 100%;
   min-width: 0;
   appearance: none;
-  padding: 0 19px 0 3px;
+  padding-block: 0;
+  padding-inline: 3px 19px;
   font: 600 13px var(--kiri-font-ui);
-  text-align: left;
+  text-align: start;
 }
 
 .kiri-tag-rename-button > span { display: block; }
 .kiri-tag-rename-button svg {
   position: absolute;
   top: 50%;
-  right: 3px;
+  inset-inline-end: 3px;
   color: var(--kiri-secondary-label);
   transform: translateY(-50%);
 }
@@ -1842,4 +1844,12 @@ button:active:not(:disabled) {
   border: 1px solid var(--kiri-surface-border);
   border-radius: 7px;
   font: inherit;
+}
+
+/* These controls measure offsets from the physical left edge. Keep the
+   coordinate system and mixed numeric labels stable in RTL windows. */
+:root[dir="rtl"] :is(.library-tag-filter, .kiri-video-lanes-scroll, .kiri-playback-slider,
+  .kiri-playback-time, .kiri-shortcut-command, kbd, input[type="range"], input[type="number"],
+  input[inputmode="url"], input[type="password"]) {
+  direction: ltr;
 }

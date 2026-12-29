@@ -11,7 +11,7 @@ import type {
 import { COLOR_HEX, MOSAIC_VIEW_BLOCK_SIZE, arrowHeadPoints, calloutConnectorEnd, selectionBounds, labelGeometry } from "./model";
 import type { Point, Rect } from "./geom";
 import { inset, intersection, maxX, maxY, minX, minY, pointBounds, standardized } from "./geom";
-import { layoutTextLines, textLineRuns } from "./text-layout.js";
+import { layoutTextLines, paragraphDirection, textLineRuns } from "./text-layout.js";
 import {blurCanvas} from "./canvas-blur";
 import { mosaicDocumentBlurRadius, orderedMosaics } from "./mosaic-render";
 import { drawWatermark } from "./watermark-render";
@@ -334,10 +334,19 @@ function wrapText(
   fontSize: number,
 ) {
   const lineHeight = fontSize * 1.25;
-  const lines = layoutTextLines(text, maxWidth, (value) => ctx.measureText(value).width);
-  for (const [index, line] of lines.entries()) {
-    for (const run of textLineRuns(line, (value) => ctx.measureText(value).width).runs) {
-      ctx.fillText(run.text, x + run.x, y + index * lineHeight);
+  // Run offsets are measured from the physical left edge of the mark.
+  // A mounted canvas inherits the UI direction, while the export canvas does not.
+  ctx.textAlign = "left";
+  const measure = (value: string) => ctx.measureText(value).width;
+  for (const paragraph of text.split(/\r?\n/)) {
+    // Keep one base direction across soft wraps. Leave shaping and bidi ordering
+    // to Canvas, including Latin identifiers and digits inside Arabic sentences.
+    ctx.direction = paragraphDirection(paragraph);
+    for (const line of layoutTextLines(paragraph, maxWidth, measure)) {
+      for (const run of textLineRuns(line, measure).runs) {
+        ctx.fillText(run.text, x + run.x, y);
+      }
+      y += lineHeight;
     }
   }
 }

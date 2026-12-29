@@ -3,7 +3,7 @@
   <h1>Kiri</h1>
   <p>截圖、文字辨識與螢幕錄影，素材儲存在本機。</p>
   <p><a href="https://kiri.yuxino.cn/zh-tw/">官網</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>下載最新版本</strong></a> · <a href="../usage.zh-TW.md">使用指南</a></p>
-  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a> · <a href="ar.md">العربية</a></p>
   <p>
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/kiri?style=flat&amp;logo=github&amp;logoColor=white" alt="Release"></a>
     <a href="https://github.com/yuxino/kiri/releases"><img src="https://img.shields.io/github/downloads/yuxino/kiri/total?style=flat&amp;labelColor=6d4cb5&amp;color=9f7aea" alt="總下載量"></a>
@@ -31,7 +31,7 @@
 - 在設定中直接錄入、停用或還原全域快捷鍵，Windows 上 Print Screen（單獨或組合）可直接錄入；錄影控制按鍵僅在錄影時生效（[Wayland 由桌面管理](../linux.md)）。
 - 可在「設定 → 一般」手動開啟登入時啟動，預設關閉；登入後在背景執行，不開啟素材庫。
 
-介面支援 18 種語言，預設跟隨系統，也可在設定中切換：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська。
+目前原始碼中的介面支援 19 種語言，預設跟隨系統，也可在設定中切換：English、简体中文、繁體中文、日本語、Deutsch、한국어、Français、Русский、Español、Português (Brasil)、Italiano、ไทย、Tiếng Việt、Bahasa Indonesia、Türkçe、Polski、Nederlands、Українська、العربية。
 
 <p align="center">
   <img src="../assets/scroll-annotate.png" width="760" alt="捲動截圖中的頁面與右側預覽列裡的「標註」按鈕">

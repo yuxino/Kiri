@@ -132,7 +132,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--kiri-secondary-label);
-  transition: transform 0.14s ease-out;
+  transition: margin-inline-start 0.14s ease-out;
 }
 
 .kiri-settings-switch[aria-checked="true"] {
@@ -141,7 +141,7 @@
 }
 
 .kiri-settings-switch[aria-checked="true"] > span {
-  transform: translateX(14px);
+  margin-inline-start: 14px;
   background: var(--kiri-on-accent);
 }
 
@@ -277,7 +277,7 @@
   border: 0;
   background: transparent;
   color: var(--kiri-label);
-  text-align: left;
+  text-align: start;
   font-family: var(--kiri-font-ui);
   cursor: pointer;
 }
@@ -377,7 +377,7 @@
   flex-shrink: 0;
   display: flex;
   gap: 2px;
-  padding-right: 12px;
+  padding-inline-end: 12px;
 }
 
 .ocr-engine-delete:hover:not(:disabled) {
@@ -621,7 +621,7 @@
   }
 
   .ocr-engine-actions {
-    padding-right: 8px;
+    padding-inline-end: 8px;
   }
 }
 
@@ -818,7 +818,7 @@
   flex: 0 1 calc(var(--shortcut-field-width) + 34px);
   width: calc(var(--shortcut-field-width) + 34px);
   max-width: 100%;
-  margin-left: auto;
+  margin-inline-start: auto;
   min-width: 0;
 }
 .kiri-shortcuts-page[data-compact-keys] .kiri-global-shortcut__controls {
@@ -906,8 +906,8 @@
    on the existing title row so the shortcut rows and the in-app reference keep
    their first-screen layout. */
 .kiri-shortcuts-title { flex-wrap: wrap; }
-.kiri-shortcuts-admin-action { flex: none; min-height: 24px; margin-left: auto; padding: 2px 8px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); color: var(--kiri-label); font: 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
+.kiri-shortcuts-admin-action { flex: none; min-height: 24px; margin-inline-start: auto; padding: 2px 8px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); color: var(--kiri-label); font: 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
 .kiri-shortcuts-admin-action:hover:not(:disabled) { border-color: var(--kiri-secondary-label); background: var(--kiri-group-fill); }
 .kiri-shortcuts-admin-action:disabled { opacity: .5; cursor: default; }
-.kiri-shortcuts-admin-status { display: inline-flex; align-items: center; margin-left: auto; color: var(--kiri-secondary-label); }
+.kiri-shortcuts-admin-status { display: inline-flex; align-items: center; margin-inline-start: auto; color: var(--kiri-secondary-label); }
 .kiri-shortcuts-admin-error { flex-basis: 100%; color: var(--kiri-coral); }

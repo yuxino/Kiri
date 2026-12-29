@@ -3,7 +3,7 @@
   <h1>Kiri</h1>
   <p>Take screenshots, recognize text and record your screen locally.</p>
   <p><a href="https://kiri.yuxino.cn">Website</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>Download the latest release</strong></a> · <a href="docs/usage.md">User guide</a></p>
-  <p><strong>English</strong> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/zh-TW.md">繁體中文</a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/ru.md">Русский</a></p>
+  <p><strong>English</strong> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/zh-TW.md">繁體中文</a> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/ru.md">Русский</a> · <a href="docs/readme/ar.md">العربية</a></p>
   <p>
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/kiri?style=flat&amp;logo=github&amp;logoColor=white" alt="Release"></a>
     <a href="https://github.com/yuxino/kiri/releases"><img src="https://img.shields.io/github/downloads/yuxino/kiri/total?style=flat&amp;labelColor=6d4cb5&amp;color=9f7aea" alt="Downloads"></a>
@@ -33,7 +33,7 @@
 - Set, disable or restore global shortcuts directly in Settings; on Windows, Print Screen (alone or with modifiers) can be recorded directly; recording controls are active only while recording ([Wayland uses desktop settings](docs/linux.md)).
 - Enable Start at login in Settings → General when needed. It is off by default and starts Kiri in the background without opening the library.
 
-The interface supports 18 languages, following your system until you choose one in Settings: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+In the current source, the interface supports 19 languages, following your system until you choose one in Settings: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська, العربية.
 
 <p align="center">
   <img src="docs/assets/scroll-annotate.png" width="760" alt="A page in scrolling capture mode with the Annotate button in the preview on the right">

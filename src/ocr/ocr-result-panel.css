@@ -17,6 +17,7 @@
 .ocr-result__header h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .ocr-result__header .kiri-icon-button { width: 28px; height: 28px; }
 .ocr-result__body {
+  unicode-bidi: plaintext;
   box-sizing: border-box;
   padding: 10px 0;
   margin: 5px 0 0;
@@ -39,5 +40,5 @@
   flex-wrap: wrap;
 }
 .ocr-result__saved { margin: 4px 0 0; color: var(--kiri-secondary-label-dark); font-size: 12px; }
-.ocr-result__reselect { margin-right: auto; }
+.ocr-result__reselect { margin-inline-end: auto; }
 .ocr-result__footer button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; flex-shrink: 0; }

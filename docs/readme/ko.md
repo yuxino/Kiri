@@ -3,7 +3,7 @@
   <h1>Kiri</h1>
   <p>컴퓨터에서 스크린샷을 찍고 문자를 인식하고 화면을 녹화할 수 있습니다.</p>
   <p><a href="https://kiri.yuxino.cn/ko/">공식 웹사이트</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>최신 버전 다운로드</strong></a> · <a href="../usage.ko.md">사용 안내</a></p>
-  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <strong>한국어</strong> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <strong>한국어</strong> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a> · <a href="ar.md">العربية</a></p>
   <p>
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/kiri?style=flat&amp;logo=github&amp;logoColor=white" alt="Release"></a>
     <a href="https://github.com/yuxino/kiri/releases"><img src="https://img.shields.io/github/downloads/yuxino/kiri/total?style=flat&amp;labelColor=6d4cb5&amp;color=9f7aea" alt="총 다운로드"></a>
@@ -31,7 +31,7 @@
 - 설정에서 키를 눌러 전역 단축키를 지정하거나 해제하고 기본값으로 복원합니다. Windows에서는 Print Screen(단독 또는 조합)을 바로 등록할 수 있습니다. 녹화 제어 키는 녹화 중에만 작동합니다([Wayland는 데스크톱에서 설정](../linux.md)).
 - 설정 → 일반에서 로그인 시 시작을 직접 켤 수 있습니다. 기본값은 꺼짐이며, 로그인할 때 라이브러리를 열지 않고 백그라운드에서 시작합니다.
 
-인터페이스는 18개 언어를 지원하며, 설정에서 직접 선택하기 전까지 시스템 언어를 따릅니다: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+현재 소스 버전의 인터페이스는 19개 언어를 지원하며, 설정에서 직접 선택하기 전까지 시스템 언어를 따릅니다: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська, العربية.
 
 <p align="center">
   <img src="../assets/scroll-annotate.png" width="760" alt="스크롤 캡처 중인 페이지와 오른쪽 미리보기의 ‘주석’ 버튼">

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { ChoiceSelect } from "../components/ChoiceSelect";
 import { stateDetails, type AppUpdater } from "./useAppUpdater";
 import { KiriIcon } from "../components/KiriIcons";
-import { fmt, getLanguage, getLanguageRevision, languageNames, languages, loadLanguage, onLanguageChange, t, type KiriLanguage } from "../i18n";
+import { fmt, getLanguage, getLanguageRevision, languageNames, languages, onLanguageChange, saveLanguage, t, type KiriLanguage } from "../i18n";
 import {
   api,
   onLibraryChanged,
@@ -123,8 +123,9 @@ export function SettingsView({ updater }: { updater: AppUpdater }) {
               tabIndex={activeTab === tab.id ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(event) => {
-                const next = event.key === "ArrowRight" ? (index + 1) % tabs.length
-                  : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
+                const rtl = document.documentElement.dir === "rtl";
+                const next = event.key === (rtl ? "ArrowLeft" : "ArrowRight") ? (index + 1) % tabs.length
+                  : event.key === (rtl ? "ArrowRight" : "ArrowLeft") ? (index + tabs.length - 1) % tabs.length
                   : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
                 if (next === null) return;
                 event.preventDefault();
@@ -446,7 +447,7 @@ function GeneralSettingsSection() {
     setLanguageBusy(true);
     setLanguageError(false);
     try {
-      await Promise.all([api.setLanguage(next), loadLanguage(next)]);
+      await saveLanguage(next, api.setLanguage);
     } catch {
       setLanguageError(true);
     } finally {
