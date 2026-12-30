@@ -380,7 +380,7 @@ function ShortcutReference() {
       ...(!linux ? [["Reorder selected effect layer", [alt, "↑", "/", "↓"]] as ReferenceRow] : []),
     ] },
   ];
-  return <><CaptureKeysSettings>
+  return <><CaptureKeysSettings setShortcutEditing={setEditingInterception}>
     <div className="kiri-shortcut-reference__group">{referenceRows(captureRows)}</div>
   </CaptureKeysSettings>
   <section className="kiri-settings-section kiri-shortcut-reference" aria-labelledby="shortcut-reference-title">

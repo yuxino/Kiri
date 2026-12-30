@@ -54,6 +54,8 @@ Sous macOS, les raccourcis ordinaires ne nécessitent pas la surveillance des en
 
 Échap annule. Tab ou Maj+Tab quitte l’enregistrement ; avec une touche en attente, Tab permet d’atteindre le bouton de confirmation. Échap et Tab peuvent eux-mêmes être enregistrés s’ils sont combinés avec Control, Alt/Option ou Command/Windows. Appuyer uniquement sur des modificateurs ne crée pas de raccourci. Effacer supprime une attribution, et les lignes modifiées ou effacées proposent directement **Rétablir la valeur par défaut**.
 
+**Capture et retouche d'images** regroupe les touches utilisées sur la capture et dans l’éditeur d’images : tous les outils d’annotation, le recadrage, la validation et la copie sans enregistrement. Cliquez sur un champ, puis appuyez sur une lettre, un chiffre, un symbole, Entrée ou F1–F24, avec ou sans Maj. Les lettres suivent la disposition de votre clavier. Ces touches n’agissent que dans Kiri et s’enregistrent donc directement. Le recadrage n’existe que dans l’éditeur d’images et la copie sans enregistrement que pendant la capture : les deux peuvent donc utiliser la même touche. Les combinaisons avec Control, Alt/Option ou Command/Windows, ainsi qu’Échap, Suppr et Annuler/Rétablir, restent fixes. L’enregistrement et la reconnaissance de texte démarrent toujours avec Entrée.
+
 Les quatre **actions de lancement** restent disponibles tant que Kiri est en cours d’exécution :
 
 | Action | macOS | Windows / Linux X11 |

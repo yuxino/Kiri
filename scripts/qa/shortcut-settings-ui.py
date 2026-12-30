@@ -50,45 +50,53 @@ GEOMETRY = r"""() => {
   if(panel.scrollWidth>panel.clientWidth+1)failures.push('settings horizontal overflow');
   const instruction=document.querySelector('.kiri-shortcut-instruction');
   if(instruction)for(const hint of instruction.querySelectorAll('p'))checkText(hint,instruction,'recording instruction');
-  const rows=[...document.querySelectorAll('.kiri-global-shortcut')].map(row=>{
-    const r=rect(row), title=row.querySelector('.kiri-global-shortcut__copy strong');
-    checkText(title,title.parentElement,'action title');
+  // Global shortcuts and capture keys share the same field, so both get the
+  // same clipping, focus and hit-target checks.
+  const measureRow=row=>{
+    const action=row.dataset.action||'capture key '+row.dataset.captureKey;
+    const r=rect(row), title=row.querySelector('.kiri-global-shortcut__copy strong,.kiri-capture-key__title');
+    checkText(title,row.classList.contains('kiri-capture-key')?row:title.parentElement,action+' title');
+    const titleControls=row.querySelector('.kiri-capture-key__controls');
+    if(titleControls){
+      const a=rect(title),b=rect(titleControls);
+      if(a.x<b.right-1&&a.right>b.x+1&&a.y<b.bottom-1&&a.bottom>b.y+1)failures.push(action+' title overlaps its controls');
+    }
     for(const e of row.querySelectorAll('.kiri-shortcut-field,.kiri-shortcut-recorder,.kiri-shortcut-clear,.kiri-shortcut-cancel,.kiri-shortcut-feedback,.kiri-shortcut-reset,.kiri-shortcut-retry,.kiri-shortcut-apply,.kiri-shortcut-command')){
-      if(visible(e)&&!within(rect(e),r))failures.push(row.dataset.action+' control leaves row: '+e.className);
+      if(visible(e)&&!within(rect(e),r))failures.push(action+' control leaves row: '+e.className);
     }
     const chord=row.querySelector('.kiri-shortcut-chord'), recorder=row.querySelector('.kiri-shortcut-recorder');
     if(chord&&visible(chord)){
       const range=document.createRange();range.selectNodeContents(chord);
-      if(range.getClientRects().length!==1)failures.push(row.dataset.action+' chord wraps');
+      if(range.getClientRects().length!==1)failures.push(action+' chord wraps');
       checkText(chord,recorder,'shortcut text');
       const content=rect(recorder),style=getComputedStyle(recorder);
       content.x+=(parseFloat(style.paddingLeft)+parseFloat(style.borderLeftWidth))*zoom;
       content.right-=(parseFloat(style.paddingRight)+parseFloat(style.borderRightWidth))*zoom;
       for(const r of range.getClientRects())if(painted(r).x<content.x-1||painted(r).right>content.right+1)
-        failures.push(row.dataset.action+' shortcut text invades recorder padding');
+        failures.push(action+' shortcut text invades recorder padding');
     }
     for(const e of row.querySelectorAll('.kiri-shortcut-listening,.kiri-shortcut-unset'))checkText(e,recorder,'shortcut instruction');
-    for(const e of row.querySelectorAll('.kiri-shortcut-feedback p'))checkText(e,row,'feedback');
+    for(const e of row.querySelectorAll('.kiri-shortcut-feedback p,.kiri-capture-key__error'))checkText(e,row,'feedback');
     const command=row.querySelector('.kiri-shortcut-command');
     if(command)checkText(command,row,'Wayland command');
     const trailing=row.querySelector('.kiri-shortcut-clear,.kiri-shortcut-cancel');
-    if(recorder&&trailing&&rect(recorder).right>rect(trailing).x+1)failures.push(row.dataset.action+' recorder overlaps field action');
+    if(recorder&&trailing&&rect(recorder).right>rect(trailing).x+1)failures.push(action+' recorder overlaps field action');
     const field=row.querySelector('.kiri-shortcut-field');
     if(field){
       for(const inner of [field,...field.querySelectorAll('*')]){
         if(!(inner instanceof HTMLElement)||!visible(inner))continue;
-        const metric={action:row.dataset.action,element:inner.className,clientWidth:inner.clientWidth,scrollWidth:inner.scrollWidth,
+        const metric={action,element:inner.className,clientWidth:inner.clientWidth,scrollWidth:inner.scrollWidth,
           clientHeight:inner.clientHeight,scrollHeight:inner.scrollHeight};
         internalMetrics.push(metric);
         // Inline text has no client box; its painted Range is checked above.
-        if(inner.clientWidth>0&&inner.scrollWidth>inner.clientWidth+1)failures.push(row.dataset.action+' internal horizontal overflow: '+inner.className);
-        if(inner.clientHeight>0&&inner.scrollHeight>inner.clientHeight+1)failures.push(row.dataset.action+' internal vertical overflow: '+inner.className);
+        if(inner.clientWidth>0&&inner.scrollWidth>inner.clientWidth+1)failures.push(action+' internal horizontal overflow: '+inner.className);
+        if(inner.clientHeight>0&&inner.scrollHeight>inner.clientHeight+1)failures.push(action+' internal vertical overflow: '+inner.className);
       }
       const focused=[...row.querySelectorAll('button:focus-visible')];
       const focusTargets=focused.some(button=>field.contains(button))?[field,...focused]:focused;
       for(const target of focusTargets){
         const style=getComputedStyle(target),width=parseFloat(style.outlineWidth)||0;
-        focusMetrics.push({action:row.dataset.action,element:target.className,outlineStyle:style.outlineStyle,
+        focusMetrics.push({action,element:target.className,outlineStyle:style.outlineStyle,
           outlineWidth:style.outlineWidth,outlineOffset:style.outlineOffset,shadow:style.boxShadow,border:style.borderColor,bounds:rect(target)});
         const outlineBleed=style.outlineStyle==='none'?0:Math.max(0,width+(parseFloat(style.outlineOffset)||0));
         const bleed={left:outlineBleed,right:outlineBleed,top:outlineBleed,bottom:outlineBleed};
@@ -112,7 +120,7 @@ GEOMETRY = r"""() => {
           clip.right=clip.x+ancestor.clientWidth*zoom;clip.bottom=clip.y+ancestor.clientHeight*zoom;
           const clippedX=clipStyle.overflowX!=='visible'&&(outline.x<clip.x-1||outline.right>clip.right+1);
           const clippedY=clipStyle.overflowY!=='visible'&&(outline.y<clip.y-1||outline.bottom>clip.bottom+1);
-          if(clippedX||clippedY)failures.push(row.dataset.action+' keyboard focus indicator is clipped by '+ancestor.className+': '+target.className);
+          if(clippedX||clippedY)failures.push(action+' keyboard focus indicator is clipped by '+ancestor.className+': '+target.className);
         }
       }
     }
@@ -120,26 +128,35 @@ GEOMETRY = r"""() => {
       const q=rect(button), p=rect(panel);
       // A button's center can land exactly on the viewport's excluded bottom
       // edge while part of it remains visible. Hit-test inside the visible
-      // intersection, including buttons whose center is below the fold.
+      // intersection, including buttons whose center is below the fold. A
+      // sliver of up to 3px at the fold is too thin for a rounded hit test.
       const left=Math.max(q.x,p.x,0),right=Math.min(q.right,p.right,innerWidth);
       const top=Math.max(q.y,p.y,0),bottom=Math.min(q.bottom,p.bottom,innerHeight);
       const x=(left+right)/2,y=(top+bottom)/2;
-      if(visible(button)&&right>left&&bottom>top&&
-        document.elementFromPoint(x,y)?.closest('button')!==button)failures.push(row.dataset.action+' button is covered: '+button.className);
+      if(visible(button)&&right-left>3&&bottom-top>3&&
+        document.elementFromPoint(x,y)?.closest('button')!==button)failures.push(action+' button is covered: '+button.className);
     }
-    const controls=row.querySelector('.kiri-global-shortcut__controls');
-    return {action:row.dataset.action,...r,controls:controls?rect(controls):null};
-  });
-  for(const [i,row] of rows.entries())for(const other of rows.slice(i+1))
+    const controls=row.querySelector('.kiri-global-shortcut__controls,.kiri-capture-key__controls');
+    return {action,...r,controls:controls?rect(controls):null};
+  };
+  const rows=[...document.querySelectorAll('.kiri-global-shortcut')].map(measureRow);
+  const captureRows=[...document.querySelectorAll('.kiri-capture-key')].map(measureRow);
+  const allRows=[...rows,...captureRows];
+  for(const [i,row] of allRows.entries())for(const other of allRows.slice(i+1))
     if(row.x<other.right-1&&row.right>other.x+1&&row.y<other.bottom-1&&row.bottom>other.y+1)failures.push('action rows overlap');
   const controls=rows.map(row=>row.controls).filter(Boolean);
   if(controls.some(c=>Math.abs(c.x-controls[0].x)>1||Math.abs(c.width-controls[0].width)>1))failures.push('Shortcut controls do not share a column');
+  // Capture keys use one or two columns. Fields line up within each of them.
+  for(const row of captureRows)for(const other of captureRows)
+    if(Math.abs(row.x-other.x)<=1&&(Math.abs(row.controls.x-other.controls.x)>1||Math.abs(row.controls.width-other.controls.width)>1))
+      failures.push(row.action+' controls do not line up with '+other.action);
   if(document.querySelector('.kiri-shortcut-more,.kiri-shortcut-editor,[role=menu]'))failures.push('Obsolete shortcut menu/editor remains');
   const groups=[...document.querySelectorAll('[data-shortcut-scope]')].map(rect);
   const groupContainer=document.querySelector('.kiri-shortcut-action-groups');
   const reference=document.querySelector('.kiri-shortcut-reference');
   const tab=document.querySelector('.kiri-settings-tabs');
-  return {failures,internalMetrics,focusMetrics,rows,groups,availableWidth:groupContainer?.clientWidth,content:rect(content),panel:rect(panel),
+  const captureKeys=document.querySelector('.kiri-capture-keys');
+  return {failures:[...new Set(failures)],internalMetrics,focusMetrics,rows,captureRows,groups,captureKeys:captureKeys&&rect(captureKeys),availableWidth:groupContainer?.clientWidth,content:rect(content),panel:rect(panel),
     reference:rect(reference),tabs:rect(tab),scrollTop:panel.scrollTop,
     title:rect(document.querySelector('.library-control-panel__title')),
     sidebar:rect(document.querySelector('.library-sidebar')),
@@ -151,17 +168,18 @@ async def geometry(page, state, checks, baseline=False):
     data = await page.evaluate(GEOMETRY)
     assert not data["failures"], {"state": state, **data}
     assert len(data["rows"]) == 6, data
+    assert len(data["captureRows"]) == 13, data
     assert abs(data["title"]["x"] - data["content"]["x"]) <= 1, "Page title and settings content must align"
     if baseline:
         first, second = data["groups"]
         assert first["bottom"] <= second["y"], data
         assert abs(first["x"] - second["x"]) <= 1, data
-        # At the default/roomier logical window, reference groups belong on the
-        # first screen. Zoomed and minimum-height layouts may scroll normally.
+        # At the default/roomier logical window, the capture keys that follow
+        # the global shortcuts start on the first screen. Zoomed and minimum-height layouts may scroll normally.
         zoom = await page.evaluate("Number(new URLSearchParams(location.search).get('zoom')||1)")
         managed = await page.locator(".kiri-portal-shortcuts").count() > 0
         if not managed and data["viewport"]["width"] >= 960 and data["viewport"]["height"] >= 640 and zoom == 1:
-            assert data["reference"]["y"] + 60 < data["panel"]["bottom"], data
+            assert data["captureKeys"]["y"] + 60 < data["panel"]["bottom"], data
         checks.append({"state": state, "columns": 1, "availableWidth": data["availableWidth"],
                        "referenceTop": data["reference"]["y"], "sidebarWidth": data["sidebar"]["width"]})
     else:
@@ -175,7 +193,7 @@ def unchanged_layout(before, after, state):
     # section. Include scroll position so a focus-induced jump cannot hide it.
     assert abs(before["scrollTop"] - after["scrollTop"]) <= 1, state + ": scroll moved"
     assert abs(before["reference"]["y"] - after["reference"]["y"]) <= 1, state + ": reference moved"
-    for old, new in zip(before["rows"], after["rows"]):
+    for old, new in zip(before["rows"] + before["captureRows"], after["rows"] + after["captureRows"]):
         assert old["action"] == new["action"]
         assert all(abs(old[key] - new[key]) <= 1 for key in ["x", "y", "width", "height"]), {"state": state, "before": old, "after": new}
 
@@ -194,8 +212,8 @@ async def editable_cases(page, checks, evidence_prefix=None):
     await expect(idle_hint).to_be_visible()
     await expect(recording_hint).to_have_attribute("aria-hidden", "true")
     await expect(recording_hint).to_be_hidden()
-    await expect(page.locator('.kiri-shortcut-reset')).to_have_count(0)
-    await expect(page.locator('.kiri-shortcut-clear')).to_have_count(6)
+    await expect(page.locator('.kiri-global-shortcut .kiri-shortcut-reset')).to_have_count(0)
+    await expect(page.locator('.kiri-global-shortcut .kiri-shortcut-clear')).to_have_count(6)
     await recorder.scroll_into_view_if_needed()
     before = await geometry(page, "before-editing", checks)
     await row.locator('.kiri-shortcut-clear').focus()
@@ -402,6 +420,86 @@ async def editable_cases(page, checks, evidence_prefix=None):
 
 
 
+async def capture_key_cases(page, checks, evidence_prefix=None):
+    # These keys only act inside Kiri, so they stay editable on every platform,
+    # including Wayland, and save without a confirmation step.
+    rows = page.locator('.kiri-capture-key')
+    await expect(rows.locator('.kiri-shortcut-recorder')).to_have_count(13)
+    await expect(rows.locator('.kiri-shortcut-clear')).to_have_count(13)
+    await expect(rows.locator('.kiri-shortcut-reset')).to_have_count(0)
+    row = page.locator('[data-capture-key="copyOnly"]')
+    recorder, chord, alert = (row.locator(name) for name in ['.kiri-shortcut-recorder', '.kiri-shortcut-chord', '[role=alert]'])
+    original = await chord.inner_text()
+
+    async def edit():
+        await recorder.click()
+        await expect(recorder).to_have_attribute("aria-pressed", "true")
+        assert await page.evaluate("__shortcutSettingsQa.editing"), "Global shortcuts must pause while a capture key is recorded"
+
+    async def stopped():
+        await expect(recorder).to_have_attribute("aria-pressed", "false")
+        await page.wait_for_function("!__shortcutSettingsQa.editing")
+
+    # The previous global field may still have focus. Scrolling it away is not
+    # a clipped focus ring.
+    await page.evaluate("document.activeElement?.blur()")
+    await recorder.scroll_into_view_if_needed()
+    before = await geometry(page, "capture-key-before-editing", checks)
+    await edit()
+    await expect(row.locator('.kiri-shortcut-listening')).to_be_visible()
+    unchanged_layout(before, await geometry(page, "capture-key-editing", checks), "capture-key-editing")
+    await page.keyboard.press("Escape")
+    await stopped()
+    await row.locator('.kiri-shortcut-clear').focus()
+    await page.keyboard.press("Shift+Tab")
+    await expect(recorder).to_be_focused()
+    await page.keyboard.press("Enter")
+    await expect(recorder).to_have_attribute("aria-pressed", "true")
+    await geometry(page, "capture-key-keyboard-editing", checks)
+    await page.keyboard.press("Tab")
+    await stopped()
+    await edit()
+    await page.keyboard.press("p")
+    await stopped()
+    await expect(alert).to_be_visible()
+    await expect(chord).to_have_text(original)
+    await geometry(page, "capture-key-conflict", checks)
+    if evidence_prefix:
+        await page.screenshot(path=str(evidence_prefix) + "-capture-key-conflict.png")
+    # A registered global shortcut reaches Kiri as a native event only.
+    await edit()
+    await page.evaluate("""async()=>{
+      const {emit}=await import('/node_modules/@tauri-apps/api/event.js');
+      await emit('shortcut-recorded',{shortcut:'F8',action:'capture'});
+    }""")
+    await stopped()
+    await expect(alert).to_be_visible()
+    await expect(chord).to_have_text(original)
+    # Moving straight to a global field must leave its own pause in place.
+    global_recorder = page.locator('.kiri-global-shortcut .kiri-shortcut-recorder').first
+    if await global_recorder.count():
+        await edit()
+        await global_recorder.click()
+        await expect(global_recorder).to_have_attribute("aria-pressed", "true")
+        await expect(recorder).to_have_attribute("aria-pressed", "false")
+        assert await page.evaluate("__shortcutSettingsQa.editing")
+        await page.keyboard.press("Escape")
+        await page.wait_for_function("!__shortcutSettingsQa.editing")
+    await edit()
+    await page.keyboard.press("Shift+F12")
+    await stopped()
+    await expect(alert).to_have_count(0)
+    await expect(chord).to_contain_text("F12")
+    await geometry(page, "capture-key-custom", checks)
+    await row.locator('.kiri-shortcut-clear').click()
+    await expect(row.locator('.kiri-shortcut-unset')).to_be_visible()
+    await geometry(page, "capture-key-cleared", checks)
+    await row.locator('.kiri-shortcut-reset').click()
+    await expect(chord).to_have_text(original)
+    await expect(rows.locator('.kiri-shortcut-reset')).to_have_count(0)
+    await page.locator('.kiri-settings-panel').evaluate("e=>{e.scrollTop=0;}")
+
+
 async def references(page, checks):
     # The entire reference stays visible in the DOM; no disclosure hides the
     # available shortcuts. Scrolling its final row must leave tabs reachable.
@@ -488,18 +586,19 @@ async def run_case(browser, url, output, spec):
         await page.locator('#settings-tab-shortcuts').click()
         await expect(page.locator('.kiri-global-shortcut')).to_have_count(6)
         await geometry(page, "default", checks, baseline=True)
+        representative = (target, language, width, height, zoom) in {
+            ("macos", "zh-Hans", 1000, 640, 1), ("windows", "de", 1000, 640, 1),
+            ("windows", "de", 1000, 640, 1.25), ("linux", "de", 700, 640, 1),
+            ("macos", "de", 1000, 640, 1.25)}
         if target == "wayland":
-            await expect(page.locator('.kiri-shortcut-recorder')).to_have_count(0)
+            await expect(page.locator('.kiri-global-shortcut .kiri-shortcut-recorder')).to_have_count(0)
             await expect(page.locator('.kiri-shortcut-command')).to_have_text([
                 "kiri --capture", "kiri --record", "kiri --ocr", "kiri --library",
                 "kiri --toggle-recording-pause", "kiri --stop-recording"])
             await geometry(page, "system-managed", checks)
         else:
-            representative = (target, language, width, height, zoom) in {
-                ("macos", "zh-Hans", 1000, 640, 1), ("windows", "de", 1000, 640, 1),
-                ("windows", "de", 1000, 640, 1.25), ("linux", "de", 700, 640, 1),
-                ("macos", "de", 1000, 640, 1.25)}
             await editable_cases(page, checks, output / name if representative else None)
+        await capture_key_cases(page, checks, output / name if representative else None)
         await references(page, checks)
         if (target, language, width, height, zoom) == ("macos", "en", 700, 640, 1):
             await language_save_keeps_keyboard_focus(page, checks)
@@ -531,6 +630,8 @@ async def verify(args, url, output):
     cases += [(target, "de", width, height, zoom) for target in AGENTS
               for width, height, zoom in [(960, 640, 1), (820, 540, 1), (1000, 640, 1.25), (1280, 800, 1.25)]]
     cases += [("wayland", "de", width, 640, 1) for width in [700, 1000, 1280]]
+    # Long action names beside the fixed-width capture key fields.
+    cases += [("windows", language, 700, 640, 1) for language in ["it", "uk"]]
     if args.case:
         cases = [case for case in cases if args.case in f"{case[0]}-{case[1]}-{case[2]}x{case[3]}-zoom{case[4]}"]
         if not cases:

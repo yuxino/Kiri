@@ -54,6 +54,8 @@ Unter macOS benötigen gewöhnliche Tastenkürzel keine Eingabeüberwachung. Med
 
 Esc bricht ab. Tab oder Shift+Tab verlässt die Aufzeichnung; bei einer ausstehenden Taste führt Tab zur Bestätigungsschaltfläche. Esc und Tab selbst können zusammen mit Control, Alt/Option oder Command/Windows gespeichert werden. Reine Modifikatortasten setzen keine Belegung. Löschen entfernt eine Belegung; geänderte oder geleerte Zeilen bieten direkt **Standard wiederherstellen**.
 
+**Screenshots und Bildbearbeitung** listet die Tasten auf, die in der Screenshot-Ansicht und im Bildeditor gelten: alle Anmerkungswerkzeuge, Zuschneiden, Abschließen und Kopieren ohne Speichern. Klicken Sie in ein Tastenfeld und drücken Sie einen Buchstaben, eine Ziffer, ein Symbol, Enter oder F1–F24, jeweils mit oder ohne Shift. Buchstaben folgen Ihrem Tastaturlayout. Diese Tasten wirken nur in Kiri und werden daher direkt gespeichert. Zuschneiden gibt es nur im Bildeditor und Kopieren ohne Speichern nur während der Aufnahme, deshalb dürfen beide dieselbe Taste verwenden. Kombinationen mit Control, Alt/Option oder Command/Windows sowie Esc, Delete und Rückgängig/Wiederholen bleiben fest. Aufzeichnung und Texterkennung starten weiterhin mit Enter.
+
 Die vier **Startaktionen** bleiben aktiv, solange Kiri läuft:
 
 | Aktion | macOS | Windows / Linux X11 |

@@ -445,8 +445,9 @@ export function EditorWindow(props: { id: string }) {
       // Escape remains available, but no shortcut may start an edit yet.
       if (!document) return;
       const action = captureActionForEvent(captureKeys, e, "editor");
-      // Modifiers with the default Enter have always saved too.
-      const finish = action === "finish" || (e.key === "Enter" && captureKeys.finish === "Enter");
+      // Modifiers with the default Enter have always saved too, unless that
+      // combination now has its own action.
+      const finish = action === "finish" || (!action && e.key === "Enter" && captureKeys.finish === "Enter");
       if (finish && !e.isComposing) {
         // Holding Enter after an inline text editor closes must not also save.
         if (e.repeat || !canSave) return;
@@ -621,7 +622,19 @@ export function EditorWindow(props: { id: string }) {
       inert={completing}
       style={{ height: "100%", display: "flex", flexDirection: "column", background: "#080808", position: "relative" }}
     >
-      <div className="kiri-image-editor-toolbar" style={{opacity: completing ? 0.62 : 1}}>
+      <div className="kiri-image-editor-toolbar" style={{opacity: completing ? 0.62 : 1}}
+        onKeyDownCapture={event => {
+          // Focused buttons own plain Enter. A key saved as Shift+Enter keeps
+          // its action instead of clicking the focused button.
+          if (event.key !== "Enter" || !event.shiftKey || readOnly || !document || qrRequestRef.current) return;
+          const action = captureActionForEvent(captureKeys, event, "editor");
+          if (!action || action === "copyOnly") return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.repeat || completionLock.locked || isTextComposition(event)) return;
+          if (action !== "finish") selectTool(action);
+          else if (canSave) void complete(primaryAction);
+        }}>
         {!readOnly && <div className="kiri-image-editor-tools" inert={!document || qrActive}>
           <div className="kiri-annotation-tool-group">
             {TOOLS.slice(0, 2).map(({tool: value, icon, title}) => <EditorToolButton key={value} icon={icon} title={captureToolTitle(t(title), value, captureKeys)} shortcut={captureKeys[value] ?? undefined} active={tool === value} onClick={() => selectTool(value)}/>)}

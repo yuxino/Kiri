@@ -69,9 +69,12 @@ export function captureActionForEvent(keys, event, scope) {
   if (!pressed) return null;
   const find = key => CAPTURE_KEYS.find(item => item.scopes.includes(scope) && keys[item.action] === key)?.action ?? null;
   const exact = find(pressed);
+  if (exact || !pressed.startsWith("Shift+") || [...pressed].length !== 7) return exact;
   // A held Shift never blocked tool letters. Keep that unless Shift plus the
-  // letter has its own action. Shift+Enter must not fall back to saving.
-  return exact ?? (pressed.startsWith("Shift+") && [...pressed].length === 7 ? find(pressed.slice(6)) : null);
+  // letter has its own action. Finishing needs its exact key, so a cleared or
+  // moved copy-only key cannot save a private capture to the library.
+  const tool = find(pressed.slice(6));
+  return tool === "finish" || tool === "copyOnly" ? null : tool;
 }
 
 /** Tool names include their default letter. Drop it once the key changes. */
