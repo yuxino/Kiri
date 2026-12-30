@@ -90,8 +90,13 @@ export function filmstripSlots(clip,duration,total) {
   const count=Math.min(8,Math.max(1,Math.ceil(span/segmentSpeed(clip)/total*VIDEO_SAMPLE_COUNT)));
   // Never use a thumbnail from the discarded side of a cut. A very short
   // clip without a decoded sample keeps its numbered lane and live preview.
-  const first=Math.max(0,Math.ceil(clip.start/duration*VIDEO_SAMPLE_COUNT-.5));
-  const limit=Math.min(VIDEO_SAMPLE_COUNT,Math.ceil(clip.end/duration*VIDEO_SAMPLE_COUNT-.5));
+  // Compare the same timestamps as useVideoThumbnails. Inverting the
+  // formula can round an exact cut into the preceding half-open interval.
+  const sampleTime=i=>Math.min(duration-Math.min(.001,duration/2),duration*(i+.5)/VIDEO_SAMPLE_COUNT);
+  let first=0;
+  while(first<VIDEO_SAMPLE_COUNT && sampleTime(first)<clip.start)first++;
+  let limit=first;
+  while(limit<VIDEO_SAMPLE_COUNT && sampleTime(limit)<clip.end)limit++;
   if(limit<=first)return [];
   const cells=Math.min(count,limit-first);
   return Array.from({length:cells},(_,i)=>first+Math.floor((i+.5)*(limit-first)/cells));
