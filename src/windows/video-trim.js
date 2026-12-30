@@ -42,7 +42,13 @@ export function timelineSegments(segments) {
 export function timelineDuration(segments) {return segments.reduce((sum,s)=>sum+(s.end-s.start)/segmentSpeed(s),0);}
 export function sourceAtOutput(segments,time) {
   const timeline=timelineSegments(segments);if(!timeline.length||!Number.isFinite(time))return null;
-  const entry=timeline.find(s=>time<s.end)??timeline[timeline.length-1];
+  const entry=timeline.find(s=>time<s.end);
+  if(!entry){
+    // Subtracting a fractional output offset can round just below the
+    // exclusive source end. Return the stored boundary at the ruler limit.
+    const last=timeline[timeline.length-1];
+    return {index:last.index,time:last.segment.end};
+  }
   return {index:entry.index,time:Math.min(entry.segment.end,entry.segment.start+Math.max(0,time-entry.start)*segmentSpeed(entry.segment))};
 }
 export function outputTime(segments,sourceTime,indexHint=-1) {
@@ -73,4 +79,35 @@ export function projectTimedRange(segments,start,end) {
     const speed=segmentSpeed(entry.segment);
     return [{index:entry.index,start:entry.start+(sourceStart-entry.segment.start)/speed,end:entry.start+(sourceEnd-entry.segment.start)/speed,sourceStart,sourceEnd,speed,clipStart:entry.start,clipEnd:entry.end}];
   });
+}
+
+// Decoder samples and visible cells have different counts. Use cell centres in
+// output order and map back into the original recording, even during loading.
+export const VIDEO_SAMPLE_COUNT = 12;
+export function filmstripSlots(clip,duration,total) {
+  if (!(duration>0 && total>0 && clip.end>clip.start)) return [];
+  const span=clip.end-clip.start;
+  const count=Math.min(8,Math.max(1,Math.ceil(span/segmentSpeed(clip)/total*VIDEO_SAMPLE_COUNT)));
+  // Never use a thumbnail from the discarded side of a cut. A very short
+  // clip without a decoded sample keeps its numbered lane and live preview.
+  // Compare the same timestamps as useVideoThumbnails. Inverting the
+  // formula can round an exact cut into the preceding half-open interval.
+  const sampleTime=i=>Math.min(duration-Math.min(.001,duration/2),duration*(i+.5)/VIDEO_SAMPLE_COUNT);
+  let first=0;
+  while(first<VIDEO_SAMPLE_COUNT && sampleTime(first)<clip.start)first++;
+  let limit=first;
+  while(limit<VIDEO_SAMPLE_COUNT && sampleTime(limit)<clip.end)limit++;
+  if(limit<=first)return [];
+  const cells=Math.min(count,limit-first);
+  return Array.from({length:cells},(_,i)=>first+Math.floor((i+.5)*(limit-first)/cells));
+}
+
+export function trimOverlay(original,current) {
+  const scale=100/(original.end-original.start);
+  return {left:Math.max(0,(current.start-original.start)*scale),right:Math.max(0,(original.end-current.end)*scale)};
+}
+
+export function removeVideoClip(segments,index) {
+  if(segments.length<=1||!segments[index])return segments;
+  return segments.filter((_,i)=>i!==index);
 }

@@ -1,3 +1,4 @@
+import { VIDEO_SAMPLE_COUNT } from "./video-trim.js";
 import { useEffect, useState } from "react";
 
 /** One decoder and twelve small frames, independent of recording length. */
@@ -39,9 +40,9 @@ export function useVideoThumbnails(src: string, duration: number, enabled: boole
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("thumbnail canvas unavailable");
       const result: string[]=[];
-      for (let index=0;index<12;index++) {
+      for (let index=0;index<VIDEO_SAMPLE_COUNT;index++) {
         if(cancelled) return;
-        const time = Math.min(duration - Math.min(0.001,duration/2), duration*(index+0.5)/12);
+        const time = Math.min(duration - Math.min(0.001,duration/2), duration*(index+0.5)/VIDEO_SAMPLE_COUNT);
         if (Math.abs(decoder.currentTime-time)>0.0001) {
           const sought=wait("seeked"); decoder.currentTime=time; await sought;
         }

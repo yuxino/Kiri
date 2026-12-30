@@ -128,6 +128,7 @@ async function fixture(t, options = {}) {
   }, source, {
     modules: {
       "@tauri-apps/api/window": { getCurrentWindow },
+      "./frame-session": { openPreview: options.openPreview ?? (async () => undefined) },
       "./VideoTrimPlayer": { VideoTrimPlayer: playerType },
       "./VideoCloseGuard": { VideoCloseGuard: guardType },
       "./viewer-state.js": viewerState,
@@ -202,6 +203,7 @@ async function fixture(t, options = {}) {
     get prepareCalls() { return prepareCalls; },
     get playerFlushCount() { return playerFlushes.size; },
     get playerMounts() { return playerMounts; },
+    get source() { return player?.props.src; },
     get mediaRevision() { return player?.props.mediaRevision; },
     get suspended() { return player?.props.suspended; },
     writes,
@@ -309,6 +311,20 @@ test("same-source decoder retry waits for autosave and preserves the mounted edi
   await f.close("native");
   assert.equal(f.writes.length, 1, "close still recognizes the acknowledged draft");
   assert.equal(f.native.calls.destroy, 1);
+});
+
+test("a changed source revokes the playback version without replacing the pending draft", async t => {
+  const closed = [];
+  const f = await fixture(t, {
+    useRealProject: true,
+    openPreview: async id => ({ src: "media:" + id + "?v=old", close: () => closed.push(id) }),
+  });
+  assert.equal(f.source, "media:" + testAsset.id + "?v=old");
+  f.contentChanged();
+  assert.deepEqual(closed, [testAsset.id]);
+  assert.equal(f.suspended, true);
+  assert.equal(f.playerMounts, 1);
+  assert.equal(f.writes.length, 0);
 });
 
 test("a changed video source cannot silently reload the old project", async t => {

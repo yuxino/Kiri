@@ -662,10 +662,34 @@ mod tests {
             let observed = slot.clone();
             let triggered = Arc::new(AtomicBool::new(false));
             let cancelled = triggered.clone();
+            // These are delivered observer updates, not raw WinRT callbacks.
+            // The renderer can also report 1.0 after GetResults succeeds.
+            #[derive(Debug, Default)]
+            struct RenderTrace {
+                updates: usize,
+                first: Option<f64>,
+                last: Option<f64>,
+                requests: usize,
+                last_accepted: Option<bool>,
+            }
+            let trace = Arc::new(std::sync::Mutex::new(RenderTrace::default()));
+            let updates = trace.clone();
             let control = ExportControl::new(move |event| {
-                if event.phase == ExportPhase::Rendering && event.progress.is_some_and(|value| value < 1.0) {
+                if event.phase != ExportPhase::Rendering {
+                    return;
+                }
+                let mut trace = updates.lock().unwrap_or_else(|e| e.into_inner());
+                trace.updates += 1;
+                if trace.updates == 1 {
+                    trace.first = event.progress;
+                }
+                trace.last = event.progress;
+                if event.progress.is_some_and(|value| value < 1.0) {
                     if let Some(inner) = observed.get().and_then(Weak::upgrade) {
-                        cancelled.store(ExportControl(inner).request_cancel(), Ordering::Release);
+                        let accepted = ExportControl(inner).request_cancel();
+                        cancelled.store(accepted, Ordering::Release);
+                        trace.requests += 1;
+                        trace.last_accepted = Some(accepted);
                     }
                 }
             });
@@ -676,8 +700,28 @@ mod tests {
             let result = platform_export(&source_path, &cancelled_path,
                 &[VideoSegment { start: 0.0, end: 4.0, speed: 1.0 }], &effects, &[],
                 VideoExportPreset::Original, &control.rendering());
-            assert!(triggered.load(Ordering::Acquire), "{name} cancellation must reach a live native pass");
-            assert!(format!("{:#}", result.unwrap_err()).contains(super::super::EXPORT_CANCELLED));
+            // Snapshot only on failure. Never wait for a late callback to satisfy the assertion.
+            let diagnostic = || {
+                format!(
+                    "platform_export={result:?}, elapsed={:?}, cancelled={}, observer={:?}, output_bytes={:?}",
+                    started.elapsed(),
+                    control.is_cancelled(),
+                    trace.try_lock(),
+                    std::fs::metadata(&cancelled_path).map(|m| m.len()),
+                )
+            };
+            assert!(
+                triggered.load(Ordering::Acquire),
+                "{name} cancellation must reach a live native pass; {}",
+                diagnostic()
+            );
+            assert!(
+                result
+                    .as_ref()
+                    .is_err_and(|e| format!("{e:#}").contains(super::super::EXPORT_CANCELLED)),
+                "{name} expected cancellation; {}",
+                diagnostic()
+            );
             assert!(started.elapsed() < std::time::Duration::from_secs(30));
             assert_eq!(std::fs::read(&source_path)?, before);
             if cancelled_path.exists() { std::fs::remove_file(&cancelled_path)?; }

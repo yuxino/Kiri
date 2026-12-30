@@ -678,7 +678,9 @@ bool kiri_macos_decode_gif_frames(
             generator.appliesPreferredTrackTransform = YES;
             generator.maximumSize = targetSize;
             generator.requestedTimeToleranceBefore = kCMTimeZero;
-            generator.requestedTimeToleranceAfter = CMTimeMake(1, fps);
+            // A forward tolerance of one GIF frame can select the next
+            // keyframe early, showing the other side of a cut twice.
+            generator.requestedTimeToleranceAfter = kCMTimeZero;
             for (NSUInteger frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
                 @autoreleasepool {
                     if (!shouldContinue(context)) return false;

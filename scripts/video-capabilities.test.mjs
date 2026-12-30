@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { isBasicVideoEditing, unsupportedVideoProjectFeatures, videoEditingCapabilities } from "../src/windows/video-capabilities.js";
 import { createLibraryHarness, nodes, settleRequests } from "./helpers/library-render-harness.mjs";
+import * as trim from "../src/windows/video-trim.js";
 import { createVideoPlayerHarness } from "./helpers/video-player-harness.mjs";
 
 const none = {
@@ -70,18 +71,35 @@ test("a recovered video moved to Trash cannot keep an editable UI after its save
 });
 
 test("read-only preview does not pause ordinary autoplay when editing is unavailable", t => {
-  const component = createVideoPlayerHarness(none);
+  let present;
+  const component = createVideoPlayerHarness(none, {
+    attachRef(node) {
+      if(node.type==="video")Object.assign(node.props.ref.current,{
+        requestVideoFrameCallback(fn){present=fn;return 1;},cancelVideoFrameCallback(){},
+      });
+    },
+  });
   t.after(() => component.unmount());
   const video = nodes(component.render()).find(node => node?.type === "video");
-  assert.equal(video.props.autoPlay, true);
-  assert.equal(video.props.ref.current.pauses, 0);
+  const player = video.props.ref.current;
+  const starts = [];
+  Object.assign(player, { paused: true, readyState: 2, play() {
+    starts.push(this.currentTime); this.paused = false; return Promise.resolve();
+  } });
+  video.props.onLoadedData({ currentTarget: player });
+  component.render();
+  assert.deepEqual(starts, [], "loadeddata does not prove that the opening frame is visible");
+  present(0,{mediaTime:0});
+  component.render();
+  assert.deepEqual(starts, [0], "ordinary playback starts as soon as the first frame is ready");
+  assert.equal(player.pauses, 0);
 });
 
 test("decoder recovery restarts a failed filmstrip without recreating the editor", async t => {
   const decoders = [];
   const source = readFileSync(new URL("../src/windows/useVideoThumbnails.ts", import.meta.url), "utf8") +
     '\nexport function Thumbnails(props){return useVideoThumbnails("media:video",10,true,props.revision);}\n';
-  const harness = createLibraryHarness({}, source, { document: { createElement() {
+  const harness = createLibraryHarness({}, source, { modules: {"./video-trim.js":trim}, document: { createElement() {
     const listeners = new Map();
     const decoder = { currentTime: 0, addEventListener: (name, callback) => listeners.set(name, callback),
       removeEventListener: name => listeners.delete(name), pause() {}, removeAttribute() {}, load() {},
@@ -229,7 +247,13 @@ test("basic editor renders trim/export controls while hiding unsupported tools",
 test("full-capability editor keeps speed, effects and annotation tools", t => {
   const player = createVideoPlayerHarness(full);
   t.after(() => player.unmount());
-  const tree = nodes(player.openEditor());
+  const initial = nodes(player.openEditor());
+  assert.ok(!initial.some(node => node?.type === "effects-controls"));
+  const editor = initial.find(node => node?.type === "annotations-editor");
+  const toggle = nodes(editor.props.extraTools).find(node => node?.props?.className === "kiri-video-effect-tool");
+  assert.equal(toggle.props["aria-expanded"], false);
+  toggle.props.onClick();
+  const tree = nodes(player.render());
   for (const type of ["effects-controls", "annotations-editor", "choice-select", "effect-tracks"])
     assert.ok(tree.some(node => node?.type === type), type);
   assert.equal(tree.includes("Basic editing: trim, delete and reorder clips at original speed."), false);

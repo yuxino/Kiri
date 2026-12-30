@@ -261,6 +261,7 @@ test("an existing source viewer refreshes OCR metadata after saved asset changes
     platformCapabilities: async () => ({ videoEditing: false }),
   }, viewerSource, { modules: {
     "@tauri-apps/api/window": { getCurrentWindow: () => ({ close: async () => {} }) },
+    "./frame-session": { openPreview: async () => undefined },
     "./VideoTrimPlayer": { VideoTrimPlayer: "video-player" },
     "./viewer-state.js": viewerState,
   } });
