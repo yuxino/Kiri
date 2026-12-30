@@ -29,7 +29,9 @@ export function ControlPanelWindow() {
     });
     // The starting event can precede this lazy-loaded WebView. Subscribe first,
     // then hydrate; never replace a newer event with a stale snapshot.
-    void unlisten.then(() => api.getRecordingState()).then((snapshot) => {
+    void unlisten.then(async () => {
+      if (disposed) return;
+      const snapshot = await api.getRecordingState();
       if (!disposed && !receivedEvent) setState(snapshot);
     }).catch(() => {});
     return () => {
