@@ -32,7 +32,13 @@ function panel(t, options = {}) {
   const cancellations = [];
   const positions = [], nativeReads = [];
   let nativePosition = { x: -400, y: 100 }, nativeScale = 2, scaleChanged, scaleDisposals = 0;
+  let wake;
   const native = {
+    async listen(event, callback) {
+      assert.equal(event, "scroll-preview-ready");
+      wake = callback;
+      return () => { if (wake === callback) wake = undefined; };
+    },
     outerPosition() { nativeReads.push("position"); return options.outerPosition?.() ?? Promise.resolve({ ...nativePosition }); },
     scaleFactor() { nativeReads.push("scale"); return options.scaleFactor?.() ?? Promise.resolve(nativeScale); },
     async onScaleChanged(callback) {
@@ -139,6 +145,7 @@ function panel(t, options = {}) {
     positions, nativeReads, dragTarget, captured, releases, images, imageElements,
     scale(value) { nativeScale = value; scaleChanged?.(); },
     scaleDisposals: () => scaleDisposals,
+    notify: (seq, id = "scroll-1") => wake?.({ payload: [id, seq] }),
 
     resize(value) { Object.assign(viewport, value); resize?.(); return render(); },
     ready,
@@ -173,6 +180,34 @@ test("only received previews are acknowledged and a new session starts fresh", a
   h.component.render({ sessionId: "scroll-2", compact: false });
   await h.ready();
   assert.deepEqual(seen, [null, 7, 7, null]);
+});
+
+test("finishing preview wakes the poller once and respects in-flight reads and teardown", async t => {
+  const delayed = deferred();
+  const seen = [];
+  const h = panel(t, { read: sequence => {
+    seen.push(sequence);
+    return seen.length === 2 ? delayed.promise : Promise.resolve(snapshot({
+      previewSequence: seen.length, detailPreview: previewFrame("image-" + seen.length),
+    }));
+  } });
+  await h.ready();
+  h.notify(2, "other");
+  h.notify(1);
+  assert.deepEqual(seen, [null]);
+  h.notify(2);
+  h.notify(3);
+  h.notify(3);
+  assert.deepEqual(seen, [null, 1]);
+  assert.equal(h.timers.size, 0);
+  delayed.resolve(snapshot({ previewSequence: 2, detailPreview: previewFrame("image-2") }));
+  await h.ready();
+  assert.deepEqual(seen, [null, 1, 2]);
+  assert.equal(h.timers.size, 1);
+  assert.equal(visibleImage(h).props.src, previewFrame("image-3").image);
+  h.component.unmount();
+  h.notify(4);
+  assert.equal(h.requests.length, 3);
 });
 
 test("a slow status read stays single-flight and unmount stops polling", async t => {

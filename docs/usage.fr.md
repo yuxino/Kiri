@@ -1,6 +1,6 @@
 # Utiliser Kiri
 
-[简体中文](usage.zh-CN.md) · [English](usage.md) · [繁體中文](usage.zh-TW.md) · [日本語](usage.ja.md) · [Deutsch](usage.de.md) · [한국어](usage.ko.md) · **Français** · [Русский](usage.ru.md)
+[简体中文](usage.zh-CN.md) · [English](usage.md) · [繁體中文](usage.zh-TW.md) · [日本語](usage.ja.md) · [Deutsch](usage.de.md) · [한국어](usage.ko.md) · **Français** · [Русский](usage.ru.md) · [العربية](usage.ar.md)
 
 [Retour au README](readme/fr.md)
 
@@ -28,7 +28,9 @@ Dans le menu d’une capture, choisissez **Supprimer définitivement**, ou séle
 
 ## Langue
 
-Réglages → Général → Langue propose English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands et Українська. Votre choix s’applique immédiatement à toutes les fenêtres de Kiri et reste mémorisé après un redémarrage. Au premier lancement, Kiri suit la langue du système. Changer la langue d’interface ne change pas les données de langue OCR installées sous Linux.
+Réglages → Général → Langue propose English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська et العربية. Votre choix s’applique immédiatement à toutes les fenêtres de Kiri et reste mémorisé après un redémarrage. Au premier lancement, Kiri suit la langue du système. Changer la langue d’interface ne change pas les données de langue OCR installées sous Linux.
+
+Dans la version 1.7.7, seul le programme d’installation Windows propose l’arabe.
 
 ## Capture
 

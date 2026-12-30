@@ -11,7 +11,7 @@ export function compactTranslations(dictionary) {
 export function compactTranslationsPlugin(root) {
   const dictionaries = new Set(
     ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
-      "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk"].map((language) =>
+      "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk", "ar"].map((language) =>
       path.resolve(root, "src/i18n", `${language}.json`).replaceAll("\\", "/"),
     ),
   );

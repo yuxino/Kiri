@@ -99,7 +99,7 @@ test("a stale initial read cannot replace the newest level in Strict Mode", asyn
   row.unmount();
 });
 
-test("every GIF quality string is translated in all eighteen dictionaries", () => {
+test("every GIF quality string is translated in all nineteen dictionaries", () => {
   const strings = [
     "GIF quality", "Lower quality makes smaller GIFs for recordings and conversions.",
     "High quality", "Medium quality", "Low quality",
@@ -108,7 +108,7 @@ test("every GIF quality string is translated in all eighteen dictionaries", () =
   ];
   const directory = new URL("../src/i18n/", import.meta.url);
   const languages = readdirSync(directory).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -5));
-  assert.equal(languages.length, 18);
+  assert.equal(languages.length, 19);
   for (const language of languages) {
     const dictionary = JSON.parse(readFileSync(new URL(`${language}.json`, directory), "utf8"));
     for (const string of strings) {

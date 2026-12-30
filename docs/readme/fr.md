@@ -1,9 +1,9 @@
 <div align="center">
-  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
+  <a href="https://github.com/yuxino/Kiri/blob/9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>Faites des captures d’écran, reconnaissez du texte et enregistrez votre écran en local.</p>
   <p><a href="https://kiri.yuxino.cn/fr/">Site web</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>Télécharger la dernière version</strong></a> · <a href="../usage.fr.md">Guide</a></p>
-  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <strong>Français</strong> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <strong>Français</strong> · <a href="ru.md">Русский</a> · <a href="ar.md">العربية</a></p>
   <p>
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/kiri?style=flat&amp;logo=github&amp;logoColor=white" alt="Release"></a>
     <a href="https://github.com/yuxino/kiri/releases"><img src="https://img.shields.io/github/downloads/yuxino/kiri/total?style=flat&amp;labelColor=6d4cb5&amp;color=9f7aea" alt="Téléchargements"></a>
@@ -31,7 +31,7 @@
 - Définissez, désactivez ou rétablissez les raccourcis globaux dans les réglages ; sous Windows, la touche Print Screen (seule ou combinée) peut être enregistrée directement ; les commandes d’enregistrement ne sont actives que pendant celui-ci ([Wayland utilise les réglages du bureau](../linux.md)).
 - Activez le lancement à la connexion dans Réglages → Général si nécessaire. Désactivé par défaut, il démarre Kiri en arrière-plan sans ouvrir la bibliothèque.
 
-L’interface propose 18 langues et suit celle du système tant que vous n’en choisissez pas une dans les réglages : English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+Dans la version source, l’interface propose 19 langues et suit celle du système tant que vous n’en choisissez pas une dans les réglages : English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська, العربية.
 
 <p align="center">
   <img src="../assets/scroll-annotate.png" width="760" alt="Capture par défilement d’une page avec le bouton Annoter dans l’aperçu à droite">

@@ -6,7 +6,7 @@ import ts from "typescript";
 import { createLibraryHarness, nodes, settleRequests, testAsset } from "./helpers/library-render-harness.mjs";
 
 const languages = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr", "ru",
-  "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk"];
+  "es", "pt-BR", "it", "th", "vi", "id", "tr", "pl", "nl", "uk", "ar"];
 const dictionaries = Object.fromEntries(languages.map(language => [language,
   JSON.parse(readFileSync(new URL(`../src/i18n/${language}.json`, import.meta.url))),
 ]));
@@ -22,7 +22,7 @@ function moduleAt(path, document = { documentElement: { lang: "" } }) {
   return exports;
 }
 
-test("all eighteen UI dictionaries preserve placeholders and their order", () => {
+test("all nineteen UI dictionaries preserve placeholders and their order", () => {
   assert.deepEqual(readdirSync(new URL("../src/i18n/", import.meta.url))
     .filter(file => file.endsWith(".json")).map(file => file.slice(0, -5)).sort(), [...languages].sort());
   const keys = Object.keys(dictionaries.en);
@@ -40,11 +40,25 @@ test("all eighteen UI dictionaries preserve placeholders and their order", () =>
   }
 });
 
+test("a rejected language choice keeps the current labels and direction until retry", async () => {
+  const document = { documentElement: {} };
+  const locale = moduleAt("../src/i18n/index.ts", document);
+  await assert.rejects(locale.saveLanguage("ar", async () => { throw new Error("write failed"); }), /write failed/);
+  assert.equal(locale.getLanguage(), "en");
+  assert.equal(document.documentElement.dir, "ltr");
+  await locale.saveLanguage("ar", async value => assert.equal(value, "ar"));
+  assert.equal(document.documentElement.dir, "rtl");
+  assert.equal(locale.t("Language"), "اللغة");
+  await locale.saveLanguage("en", async () => locale.setLanguage("ja"));
+  assert.equal(locale.getLanguage(), "ja", "a newer window event wins");
+  assert.equal(document.documentElement.dir, "ltr");
+});
+
 test("usage guides list every selectable interface language", () => {
   const locale = moduleAt("../src/i18n/index.ts");
   const names = Object.values(locale.languageNames);
   assert.equal(names.length, languages.length);
-  for (const file of ["usage.md", "usage.zh-CN.md", "usage.zh-TW.md", "usage.ja.md", "usage.de.md", "usage.ko.md", "usage.fr.md", "usage.ru.md"]) {
+  for (const file of ["usage.md", "usage.zh-CN.md", "usage.zh-TW.md", "usage.ja.md", "usage.de.md", "usage.ko.md", "usage.fr.md", "usage.ru.md", "usage.ar.md"]) {
     const text = readFileSync(new URL(`../docs/${file}`, import.meta.url), "utf8");
     for (const name of names) assert.ok(text.includes(name), `${file} missing ${name}`);
   }
@@ -67,7 +81,8 @@ test("locale resolution and live formatting cover every selectable language", as
     ["es", "es"], ["es-MX", "es"], ["es-419", "es"], ["pt", "pt-BR"], ["pt_BR", "pt-BR"],
     ["pt-PT", "pt-BR"], ["PT-AO", "pt-BR"], ["it-CH", "it"], ["th-TH", "th"], ["vi-VN", "vi"],
     ["id-ID", "id"], ["in", "id"], ["in_ID", "id"], ["tr-TR", "tr"], ["pl-PL", "pl"],
-    ["nl-BE", "nl"], ["uk-UA", "uk"], ["ar-SA", "en"], ["he-IL", "en"], ["", "en"], ["unknown", "en"],
+    ["nl-BE", "nl"], ["uk-UA", "uk"], ["ar-SA", "ar"], ["AR_EG", "ar"], ["ar-Arab-MA", "ar"],
+    ["arx-SA", "en"], ["he-IL", "en"], ["", "en"], ["unknown", "en"],
   ]) assert.equal(locale.languageForLocale(input), expected, input);
   let changed = 0;
   const dispose = locale.onLanguageChange(() => changed++);
@@ -75,6 +90,7 @@ test("locale resolution and live formatting cover every selectable language", as
     assert.equal(locale.isLanguage(language), true);
     await locale.loadLanguage(language);
     assert.equal(document.documentElement.lang, language);
+    assert.equal(document.documentElement.dir, language === "ar" ? "rtl" : "ltr");
     assert.equal(locale.t("Language"), dictionaries[language].Language);
     assert.equal(locale.fmt("Checking video… %d%", 53.9), dictionaries[language]["Checking video… %d%"].replace("%d", "53"));
   }
@@ -83,6 +99,7 @@ test("locale resolution and live formatting cover every selectable language", as
   assert.equal(locale.isLanguage("de-DE"), false);
   document.documentElement.lang = "en";
   await locale.loadLanguage("fr");
+  assert.equal(document.documentElement.dir, "ltr");
   assert.equal(document.documentElement.lang, "fr", "same-language startup updates the document language");
 
   // Lazy setLanguage notifies listeners when the chunk arrives and ignores stale switches.
@@ -149,7 +166,7 @@ test("capture and effect counts use Slavic few/many forms and one/other elsewher
   await locale.loadLanguage("en");
   assert.equal(locale.plural(1, forms), "1 capture");
   assert.equal(locale.plural(2, forms), "2 captures");
-  for (const language of ["zh-Hans", "ja", "ko", "th", "vi", "id", "tr", "es", "pt-BR", "it", "nl"]) {
+  for (const language of ["zh-Hans", "ja", "ko", "th", "vi", "id", "tr", "es", "pt-BR", "it", "nl", "ar"]) {
     await locale.loadLanguage(language);
     assert.equal(locale.pluralCategory(1), "one", language);
     assert.equal(locale.pluralCategory(2), "other", language);

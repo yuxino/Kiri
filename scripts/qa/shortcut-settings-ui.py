@@ -439,6 +439,40 @@ async def references(page, checks):
     await expect(page.locator('#settings-tab-general')).to_be_in_viewport()
 
 
+async def language_save_keeps_keyboard_focus(page, checks):
+    await page.locator('#settings-tab-general').click()
+    trigger = page.locator('.kiri-language-row .kiri-language-select')
+    await page.evaluate("__shortcutSettingsQa.deferLanguageSave = true")
+    await trigger.focus()
+    await page.keyboard.press("End")
+    await expect(page.locator('[role=option]').last).to_be_focused()
+    await page.keyboard.press("Enter")
+    await page.wait_for_function("__shortcutSettingsQa.languageSavePending")
+    await expect(trigger).to_be_focused()
+    await expect(trigger).to_have_attribute("aria-disabled", "true")
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
+    await trigger.dispatch_event("click")
+    await expect(page.locator('[role=listbox]')).to_have_count(0)
+    assert await page.evaluate("__shortcutSettingsQa.languageWrites") == 1
+    await page.evaluate("__shortcutSettingsQa.finishLanguageSave()")
+    await expect(trigger).not_to_have_attribute("aria-disabled", "true")
+    await expect(trigger).to_be_focused()
+
+    # A second write must not steal focus if the user moves away while saving.
+    await page.keyboard.press("Home")
+    await page.keyboard.press("Enter")
+    await page.wait_for_function("__shortcutSettingsQa.languageSavePending")
+    other = page.locator('#settings-tab-shortcuts')
+    await other.focus()
+    await page.evaluate("__shortcutSettingsQa.finishLanguageSave()")
+    await expect(trigger).not_to_have_attribute("aria-disabled", "true")
+    await expect(other).to_be_focused()
+    assert await page.evaluate("__shortcutSettingsQa.languageWrites") == 2
+    await other.click()
+    checks.append({"state": "language-save-keyboard-focus", "passed": True})
+
+
 async def run_case(browser, url, output, spec):
     target, language, width, height, zoom = spec
     name = f"{target}-{language}-{width}x{height}-zoom{zoom}"
@@ -467,6 +501,8 @@ async def run_case(browser, url, output, spec):
                 ("macos", "de", 1000, 640, 1.25)}
             await editable_cases(page, checks, output / name if representative else None)
         await references(page, checks)
+        if (target, language, width, height, zoom) == ("macos", "en", 700, 640, 1):
+            await language_save_keeps_keyboard_focus(page, checks)
         assert not errors, errors
         result["passed"] = True
         # Keep representative successful evidence, every failed case gets both

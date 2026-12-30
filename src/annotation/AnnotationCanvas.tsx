@@ -2223,6 +2223,7 @@ function TextEditor(props: {
         direction={editing.labelDirection!} disabled={disabled} onToggle={onToggleDirection}/>
     </>}
     <textarea
+      dir="auto"
       ref={attachTextarea}
       className={editing.callout ? "kiri-callout-editor" : label ? "kiri-label-text-editor" : undefined}
       aria-label={t(editing.callout ? "Description (optional)" : "Text content")}
@@ -2281,6 +2282,7 @@ function TextEditor(props: {
         borderRadius: 7,
         resize: "none",
         overflow: "hidden",
+        textAlign: "left",
         whiteSpace: "pre-wrap",
         tabSize: TEXT_TAB_SIZE,
         wordBreak: "break-word",

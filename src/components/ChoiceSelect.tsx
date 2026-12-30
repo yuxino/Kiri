@@ -7,11 +7,11 @@ import "./ChoiceSelect.css";
 export type ChoiceOption<T extends string = string> = { value: T; label: string; description?: string; trailing?: ReactNode };
 export type ChoiceSelectProps<T extends string> = {
   value: T; onChange(value: T): void; options: ChoiceOption<T>[]; label: string;
-  disabled?: boolean; className?: string; menuClassName?: string; menuMinWidth?: number;
+  disabled?: boolean; busy?: boolean; className?: string; menuClassName?: string; menuMinWidth?: number;
   onOpen?(): void; menuHeader?: string; menuStatus?: string; missingValueLabel?: string;
 };
 
-export function ChoiceSelect<T extends string>({ value, onChange, options, label, disabled = false,
+export function ChoiceSelect<T extends string>({ value, onChange, options, label, disabled = false, busy = false,
   className = "", menuClassName = "", menuMinWidth = 280, onOpen, menuHeader, menuStatus, missingValueLabel }: ChoiceSelectProps<T>) {
   const [open, setOpen] = useState(false), [active, setActive] = useState<string>(value);
   const [position, setPosition] = useState<CSSProperties>({});
@@ -22,11 +22,11 @@ export function ChoiceSelect<T extends string>({ value, onChange, options, label
   const optionValues = JSON.stringify(options.map(option => option.value));
   function close(restore = false) { setOpen(false); if (restore) trigger.current?.focus(); }
   function show() {
-    if (disabled || !options.length) return;
+    if (disabled || busy || !options.length) return;
     onOpen?.(); setActive(selected?.value ?? options[0].value); setOpen(true);
   }
   function choose(index: number) {
-    const option = options[index]; if (!option) return;
+    const option = options[index]; if (disabled || busy || !option) return;
     onChange(option.value); close(true);
   }
   useLayoutEffect(() => {
@@ -36,7 +36,8 @@ export function ChoiceSelect<T extends string>({ value, onChange, options, label
       const width = Math.min(Math.max(rect.width, menuMinWidth), window.innerWidth - 16);
       const below = Math.max(0, window.innerHeight - rect.bottom - 12), above = Math.max(0, rect.top - 12);
       const up = below < Math.min(280, options.length * 70) && above > below;
-      setPosition({ position: "fixed", width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      const start = document.documentElement.dir === "rtl" ? rect.right - width : rect.left;
+      setPosition({ position: "fixed", width, left: Math.max(8, Math.min(start, window.innerWidth - width - 8)),
         ...(up ? { bottom: window.innerHeight - rect.top + 5 } : { top: rect.bottom + 5 }),
         maxHeight: Math.min(360, up ? above : below) });
     };
@@ -61,7 +62,10 @@ export function ChoiceSelect<T extends string>({ value, onChange, options, label
     document.addEventListener("pointerdown", outside, true); document.addEventListener("focusin", outside);
     return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("focusin", outside); };
   }, [open]);
-  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  useEffect(() => {
+    if (disabled) setOpen(false);
+    else if (busy && open) close(menu.current?.contains(document.activeElement));
+  }, [disabled, busy, open]);
   function navigate(event: KeyboardEvent) {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); return; }
     if (event.key === "Tab") {
@@ -106,7 +110,16 @@ export function ChoiceSelect<T extends string>({ value, onChange, options, label
   }
   return <><button ref={trigger} type="button" className={`kiri-choice-trigger ${className}`} disabled={disabled}
     title={selectedLabel} aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined}
-    onClick={() => open ? close() : show()} onKeyDown={event => {
+    aria-disabled={busy || undefined} aria-busy={busy || undefined}
+    onClick={() => { if (!busy) open ? close() : show(); }} onKeyDown={event => {
+      // A pending preference write must not blur the focused trigger. Keep
+      // the native button focusable while ignoring further activations.
+      if (busy) {
+        if (["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "].includes(event.key)) {
+          event.preventDefault(); event.stopPropagation();
+        }
+        return;
+      }
       if (open && event.key === "Escape") { navigate(event); return; }
       if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         event.preventDefault(); event.stopPropagation(); show();

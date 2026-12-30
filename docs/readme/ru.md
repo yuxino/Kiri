@@ -1,9 +1,9 @@
 <div align="center">
-  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
+  <a href="https://github.com/yuxino/Kiri/blob/9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>Делайте снимки экрана, распознавайте текст и записывайте видео с экрана на своём компьютере.</p>
   <p><a href="https://kiri.yuxino.cn/ru/">Сайт</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>Скачать последнюю версию</strong></a> · <a href="../usage.ru.md">Руководство</a></p>
-  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <strong>Русский</strong></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <a href="de.md">Deutsch</a> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <strong>Русский</strong> · <a href="ar.md">العربية</a></p>
   <p>
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/kiri?style=flat&amp;logo=github&amp;logoColor=white" alt="Release"></a>
     <a href="https://github.com/yuxino/kiri/releases"><img src="https://img.shields.io/github/downloads/yuxino/kiri/total?style=flat&amp;labelColor=6d4cb5&amp;color=9f7aea" alt="Загрузки"></a>
@@ -31,7 +31,7 @@
 - Задавайте, отключайте и восстанавливайте глобальные сочетания клавиш в настройках; в Windows клавишу Print Screen (отдельно или в сочетании) можно назначить напрямую; элементы управления записью активны только во время записи ([Wayland использует настройки рабочего стола](../linux.md)).
 - Включайте запуск при входе в «Настройки → Общие» при необходимости. По умолчанию выключено и запускает Kiri в фоне, не открывая библиотеку.
 
-Интерфейс поддерживает 18 языков. По умолчанию используется язык системы, пока вы не выберете другой в настройках: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+В текущей версии исходного кода интерфейс поддерживает 19 языков. По умолчанию используется язык системы, пока вы не выберете другой в настройках: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська, العربية.
 
 <p align="center">
   <img src="../assets/scroll-annotate.png" width="760" alt="Страница во время захвата с прокруткой и кнопка «Разметка» в панели предпросмотра справа">

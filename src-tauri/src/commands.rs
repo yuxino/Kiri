@@ -1699,6 +1699,98 @@ async fn import_clipboard_image(app: AppHandle) -> Result<AssetDto, String> {
     }).await.map_err(|_| "Clipboard image import stopped unexpectedly.".to_string())?
 }
 
+// A native reader may still deny deletion on Windows. Keep the original
+// end-of-scope cleanup attempt if early removal fails.
+fn release_export_snapshot(snapshot: &mut tempfile::TempPath) {
+    if std::fs::remove_file(&*snapshot).is_ok() {
+        snapshot.disable_cleanup(true);
+    }
+}
+
+#[cfg(test)]
+mod export_snapshot_tests {
+    use super::release_export_snapshot;
+
+    #[test]
+    fn release_before_import_does_not_delete_a_reused_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut snapshot = tempfile::NamedTempFile::new_in(dir.path()).unwrap().into_temp_path();
+        let path = snapshot.to_path_buf();
+        release_export_snapshot(&mut snapshot);
+        assert!(!path.try_exists().unwrap());
+        std::fs::write(&path, b"replacement").unwrap();
+        drop(snapshot);
+        assert_eq!(std::fs::read(path).unwrap(), b"replacement");
+    }
+
+    #[test]
+    fn save_errors_clean_up_output_and_retry_a_failed_snapshot_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        let output = dir.path().join("output");
+        let held = dir.path().join("held");
+        let library = dir.path().join("library");
+        std::fs::create_dir(&library).unwrap();
+
+        for busy in [false, true] {
+            for cancel in [false, true] {
+                let save = || -> std::io::Result<()> {
+                    std::fs::write(&source, b"snapshot")?;
+                    let mut snapshot = tempfile::TempPath::try_from_path(&source)?;
+                    std::fs::write(&output, b"rendered")?;
+                    let rendered = tempfile::TempPath::try_from_path(&output)?;
+                    if busy {
+                        // A directory forces remove_file to fail even on Unix.
+                        std::fs::rename(&source, &held)?;
+                        std::fs::create_dir(&source)?;
+                    }
+                    release_export_snapshot(&mut snapshot);
+                    if busy {
+                        std::fs::remove_dir(&source)?;
+                        std::fs::rename(&held, &source)?;
+                    }
+                    assert_eq!(source.try_exists()?, busy);
+                    assert_eq!(std::fs::read(&rendered)?, b"rendered");
+                    if cancel {
+                        return Err(std::io::ErrorKind::Interrupted.into());
+                    }
+                    // Import into a missing destination directory must fail.
+                    std::fs::copy(&rendered, library.join("missing/video.mp4"))?;
+                    Ok(())
+                };
+                let expected = if cancel {
+                    std::io::ErrorKind::Interrupted
+                } else {
+                    std::io::ErrorKind::NotFound
+                };
+                assert_eq!(save().unwrap_err().kind(), expected);
+                assert!(!source.try_exists().unwrap());
+                assert!(!output.try_exists().unwrap());
+                assert!(!held.try_exists().unwrap());
+                assert!(std::fs::read_dir(&library).unwrap().next().is_none());
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn busy_snapshot_is_retried_on_scope_exit() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut snapshot = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+        let path = snapshot.to_path_buf();
+        let reader = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ, without FILE_SHARE_DELETE
+            .open(&path)
+            .unwrap();
+        release_export_snapshot(&mut snapshot);
+        assert!(path.try_exists().unwrap());
+        drop(reader);
+        drop(snapshot);
+        assert!(!path.try_exists().unwrap());
+    }
+}
+
 #[tauri::command]
 pub async fn export_video_copy(
     window: WebviewWindow,
@@ -1777,7 +1869,7 @@ pub async fn export_video_copy(
             };
             let source_length = source.metadata()?.len();
             stage = ExportStage::Snapshot;
-            let snapshot = crate::video_export::prepare_export_source(
+            let mut snapshot = crate::video_export::prepare_export_source(
                 &mut source,
                 source_length,
                 &control,
@@ -1795,6 +1887,7 @@ pub async fn export_video_copy(
                 )?;
             // RAII also removes the finished temporary export on import failure.
             let output = tempfile::TempPath::try_from_path(path)?;
+            release_export_snapshot(&mut snapshot);
             stage = ExportStage::Save;
             let exported = {
                 let mut context = state.library.lock().unwrap();
@@ -4397,13 +4490,41 @@ pub async fn open_support_folder(app: AppHandle, window: WebviewWindow, folder: 
     { reveal_path_async(path).await }
 }
 
+fn take_capture_after_text_copy(
+    capture: &mut crate::state::CaptureFlow,
+    capture_id: uuid::Uuid,
+    owner: &str,
+    write: impl FnOnce() -> Result<(), String>,
+) -> Result<CaptureSession, String> {
+    capture.session.as_ref()
+        .filter(|session| session.capture_id == capture_id &&
+            session.overlay_labels.iter().any(|label| label == owner))
+        .ok_or("Capture command is only available to its overlay.")?;
+    // Clipboard failure leaves the active capture intact for an explicit retry.
+    write()?;
+    capture.session.take().ok_or_else(|| "No active capture session.".into())
+}
+
 #[tauri::command]
-pub fn copy_text(app: AppHandle, window: WebviewWindow, text: String) -> Result<(), String> {
-    platform::write_text_to_clipboard(&text).map_err(|e| e.to_string())?;
-    // OCR runs inside a screen-covering always-on-top overlay. Tear that
-    // capture session down before presenting confirmation, otherwise the
-    // resident toast exists but remains hidden until the user closes OCR.
-    cancel_capture(window, app.clone())?;
+pub fn copy_text(
+    app: AppHandle,
+    window: WebviewWindow,
+    capture_id: uuid::Uuid,
+    text: String,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let _transition = state.library_transition.lock().unwrap();
+    let session = {
+        let mut capture = state.capture.lock().unwrap();
+        // Overlay labels are reused. Validate the exact active capture before
+        // copying, and consume that same session only after a successful write.
+        take_capture_after_text_copy(&mut capture, capture_id, window.label(),
+            || platform::write_text_to_clipboard(&text).map_err(|error| error.to_string()))?
+    };
+    // OCR runs inside a screen-covering always-on-top overlay. Tear down the
+    // copied session before presenting confirmation.
+    crate::microphone::stop();
+    teardown_cancelled_capture(&app, session, true);
     emit_notice(&app, "Text Copied".into(), "checkmark.circle.fill".into());
     Ok(())
 }
@@ -7348,6 +7469,56 @@ mod command_security_tests {
         session.overlay_labels.push("overlay-b".into());
         assert_eq!(super::update_capture_mode(session, id, "overlay-b", Ocr).unwrap(), ["overlay"]);
         assert_eq!(super::capture_context(session).initial_mode, Ocr);
+    }
+
+    #[test]
+    fn ocr_copy_checks_active_capture_and_owner_before_writing() {
+        let (capture, _, _, _) = retryable_capture_fixture();
+        let mut flow = capture.lock().unwrap();
+        let id = flow.session.as_ref().unwrap().capture_id;
+        let writes = std::cell::Cell::new(0);
+        let write = || { writes.set(writes.get() + 1); Ok(()) };
+        assert!(super::take_capture_after_text_copy(&mut flow, id, "library", write).is_err());
+        assert!(super::take_capture_after_text_copy(&mut flow, uuid::Uuid::new_v4(), "overlay", write).is_err());
+        assert_eq!(flow.session.as_ref().unwrap().capture_id, id);
+        assert_eq!(writes.get(), 0);
+
+        // A later capture reuses the overlay label, but not its capture ID.
+        let (replacement, _, _, _) = retryable_capture_fixture();
+        flow.session = replacement.lock().unwrap().session.take();
+        let replacement_id = flow.session.as_ref().unwrap().capture_id;
+        assert!(super::take_capture_after_text_copy(&mut flow, id, "overlay", write).is_err());
+        assert_eq!(flow.session.as_ref().unwrap().capture_id, replacement_id);
+        assert_eq!(writes.get(), 0);
+
+        flow.session = None;
+        assert!(super::take_capture_after_text_copy(&mut flow, replacement_id, "overlay", write).is_err());
+        assert_eq!(writes.get(), 0);
+    }
+
+    #[test]
+    fn ocr_copy_keeps_the_capture_on_failure_and_consumes_it_once_on_success() {
+        let (capture, _, _, _) = retryable_capture_fixture();
+        let mut flow = capture.lock().unwrap();
+        let id = flow.session.as_ref().unwrap().capture_id;
+        let writes = std::cell::Cell::new(0);
+        let failed = super::take_capture_after_text_copy(&mut flow, id, "overlay", || {
+            writes.set(writes.get() + 1);
+            Err("clipboard unavailable".into())
+        });
+        assert_eq!(failed.err().as_deref(), Some("clipboard unavailable"));
+        assert_eq!(flow.session.as_ref().unwrap().capture_id, id);
+        let copied = super::take_capture_after_text_copy(&mut flow, id, "overlay", || {
+            writes.set(writes.get() + 1);
+            Ok(())
+        }).unwrap();
+        assert_eq!(copied.capture_id, id);
+        assert!(flow.session.is_none());
+        assert!(super::take_capture_after_text_copy(&mut flow, id, "overlay", || {
+            writes.set(writes.get() + 1);
+            Ok(())
+        }).is_err());
+        assert_eq!(writes.get(), 2);
     }
 
     #[test]

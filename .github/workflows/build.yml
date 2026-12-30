@@ -151,7 +151,7 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Exercise the offline macOS model
         env:
@@ -178,7 +178,7 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -534,7 +534,7 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@v6
         if: needs.plan.outputs.package_macos == 'true'
       - uses: actions/setup-node@v7
@@ -573,7 +573,7 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-          save-if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:

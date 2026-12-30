@@ -8,6 +8,7 @@ export interface TextFrame {
 type MeasureText = (text: string) => number;
 
 export const TEXT_TAB_SIZE: number;
+export function paragraphDirection(paragraph: string): "ltr" | "rtl";
 export function textLineRuns(text: string, measureText: MeasureText): {
   runs: { text: string; x: number }[];
   width: number;

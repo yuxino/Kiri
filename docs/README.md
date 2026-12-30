@@ -18,6 +18,7 @@
 | 한국어 | [Kiri](readme/ko.md) | [한국어](usage.ko.md) | [한국어](video-editing.ko.md) |
 | Français | [Kiri](readme/fr.md) | [Français](usage.fr.md) | [Français](video-editing.fr.md) |
 | Русский | [Kiri](readme/ru.md) | [Русский](usage.ru.md) | [Русский](video-editing.ru.md) |
+| العربية | [Kiri](readme/ar.md) | [العربية](usage.ar.md) | [العربية](video-editing.ar.md) |
 
 ## Policies and releases
 

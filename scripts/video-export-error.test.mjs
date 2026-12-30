@@ -164,7 +164,7 @@ test("real export panel shows stage guidance and safe code in every language",()
   const source='import React from "react";\n'+readFileSync(new URL("../src/windows/VideoExportPanel.tsx",import.meta.url),"utf8");
   const failures=[... ["request","source","snapshot","render","save","worker"].map(stage=>({stage,code:"io_permission_denied"})),
     {stage:"progress",code:"unavailable"},{stage:"annotations",code:"unavailable"},{stage:"open",code:"unavailable"},{stage:"unknown",code:"unknown"}];
-  for(const language of ["en","zh-Hans","zh-Hant","ja","de","ko","fr","ru","es","pt-BR","it","th","vi","id","tr","pl","nl","uk"]){
+  for(const language of ["en","zh-Hans","zh-Hant","ja","de","ko","fr","ru","es","pt-BR","it","th","vi","id","tr","pl","nl","uk","ar"]){
     const dictionary=JSON.parse(readFileSync(new URL(`../src/i18n/${language}.json`,import.meta.url),"utf8"));
     for(const failure of failures){
       const message=videoExportFailureMessage(failure);

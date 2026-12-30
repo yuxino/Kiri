@@ -1,9 +1,9 @@
 <div align="center">
-  <a href="https://github.com/yuxino/Kiri/blob/main/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@main/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
+  <a href="https://github.com/yuxino/Kiri/blob/9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png"><img src="https://cdn.jsdelivr.net/gh/yuxino/Kiri@9b835607422bc51b7743eb170ecc2e50330d34b0/docs/brand/product-icon.png" width="96" alt="Kiri"></a>
   <h1>Kiri</h1>
   <p>Erstellen Sie Screenshots, erkennen Sie Text und zeichnen Sie Ihren Bildschirm lokal auf.</p>
   <p><a href="https://kiri.yuxino.cn/de/">Website</a> · <a href="https://github.com/yuxino/kiri/releases/latest"><strong>Aktuelle Version herunterladen</strong></a> · <a href="../usage.de.md">Anleitung</a></p>
-  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <strong>Deutsch</strong> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a></p>
+  <p><a href="../../README.md">English</a> · <a href="zh-CN.md">简体中文</a> · <a href="zh-TW.md">繁體中文</a> · <a href="ja.md">日本語</a> · <strong>Deutsch</strong> · <a href="ko.md">한국어</a> · <a href="fr.md">Français</a> · <a href="ru.md">Русский</a> · <a href="ar.md">العربية</a></p>
   <p>
     <a href="https://github.com/yuxino/kiri/releases/latest"><img src="https://img.shields.io/github/v/release/yuxino/kiri?style=flat&amp;logo=github&amp;logoColor=white" alt="Release"></a>
     <a href="https://github.com/yuxino/kiri/releases"><img src="https://img.shields.io/github/downloads/yuxino/kiri/total?style=flat&amp;labelColor=6d4cb5&amp;color=9f7aea" alt="Downloads gesamt"></a>
@@ -31,7 +31,7 @@
 - Globale Tastenkürzel direkt in den Einstellungen festlegen, deaktivieren oder zurücksetzen; unter Windows lässt sich Print Screen (allein oder mit Zusatztasten) direkt erfassen; Aufnahmesteuerungen gelten nur während einer Aufnahme ([Wayland nutzt Desktop-Einstellungen](../linux.md)).
 - Unter Einstellungen → Allgemein lässt sich der Start bei der Anmeldung aktivieren. Er ist standardmäßig aus und startet Kiri im Hintergrund, ohne die Bibliothek zu öffnen.
 
-Die Oberfläche unterstützt 18 Sprachen und folgt der Systemsprache, bis Sie in den Einstellungen eine andere wählen: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська.
+Die Oberfläche im aktuellen Quellstand unterstützt 19 Sprachen und folgt der Systemsprache, bis Sie in den Einstellungen eine andere wählen: English, 简体中文, 繁體中文, 日本語, Deutsch, 한국어, Français, Русский, Español, Português (Brasil), Italiano, ไทย, Tiếng Việt, Bahasa Indonesia, Türkçe, Polski, Nederlands, Українська, العربية.
 
 <p align="center">
   <img src="../assets/scroll-annotate.png" width="760" alt="Seite während der Scrollaufnahme mit der Schaltfläche „Markieren“ in der Vorschau rechts">

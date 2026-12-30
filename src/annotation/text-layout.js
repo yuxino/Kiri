@@ -1,5 +1,11 @@
 export const TEXT_TAB_SIZE = 8;
 
+// Use the paragraph's first letter or direction mark, independent of the UI.
+export function paragraphDirection(paragraph) {
+  const first = paragraph.match(/[\p{L}\u061c\u200e\u200f]/u)?.[0];
+  return first && /[\u0590-\u08ff\u200f\ufb1d-\ufdff\ufe70-\ufefc]/u.test(first) ? "rtl" : "ltr";
+}
+
 // Ideographic punctuation and fullwidth forms must break per character.
 // Closing marks stay with the preceding glyph; opening marks move with the
 // following glyph so a wrapped line does not start or end against kinsoku.

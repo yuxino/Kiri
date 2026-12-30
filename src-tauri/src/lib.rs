@@ -785,6 +785,7 @@ fn linux_tray_recording_labels(language: &str) -> (&'static str, &'static str, &
         "pl" => ("Nagrywanie", "Wstrzymaj / Wznów nagrywanie", "Zatrzymaj nagrywanie"),
         "nl" => ("Opname bezig", "Opname pauzeren / hervatten", "Opname stoppen"),
         "uk" => ("Триває запис", "Призупинити / Відновити запис", "Зупинити запис"),
+        "ar" => ("جارٍ التسجيل", "إيقاف التسجيل مؤقتًا أو استئنافه", "إيقاف التسجيل"),
         _ => ("Recording", "Pause / Resume Recording", "Stop Recording"),
     }
 }
@@ -809,6 +810,7 @@ fn linux_tray_paused_label(language: &str) -> &'static str {
         "pl" => "Nagrywanie wstrzymane",
         "nl" => "Opname gepauzeerd",
         "uk" => "Запис призупинено",
+        "ar" => "أُوقف التسجيل مؤقتًا",
         _ => "Recording paused",
     }
 }
@@ -1273,6 +1275,7 @@ fn pin_clipboard_tray_label(language: &str) -> &'static str {
         "pl" => "Przypnij obraz ze schowka",
         "nl" => "Klembordafbeelding vastzetten",
         "uk" => "Закріпити зображення з буфера",
+        "ar" => "تثبيت الصورة من الحافظة",
         _ => "Pin Clipboard Image",
     }
 }
@@ -1296,6 +1299,7 @@ fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
         "pl" => ("Otwórz bibliotekę", "Przechwyć", "Zakończ Kiri"),
         "nl" => ("Bibliotheek openen", "Vastleggen", "Kiri afsluiten"),
         "uk" => ("Відкрити бібліотеку", "Захопити", "Вийти з Kiri"),
+        "ar" => ("فتح المكتبة", "التقاط", "إنهاء Kiri"),
         _ => ("Open Library", "Capture", "Quit Kiri"),
     }
 }
@@ -1322,6 +1326,7 @@ fn windows_tray_relaunch_label(language: &str) -> &'static str {
         "pl" => "Uruchom ponownie jako administrator",
         "nl" => "Opnieuw starten als beheerder",
         "uk" => "Перезапустити від імені адміністратора",
+        "ar" => "إعادة التشغيل كمسؤول",
         _ => "Relaunch as Administrator",
     }
 }
