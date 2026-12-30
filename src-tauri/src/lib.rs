@@ -47,6 +47,7 @@ mod recording_annotations;
 mod scroll_capture;
 mod remote_ocr;
 mod shortcut_settings;
+mod capture_keys;
 mod portal_shortcuts;
 mod state;
 mod thumbnail;
@@ -320,6 +321,8 @@ pub fn run() {
             commands::get_gif_conversion_states,
             commands::get_gif_quality,
             commands::set_gif_quality,
+            commands::get_capture_keys,
+            commands::set_capture_keys,
             commands::export_video_copy,
             commands::cancel_video_export,
             #[cfg(target_os="macos")]

@@ -34,7 +34,7 @@ class OverlayTarget {
 // the selection state, geometry, phase changes and rendered outlines stay real.
 async function overlay(t, { windowRects = [floating, normal, background], scale = 2,
   devicePixelRatio = scale, width = 1512, height = 982, scrollingCapture = true, expectedCancellations = 0,
-  canvasActions = {}, ocrActions = {}, startupMode = null } = {}) {
+  canvasActions = {}, ocrActions = {}, startupMode = null, captureKeys = {} } = {}) {
   const errors = [];
   const scrollStarts = [];
   const confirmations = [];
@@ -46,6 +46,7 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
     pixelWidth: Math.round(width * scale), pixelHeight: Math.round(height * scale),
     windowRects, sourceApplication: "selection-test" };
   const harness = createLibraryHarness({}, source, {
+    captureKeys,
     search: "?window=overlay&captureToken=0123456789abcdef0123456789abcdef",
     attachRef(node) {
       if (node.type === "annotation-canvas") node.props.ref.current = {
@@ -298,6 +299,42 @@ test("Shift+Enter copies only the current crop and never triggers a second confi
     assert.deepEqual(h.confirmations, [[result.png, {selection, document: result.document}, "copy-only"]]);
     assert.equal(h.ocrCalls(), 0);
   }
+});
+
+test("custom capture keys replace their defaults, including the letter that crops in the editor", async t => {
+  const result = { png: new Uint8Array([1, 2]), document: { marks: [] } };
+  const h = await overlay(t, { expectedCancellations: 1, captureKeys: { copyOnly: "C", finish: "S", pen: "É" },
+    canvasActions: { exportResult: async () => result } });
+  h.key("c");
+  await settleRequests();
+  assert.equal(h.confirmations.length, 0, "there is nothing to copy before a region is selected");
+  h.click(400, 350);
+  const selection = h.region();
+  h.key("Enter");
+  h.key("Enter", false, {shiftKey: true});
+  h.key("Enter", false, {ctrlKey: true});
+  h.key("c", true);
+  h.key("c", false, {altKey: true});
+  h.key("c", false, {isComposing: true});
+  h.key("c", false, {target: new OverlayTarget(["textarea"])});
+  h.key("p");
+  await settleRequests();
+  assert.equal(h.confirmations.length, 0);
+  assert.equal(h.toolbar().props.tool, "select", "the replaced letter no longer picks its tool");
+  h.key("é");
+  assert.equal(h.toolbar().props.tool, "pen");
+  h.key("c");
+  await settleRequests();
+  assert.deepEqual(h.confirmations, [[result.png, {selection, document: result.document}, "copy-only"]]);
+});
+
+test("a custom finish key saves and leaves recording and OCR on Enter", async t => {
+  const h = await overlay(t, { expectedCancellations: 1, captureKeys: { finish: "S" } });
+  h.click(400, 350);
+  h.key("s");
+  await settleRequests();
+  assert.equal(h.confirmations.length, 1);
+  assert.equal(h.confirmations[0][2], "save");
 });
 
 test("each completion button uses its own action and a new screenshot defaults to saving", async t => {

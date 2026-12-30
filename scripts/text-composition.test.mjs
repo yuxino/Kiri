@@ -1,3 +1,4 @@
+import { captureActionForEvent, DEFAULT_CAPTURE_KEYS } from "../src/lib/capture-keys.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -243,7 +244,8 @@ function windowHandler(filename, name, overrides = {}) {
   const context = { isTextComposition, document: { querySelector: () => null }, completionLock: { locked: false },
     colorPicker: { onCopyKeyDown: () => false },
     qrRequestRef: { current: null }, readOnlyRef: { current: false }, closeQr: action("closeQr"),
-    phaseRef: { current: "annotating" }, tool: "select",
+    phaseRef: { current: "annotating" }, modeRef: { current: "screenshot" }, tool: "select",
+    captureKeys: DEFAULT_CAPTURE_KEYS, captureActionForEvent,
     canvasRef: { current: { cancelTextEditing: () => false,
       undo: action("undo"), redo: action("redo"), deleteSelection: action("delete") } },
     cancel: action("cancel"), closeWindow: action("close"), complete: action("complete"),

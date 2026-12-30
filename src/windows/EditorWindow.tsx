@@ -7,6 +7,8 @@ import type { AssetDto, QrScanDto } from "../lib/ipc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isEditorAssetTrashed, isEditorRevisionMismatch, onEditorOpenRequest } from "../lib/ipc";
 import { t } from "../i18n";
+import { captureActionForEvent, captureToolTitle } from "../lib/capture-keys.js";
+import { useCaptureKeys } from "../lib/useCaptureKeys";
 import { isTextComposition } from "../annotation/text-composition.js";
 import type { Point, Rect } from "../annotation/geom";
 import {
@@ -37,21 +39,22 @@ import "./editor-view.css";
 
 type EditorTool = Tool | "crop";
 
-const TOOLS: { tool: EditorTool; icon: IconName; title: string; shortcut: string }[] = [
-  { tool: "select", icon: "cursorarrow", title: "Select (V)", shortcut: "V" },
-  { tool: "crop", icon: "crop", title: "Crop (C)", shortcut: "C" },
-  { tool: "pen", icon: "pencil.tip", title: "Pen (P)", shortcut: "P" },
-  { tool: "rectangle", icon: "rectangle.dashed", title: "Rectangle (R)", shortcut: "R" },
-  { tool: "line", icon: "line.diagonal", title: "Line (L)", shortcut: "L" },
-  { tool: "arrow", icon: "arrow.up.right", title: "Arrow (A)", shortcut: "A" },
-  { tool: "text", icon: "textformat", title: "Text (T)", shortcut: "T" },
-  { tool: "callout", icon: "number.circle", title: "Numbered callout (N)", shortcut: "N" },
-  { tool: "label", icon: "tag", title: "Label bubble (B)", shortcut: "B" },
-  { tool: "mosaic", icon: "square.grid.3x3.fill", title: "Mosaic (M)", shortcut: "M" },
-  { tool: "watermark", icon: "watermark", title: "Watermark (W)", shortcut: "W" },
+const TOOLS: { tool: EditorTool; icon: IconName; title: string }[] = [
+  { tool: "select", icon: "cursorarrow", title: "Select (V)" },
+  { tool: "crop", icon: "crop", title: "Crop (C)" },
+  { tool: "pen", icon: "pencil.tip", title: "Pen (P)" },
+  { tool: "rectangle", icon: "rectangle.dashed", title: "Rectangle (R)" },
+  { tool: "line", icon: "line.diagonal", title: "Line (L)" },
+  { tool: "arrow", icon: "arrow.up.right", title: "Arrow (A)" },
+  { tool: "text", icon: "textformat", title: "Text (T)" },
+  { tool: "callout", icon: "number.circle", title: "Numbered callout (N)" },
+  { tool: "label", icon: "tag", title: "Label bubble (B)" },
+  { tool: "mosaic", icon: "square.grid.3x3.fill", title: "Mosaic (M)" },
+  { tool: "watermark", icon: "watermark", title: "Watermark (W)" },
 ];
 
 export function EditorWindow(props: { id: string }) {
+  const captureKeys = useCaptureKeys();
   const [assetReadOnly, setReadOnly] = useState(() => new URLSearchParams(window.location.search).get("readonly") === "1");
   const [copyIntent, setCopyIntent] = useState(() => new URLSearchParams(window.location.search).get("copy"));
   const primaryAction = copyIntent === "deferred" || copyIntent === "completion" ? "saveAndCopy" : "save";
@@ -441,12 +444,16 @@ export function EditorWindow(props: { id: string }) {
       // A long PNG can still be decoding when the window receives focus.
       // Escape remains available, but no shortcut may start an edit yet.
       if (!document) return;
-      if (e.key === "Enter" && !e.isComposing) {
+      const action = captureActionForEvent(captureKeys, e, "editor");
+      // Modifiers with the default Enter have always saved too.
+      const finish = action === "finish" || (e.key === "Enter" && captureKeys.finish === "Enter");
+      if (finish && !e.isComposing) {
         // Holding Enter after an inline text editor closes must not also save.
         if (e.repeat || !canSave) return;
         // Focused controls own Enter (notably export and crop cancellation).
         // Saving here before their native click could persist unintended edits.
-        if (e.target instanceof Element && e.target.closest("button,input,select,textarea,[contenteditable]")) return;
+        if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button,input,select,textarea,[contenteditable]")) return;
+        e.preventDefault();
         void complete(primaryAction);
         return;
       }
@@ -467,27 +474,11 @@ export function EditorWindow(props: { id: string }) {
         }
         return;
       }
-      if (!mod && !e.altKey) {
-        const keyMap: Record<string, EditorTool> = {
-          v: "select",
-          c: "crop",
-          p: "pen",
-          r: "rectangle",
-          l: "line",
-          a: "arrow",
-          t: "text",
-          b: "label",
-          n: "callout",
-          m: "mosaic",
-          w: "watermark",
-        };
-        const next = keyMap[e.key.toLowerCase()];
-        if (next) selectTool(next);
-      }
+      if (action && action !== "finish" && action !== "copyOnly") selectTool(action);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canSave, closeQr, completionLock, copyPending, cropRedo, cropSelection, cropUndo, document, primaryAction, tool]);
+  }, [canSave, captureKeys, closeQr, completionLock, copyPending, cropRedo, cropSelection, cropUndo, document, primaryAction, tool]);
 
   function selectTool(next: EditorTool) {
     if (!document || readOnlyRef.current || qrRequestRef.current) return;
@@ -633,16 +624,16 @@ export function EditorWindow(props: { id: string }) {
       <div className="kiri-image-editor-toolbar" style={{opacity: completing ? 0.62 : 1}}>
         {!readOnly && <div className="kiri-image-editor-tools" inert={!document || qrActive}>
           <div className="kiri-annotation-tool-group">
-            {TOOLS.slice(0, 2).map(({tool: value, icon, title, shortcut}) => <EditorToolButton key={value} icon={icon} title={t(title)} shortcut={shortcut} active={tool === value} onClick={() => selectTool(value)}/>)}
+            {TOOLS.slice(0, 2).map(({tool: value, icon, title}) => <EditorToolButton key={value} icon={icon} title={captureToolTitle(t(title), value, captureKeys)} shortcut={captureKeys[value] ?? undefined} active={tool === value} onClick={() => selectTool(value)}/>)}
           </div>
           <div className="kiri-annotation-tool-group" role="group" aria-label={t("Annotations")}>
-            {TOOLS.slice(2, 6).map(({tool: value, icon, title, shortcut}) => <EditorToolButton key={value} icon={icon} title={t(title)} shortcut={shortcut} active={tool === value} onClick={() => selectTool(value)}/>)}
+            {TOOLS.slice(2, 6).map(({tool: value, icon, title}) => <EditorToolButton key={value} icon={icon} title={captureToolTitle(t(title), value, captureKeys)} shortcut={captureKeys[value] ?? undefined} active={tool === value} onClick={() => selectTool(value)}/>)}
           </div>
           <div className="kiri-annotation-tool-group">
-            {TOOLS.slice(6, 9).map(({tool: value, icon, title, shortcut}) => <EditorToolButton key={value} icon={icon} title={t(title)} shortcut={shortcut} active={tool === value} onClick={() => selectTool(value)}/>)}
+            {TOOLS.slice(6, 9).map(({tool: value, icon, title}) => <EditorToolButton key={value} icon={icon} title={captureToolTitle(t(title), value, captureKeys)} shortcut={captureKeys[value] ?? undefined} active={tool === value} onClick={() => selectTool(value)}/>)}
           </div>
           <div className="kiri-annotation-tool-group">
-            {TOOLS.slice(9).map(({tool: value, icon, title, shortcut}) => <EditorToolButton key={value} icon={icon} title={t(title)} shortcut={shortcut} active={tool === value} onClick={() => selectTool(value)}/>)}
+            {TOOLS.slice(9).map(({tool: value, icon, title}) => <EditorToolButton key={value} icon={icon} title={captureToolTitle(t(title), value, captureKeys)} shortcut={captureKeys[value] ?? undefined} active={tool === value} onClick={() => selectTool(value)}/>)}
           </div>
           <div className="kiri-annotation-tool-group">
             <EditorToolButton icon="arrow.uturn.backward" title={t("Undo")} shortcut="Mod+Z" disabled={tool === "crop" ? cropUndo.length === 0 : !canUndo}
@@ -665,10 +656,10 @@ export function EditorWindow(props: { id: string }) {
             onClick={() => { void api.getAsset(props.id).then(setOcrAsset).catch(() => setActionError(t("Can't read this file."))); }}/>}
           {!readOnly && <EditorToolButton icon="doc.on.doc" title={t("Save As…")} disabled={!canSave} onClick={() => void complete("saveAs")}/>}
           <EditorToolButton icon="xmark" title={t(readOnly ? "Close" : "Cancel (Esc)")} shortcut="Escape" onClick={() => qrRequestRef.current ? closeQr() : closeWindow()}/>
-          {!readOnly && primaryAction === "save" && <EditorToolButton icon="checkmark" title={t("Save")} shortcut="Enter" primary disabled={!canSave}
+          {!readOnly && primaryAction === "save" && <EditorToolButton icon="checkmark" title={t("Save")} shortcut={captureKeys.finish ?? undefined} primary disabled={!canSave}
             onClick={() => void complete("save")}/>}
           {(!readOnly && primaryAction === "saveAndCopy" || copyPending) &&
-            <button type="button" className="kiri-primary-button kiri-image-editor-copy" aria-keyshortcuts="Enter"
+            <button type="button" className="kiri-primary-button kiri-image-editor-copy" aria-keyshortcuts={copyPending ? "Enter" : captureKeys.finish ?? undefined}
               disabled={!canSave}
               onKeyDown={event => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
               onClick={() => void (copyPending ? retryCopy() : complete("saveAndCopy"))}>

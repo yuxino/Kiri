@@ -8074,3 +8074,23 @@ pub fn set_gif_quality(app: AppHandle, quality: GifQuality) -> Result<GifQuality
         .map_err(|_| "The GIF quality preference could not be saved.".to_string())?;
     Ok(quality)
 }
+
+#[tauri::command]
+pub fn get_capture_keys(app: AppHandle) -> crate::capture_keys::CaptureKeys {
+    crate::capture_keys::load(&app)
+}
+
+#[tauri::command]
+pub fn set_capture_keys(
+    window: WebviewWindow,
+    keys: crate::capture_keys::CaptureKeys,
+) -> Result<(), String> {
+    require_library_window(&window)?;
+    crate::capture_keys::save(window.app_handle(), &keys)?;
+    // The saved file is authoritative. A window that misses this event reads
+    // it the next time it opens.
+    if let Err(error) = window.app_handle().emit("capture-keys-changed", &keys) {
+        log::warn!("Could not announce the capture keys: {error}");
+    }
+    Ok(())
+}

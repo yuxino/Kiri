@@ -131,7 +131,7 @@ test("choosing N and changing property heights keeps the main toolbar anchored b
     get clientHeight() { return Math.min(height, panelStyle.maxHeight); }, querySelector() { return null; } };
   const harness = createLibraryHarness({}, `import React,{useState,useRef,useEffect,useLayoutEffect} from "react";
     import {t} from "../i18n"; import {KiriIcon} from "../components/KiriIcons";
-    import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton";
+    import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton"; import {captureActionForEvent, captureToolTitle, DEFAULT_CAPTURE_KEYS} from "../lib/capture-keys.js";
     const captureToolbarPosition=${captureToolbarPosition.toString()}, capturePanelLayout=${capturePanelLayout.toString()}, captureToolOptionsLayout=${captureToolOptionsLayout.toString()}; ${toolbar}`, {
     attachRef(node) {
       if (node.props.className?.includes("kiri-annotation-tool-row")) node.props.ref.current = {offsetWidth: 550, offsetHeight: 48};
@@ -648,7 +648,7 @@ function movableToolbar(dimensions = {}) {
     querySelector(selector) {return selector === ".kiri-annotation-control-fields" ? dimensions.fields ?? null : null;}};
   const runtime = createLibraryHarness({}, `import React,{useState,useRef,useEffect,useLayoutEffect} from "react";
     import {t} from "../i18n"; import {KiriIcon} from "../components/KiriIcons";
-    import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton";
+    import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton"; import {captureActionForEvent, captureToolTitle, DEFAULT_CAPTURE_KEYS} from "../lib/capture-keys.js";
     const captureToolbarPosition=${captureToolbarPosition.toString()}, capturePanelLayout=${capturePanelLayout.toString()};
     const captureToolOptionsLayout=(...args) => {layoutSizes.push(args[2]); return (${captureToolOptionsLayout.toString()})(...args);}; ${toolbar}`, {
     attachRef(node) {

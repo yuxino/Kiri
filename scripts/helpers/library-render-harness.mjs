@@ -6,6 +6,7 @@ import * as viewerCopyShortcut from "../../src/windows/viewer-copy-shortcut.js";
 import * as videoCapabilities from "../../src/windows/video-capabilities.js";
 import * as imageViewport from "../../src/annotation/image-viewport.js";
 import * as textComposition from "../../src/annotation/text-composition.js";
+import * as captureKeys from "../../src/lib/capture-keys.js";
 
 // Exercise the real component handlers without a WebView, native IPC, or a
 // user's library. This models hook state/effect cleanup, not DOM or layout.
@@ -148,6 +149,8 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
   const modules = {
     react: React,
     "../annotation/text-composition.js": textComposition,
+    "../lib/capture-keys.js": captureKeys,
+    "../lib/useCaptureKeys": { useCaptureKeys: () => captureKeys.resolveCaptureKeys(environment.captureKeys) },
     "../windows/library-card-interaction.js": cardInteraction,
     "./library-card-interaction.js": cardInteraction,
     "@tauri-apps/api/app": { getVersion: apiOverrides.getVersion ?? (async () => "1.6.17") },

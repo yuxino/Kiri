@@ -827,7 +827,7 @@ test("the toolbar exposes direct pin, disables it while completing, and isolates
   const toolbar = overlaySource.slice(overlaySource.indexOf("const TOOLS:"));
   const harness = createLibraryHarness({}, `import React,{useState,useRef,useEffect,useLayoutEffect} from "react";
     import {t} from "../i18n"; import {KiriIcon} from "../components/KiriIcons";
-    import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton";
+    import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton"; import {captureActionForEvent, captureToolTitle, DEFAULT_CAPTURE_KEYS} from "../lib/capture-keys.js";
     import {isTextComposition} from "../annotation/text-composition.js";
     const captureToolbarPosition=${captureToolbarPosition.toString()}, capturePanelLayout=${capturePanelLayout.toString()}, captureToolOptionsLayout=${captureToolOptionsLayout.toString()}; ${toolbar}; export {ToolButton};`);
   let pins = 0, saves = 0, copies = 0;

@@ -42,7 +42,7 @@ test('toolbar OCR is explicit, disabled while completing and independent of scre
  const toolbar=source.slice(source.indexOf('const TOOLS:'));
  const harness=createLibraryHarness({}, `import React,{useState,useRef,useEffect,useLayoutEffect} from "react";
   import {t} from "../i18n"; import {KiriIcon} from "../components/KiriIcons";
-  import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton";
+  import {AnnotationToolbarButton} from "../components/AnnotationToolbarButton"; import {captureActionForEvent, captureToolTitle, DEFAULT_CAPTURE_KEYS} from "../lib/capture-keys.js";
   const captureToolbarPosition=${captureToolbarPosition.toString()}, capturePanelLayout=${capturePanelLayout.toString()}, captureToolOptionsLayout=${captureToolOptionsLayout.toString()}; ${toolbar}`);
  let recognitions=0,captures=0;
  const component=harness.mount('Toolbar',{selection:{x:100,y:100,width:200,height:100},bounds:{x:0,y:0,width:800,height:600},

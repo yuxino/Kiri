@@ -4,6 +4,7 @@ import { KiriIcon, type IconName } from "../components/KiriIcons";
 import { api, onShortcutRecorded, onShortcutSettingsChanged, type ShortcutAction, type ShortcutSettingDto } from "../lib/ipc";
 import { fmt, t } from "../i18n";
 import { AdministratorShortcutsAction } from "./AdministratorShortcutsAction";
+import { CaptureKeysSettings } from "./CaptureKeysSettings";
 import { PortalShortcutsCard } from "./PortalShortcutsCard";
 
 // Native interception changes must remain ordered even if the page is left and
@@ -345,22 +346,24 @@ export function ShortcutsSettings() {
 }
 
 type ReferenceRow = [label: string, keys: string[]];
+function referenceRows(rows: ReferenceRow[]) {
+  return <dl>{rows.map(([label, keys]) => <div key={label}>
+    <dt>{t(label)}</dt><dd aria-label={keys.join(" ")}><ShortcutKeys keys={keys} /></dd>
+  </div>)}</dl>;
+}
+
 function ShortcutReference() {
   const mac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
   const linux = /Linux/i.test(navigator.userAgent);
   const mod = mac ? "⌘" : "Ctrl";
   const shift = mac ? "⇧" : "Shift";
   const alt = mac ? "⌥" : "Alt";
+  const captureRows: ReferenceRow[] = [
+    ["Undo", [mod, "Z"]], ["Redo", [shift, mod, "Z"]], ["Delete selected annotation", ["Delete", "/", "⌫"]],
+    ["Copy screenshot while annotating", [mod, "C"]], ["Copy color before annotating", [mod, "C"]],
+    ["Cancel capture / close image editor", ["Esc"]], ["Cancel countdown", ["Esc"]],
+  ];
   const groups: Array<{ title: string; rows: ReferenceRow[] }> = [
-    { title: "Capture and image editing", rows: [
-      ["Select", ["V"]], ["Pen", ["P"]], ["Rectangle", ["R"]], ["Line", ["L"]], ["Arrow", ["A"]], ["Text", ["T"]],
-      ["Label bubble", ["B"]], ["Numbered callout", ["N"]], ["Mosaic", ["M"]], ["Watermark", ["W"]],
-      ["Crop saved image", ["C"]], ["Finish screenshot / save image", ["Enter"]],
-      ["Copy without saving", [shift, mac ? "Return" : "Enter"]],
-      ["Undo", [mod, "Z"]], ["Redo", [shift, mod, "Z"]], ["Delete selected annotation", ["Delete", "/", "⌫"]],
-      ["Copy screenshot while annotating", [mod, "C"]], ["Copy color before annotating", [mod, "C"]],
-      ["Cancel capture / close image editor", ["Esc"]], ["Cancel countdown", ["Esc"]],
-    ] },
     { title: "Editing text", rows: [
       ["Finish text", ["Enter"]], ["New line", [shift, "Enter"]], ["Finish callout text", [mod, "Enter"]], ["Cancel text edit", ["Esc"]],
     ] },
@@ -377,7 +380,10 @@ function ShortcutReference() {
       ...(!linux ? [["Reorder selected effect layer", [alt, "↑", "/", "↓"]] as ReferenceRow] : []),
     ] },
   ];
-  return <section className="kiri-settings-section kiri-shortcut-reference" aria-labelledby="shortcut-reference-title">
+  return <><CaptureKeysSettings>
+    <div className="kiri-shortcut-reference__group">{referenceRows(captureRows)}</div>
+  </CaptureKeysSettings>
+  <section className="kiri-settings-section kiri-shortcut-reference" aria-labelledby="shortcut-reference-title">
     <div className="kiri-settings-section__heading"><div>
       <h2 id="shortcut-reference-title">{t("In-app Shortcuts")}</h2>
       <p>{t("These shortcuts apply within Kiri and cannot be changed here.")}</p>
@@ -385,10 +391,8 @@ function ShortcutReference() {
     <div className="kiri-shortcut-reference__groups">
       {groups.map((group, index) => <section key={group.title} className="kiri-shortcut-reference__group" aria-labelledby={`shortcut-reference-group-${index}`}>
         <h3 id={`shortcut-reference-group-${index}`}>{t(group.title)}</h3>
-        <dl>{group.rows.map(([label, keys]) => <div key={label}>
-          <dt>{t(label)}</dt><dd aria-label={keys.join(" ")}><ShortcutKeys keys={keys} /></dd>
-        </div>)}</dl>
+        {referenceRows(group.rows)}
       </section>)}
     </div>
-  </section>;
+  </section></>;
 }

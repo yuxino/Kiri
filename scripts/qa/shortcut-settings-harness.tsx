@@ -7,6 +7,7 @@ import {emit} from "@tauri-apps/api/event";
 import {SettingsView} from "../../src/settings/SettingsView";
 import type {AppUpdater} from "../../src/settings/useAppUpdater";
 import type {ShortcutAction, ShortcutSettingDto} from "../../src/lib/ipc";
+import type {CaptureKeyOverrides} from "../../src/lib/capture-keys.js";
 import {isLanguage, loadLanguage, t} from "../../src/i18n";
 import brandIcon from "../../src-tauri/icons/128x128.png";
 import "../../src/styles/design-system.css";
@@ -54,6 +55,7 @@ const label = (shortcut: string) => {
   return [...modifiers.filter(([name]) => parts.includes(name)).map(tokens => tokens[mac ? 1 : 2]),
     key].join(mac ? "" : "+");
 };
+let captureKeys: CaptureKeyOverrides = {};
 let finishPendingLanguageSave: (() => void) | undefined;
 const qa = {
   editing: false,
@@ -98,6 +100,8 @@ mockIPC((command, payload) => {
     case "get_ocr_provider_settings": return {schemaVersion: 1, activeEngine: {kind: "local"}, profiles: []};
     case "get_dock_visibility": return {supported: mac, visible: true};
     case "get_gif_quality": return "high";
+    case "get_capture_keys": return captureKeys;
+    case "set_capture_keys": captureKeys = (payload as {keys: CaptureKeyOverrides}).keys; return;
     case "get_library_status": return {availability: "ready", isDefault: true, locationLabel: "QA library"};
     case "get_portal_shortcuts": case "update_portal_shortcuts": return {status: "unavailable", revision: 1, bindings: [], canConfigure: false};
     case "get_elevation_status": return {supported: windows, elevated};

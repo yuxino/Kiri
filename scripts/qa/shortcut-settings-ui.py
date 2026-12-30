@@ -405,11 +405,11 @@ async def editable_cases(page, checks, evidence_prefix=None):
 async def references(page, checks):
     # The entire reference stays visible in the DOM; no disclosure hides the
     # available shortcuts. Scrolling its final row must leave tabs reachable.
-    groups = page.locator('.kiri-shortcut-reference__group')
-    await expect(groups).to_have_count(4)
+    groups = page.locator('.kiri-shortcut-reference .kiri-shortcut-reference__group')
+    await expect(groups).to_have_count(3)
     await expect(page.locator('.kiri-shortcut-reference details,.kiri-shortcut-reference summary')).to_have_count(0)
     before = await page.locator('.kiri-settings-tabs').bounding_box()
-    for index in range(4):
+    for index in range(3):
         await expect(groups.nth(index).locator('h3')).to_be_visible()
         await expect(groups.nth(index).locator('dl')).to_be_visible()
     await geometry(page, "reference-always-visible", checks)
