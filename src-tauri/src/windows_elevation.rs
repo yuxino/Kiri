@@ -10,6 +10,7 @@
 //!   helper mode of this executable, and Windows still asks for consent.
 //! * An elevated foreground window can trigger a troubleshooting hint.
 
+#[cfg(any(windows, test))]
 use std::time::{Duration, Instant};
 
 /// Turns this executable into the short-lived relaunch helper instead of an app.

@@ -69,9 +69,8 @@ jobs:
           releaseName: Kiri ${{ github.ref_name }}
           releaseBody: ${{ steps.release-notes.outputs.body }}
           releaseDraft: true
+          includeUpdaterJson: true
           updaterJsonPreferNsis: true
-          uploadUpdaterJson: true
-          uploadUpdaterSignatures: true
           args: --bundles nsis
 
       - name: Package and verify portable Windows build

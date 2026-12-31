@@ -36,13 +36,19 @@ static BOOL contains(CMTime a,CMTime b,CMTime t) {
 static bool read_frame(NSURL *url, CMTime target,KiriFrameTask *task,KiriWriteFrame writeFrame,void *context) {
     @synchronized(task){ CHECK(!task.cancelled,"cancelled"); }
     AVURLAsset *asset=[AVURLAsset URLAssetWithURL:url options:@{AVURLAssetPreferPreciseDurationAndTimingKey:@YES}];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
     NSArray *tracks=[asset tracksWithMediaType:AVMediaTypeVideo];
+#pragma clang diagnostic pop
     CHECK(tracks.count==1&&asset.providesPreciseDurationAndTiming,"no single precise track");
     AVAssetTrack *track=tracks.firstObject;
     CHECK(track.enabled && track.canProvideSampleCursors && !asset.hasProtectedContent,"unsupported track");
     CHECK(CGAffineTransformIsIdentity(track.preferredTransform),"transform unsupported");
     CHECK(CMTimeRangeContainsTime(track.timeRange,target)&&CMTimeCompare(target,asset.duration)<0,"outside track");
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
     AVAssetTrackSegment *segment=[track segmentForTrackTime:target];
+#pragma clang diagnostic pop
     CHECK(segment&&!segment.empty,"empty edit");
     CMTimeRange edit=segment.timeMapping.target;
     CHECK(CMTimeRangeContainsTime(edit,target),"outside edit");

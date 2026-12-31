@@ -94,12 +94,17 @@ pub fn resize_at_controls(
     ((x, y), up)
 }
 
+#[cfg(any(target_os = "linux", test))]
 const OUTSIDE_GAP: f64 = 8.0;
+#[cfg(any(target_os = "linux", test))]
 const MIN_VISIBLE_CONTROLS_WIDTH: f64 = 96.0;
+#[cfg(any(target_os = "linux", test))]
 const MIN_VISIBLE_CONTROLS_HEIGHT: f64 = 28.0;
 /// Shell notifications on GNOME and KDE occupy the top of the display.
+#[cfg(any(target_os = "linux", test))]
 const NOTIFICATION_BAND_HEIGHT: f64 = 120.0;
 
+#[cfg(any(target_os = "linux", test))]
 fn finite_positive(rect: Rect) -> bool {
     [rect.x, rect.y, rect.width, rect.height]
         .iter()
@@ -108,6 +113,7 @@ fn finite_positive(rect: Rect) -> bool {
         && rect.height > 0.0
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn intersects(a: Rect, b: Rect) -> bool {
     a.width > 0.0
         && a.height > 0.0
@@ -119,6 +125,7 @@ fn intersects(a: Rect, b: Rect) -> bool {
         && a.y + a.height > b.y
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn intersection(a: Rect, b: Rect) -> Rect {
     let x = a.x.max(b.x);
     let y = a.y.max(b.y);
@@ -127,6 +134,7 @@ fn intersection(a: Rect, b: Rect) -> Rect {
     Rect::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn clamp_origin(origin: f64, length: f64, screen_origin: f64, screen_length: f64) -> f64 {
     if length >= screen_length {
         screen_origin
@@ -137,6 +145,7 @@ fn clamp_origin(origin: f64, length: f64, screen_origin: f64, screen_length: f64
 
 /// The bar must lie fully on screen and stay one point clear of the selection
 /// so a scaled window border cannot cross into the crop.
+#[cfg(any(target_os = "linux", test))]
 fn outside_panel_is_recordable(panel: Rect, screen: Rect, region: Rect) -> bool {
     let visible = intersection(panel, screen);
     (visible.width - panel.width).abs() < 0.01
@@ -146,6 +155,7 @@ fn outside_panel_is_recordable(panel: Rect, screen: Rect, region: Rect) -> bool 
         && !intersects(panel, Rect::new(region.x - 1.0, region.y - 1.0, region.width + 2.0, region.height + 2.0))
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn outside_candidate(screen: Rect, region: Rect, size: (f64, f64), x: f64, y: f64) -> Option<Rect> {
     let width = size.0.min(screen.width).max(1.0);
     let height = size.1;
@@ -163,6 +173,7 @@ fn outside_candidate(screen: Rect, region: Rect, size: (f64, f64), x: f64, y: f6
 /// encoded. Linux capture is cropped to the selection and cannot exclude a
 /// window that overlaps it. macOS and Windows keep using [`controls_frame`],
 /// which may sit inside the region because those captures skip Kiri's windows.
+#[cfg(any(target_os = "linux", test))]
 pub fn controls_frame_outside_capture(screen: Rect, region: Rect, size: (f64, f64)) -> Option<Rect> {
     if !finite_positive(screen) || !finite_positive(region) || !size.0.is_finite() || !size.1.is_finite()
         || size.0 < MIN_VISIBLE_CONTROLS_WIDTH || size.1 < MIN_VISIBLE_CONTROLS_HEIGHT
@@ -198,6 +209,7 @@ pub fn controls_frame_outside_capture(screen: Rect, region: Rect, size: (f64, f6
 
 /// Thin monochrome strokes just outside the selection. Empty when the
 /// selection is flush with the screen and a stroke would fall inside the crop.
+#[cfg(any(target_os = "linux", test))]
 pub fn outside_capture_strokes(screen: Rect, region: Rect, thickness: f64) -> Vec<Rect> {
     if !finite_positive(screen) || !finite_positive(region) || !thickness.is_finite() || thickness < 1.0 {
         return Vec::new();
@@ -223,6 +235,7 @@ pub fn outside_capture_strokes(screen: Rect, region: Rect, thickness: f64) -> Ve
 /// below that, so a 2px band becomes an opaque block. That block overlaps the
 /// crop and is encoded. A window manager can also clamp the block back onto
 /// the display. Either result must hide that edge.
+#[cfg(any(target_os = "linux", test))]
 pub fn stroke_window_is_safe(requested: Rect, realized: Rect, region: Rect) -> bool {
     const TOLERANCE: f64 = 1.0;
     let finite = |rect: Rect| [rect.x, rect.y, rect.width, rect.height].iter().all(|value| value.is_finite());
@@ -242,6 +255,7 @@ pub fn stroke_window_is_safe(requested: Rect, realized: Rect, region: Rect) -> b
         && !intersects(realized, region)
 }
 
+#[cfg(any(target_os = "linux", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxRecordingIndicator {
     /// Controls and/or an outline that sit outside the encoded rectangle.
@@ -254,6 +268,7 @@ pub enum LinuxRecordingIndicator {
 
 /// Decide which Linux recording indicator can be shown without encoding it.
 /// `can_position` is false when the compositor ignores toplevel placement.
+#[cfg(any(target_os = "linux", test))]
 pub fn linux_recording_indicator(screen: Rect, region: Rect, can_position: bool) -> LinuxRecordingIndicator {
     if can_position {
         let controls = controls_frame_outside_capture(screen, region, (280.0, 52.0)).is_some();
