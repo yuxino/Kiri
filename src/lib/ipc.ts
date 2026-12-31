@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AnnotationDocumentV1, AppearanceSettings } from "../annotation/model";
 import type { CropPixels } from "../annotation/crop.js";
+import type { CaptureKeyOverrides } from "./capture-keys.js";
 import { kiriResourceUrl, videoResourceUrl } from "./kiri-resource-url.js";
 import type {VideoProject,VideoProjectSnapshot} from "../windows/video-project";
 
@@ -421,6 +422,8 @@ export const api = {
   convertToGif: (id: string) => invoke<void>("convert_to_gif", { id }),
   getGifQuality: () => invoke<GifQuality>("get_gif_quality"),
   setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
+  getCaptureKeys: () => invoke<CaptureKeyOverrides>("get_capture_keys"),
+  setCaptureKeys: (keys: CaptureKeyOverrides) => invoke<void>("set_capture_keys", { keys }),
 
   startCapture: () => invoke<CaptureContextDto>("start_capture"),
   syncCaptureMode: (captureId: string, mode: CaptureContextDto["initialMode"]) =>
@@ -625,6 +628,10 @@ export function onRecordingState(
 
 export function onShortcutSettingsChanged(handler: (settings: ShortcutSettingDto[]) => void) {
   return listen<ShortcutSettingDto[]>("shortcut-settings-changed", event => handler(event.payload));
+}
+
+export function onCaptureKeysChanged(handler: (keys: CaptureKeyOverrides) => void): Promise<UnlistenFn> {
+  return listen<CaptureKeyOverrides>("capture-keys-changed", event => handler(event.payload));
 }
 
 export function onRecordingSaveJobs(

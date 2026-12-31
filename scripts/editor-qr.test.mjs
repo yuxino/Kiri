@@ -63,6 +63,7 @@ function editor(options = {}) {
   };
   const harness = createLibraryHarness({}, editorSource, {
     search: options.search,
+    captureKeys: options.captureKeys,
     strictEffects: options.strictEffects,
     devicePixelRatio: options.devicePixelRatio,
     modules: {
@@ -908,4 +909,48 @@ test("editor tool options panel can be dragged freely and remembers manual colla
   tool(h.component.render(), "Pen (P)").props.onClick();
   assert.equal(panel(), undefined, "the toolbar also remembers manual collapse");
   h.component.unmount();
+});
+
+const saved = keys => ({ captureKeys: keys, updateAsset: () => ({ revisionSha256: "saved-revision", actionSucceeded: true }),
+  exportResult: document => ({ png: new Uint8Array([1]), document, cropPixels: null }) });
+const saves = h => h.mutations.filter(name => name === "updateAsset").length;
+
+test("Shift+Enter follows its own editor key before the default save", async () => {
+  const h = await loadedEditor(saved({ copyOnly: "C", crop: "Shift+Enter" }));
+  h.key("Enter", { shiftKey: true, target: h.element("canvas") });
+  await settleRequests();
+  assert.equal(saves(h), 0, "switching to crop must not save");
+  assert.ok(find(h.component.render(), "crop-overlay"));
+
+  const defaults = await loadedEditor(saved());
+  defaults.key("Enter", { shiftKey: true, target: defaults.element("canvas") });
+  await settleRequests();
+  assert.equal(saves(defaults), 1, "Shift+Enter still saves while it has no action of its own");
+});
+
+test("a focused editor toolbar button does not swallow a configured Shift+Enter", async () => {
+  const toolbar = h => nodes(h.component.render()).find(node => node?.props?.className === "kiri-image-editor-toolbar");
+  const press = (h, extra = {}) => {
+    const event = { key: "Enter", shiftKey: true, preventDefault() { this.prevented = true; }, stopPropagation() {}, ...extra };
+    toolbar(h).props.onKeyDownCapture(event);
+    return event;
+  };
+  const h = await loadedEditor(saved({ copyOnly: null, finish: "Shift+Enter" }));
+  assert.equal(press(h, { shiftKey: false }).prevented, undefined, "plain Enter clicks the focused button");
+  assert.equal(press(h, { repeat: true }).prevented, true);
+  await settleRequests();
+  assert.equal(saves(h), 0);
+  assert.equal(press(h).prevented, true);
+  await settleRequests();
+  assert.equal(saves(h), 1);
+
+  const crop = await loadedEditor(saved({ crop: "Shift+Enter" }));
+  assert.equal(press(crop).prevented, true);
+  assert.ok(find(crop.component.render(), "crop-overlay"));
+  assert.equal(saves(crop), 0);
+
+  const defaults = await loadedEditor(saved());
+  assert.equal(press(defaults).prevented, undefined, "the default leaves the focused button alone");
+  const readOnly = await loadedEditor({ ...saved({ copyOnly: null, finish: "Shift+Enter" }), readOnly: true });
+  assert.equal(press(readOnly).prevented, undefined);
 });

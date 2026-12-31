@@ -19,6 +19,8 @@ import {
   type RecordingOptions,
 } from "../lib/ipc";
 import { t } from "../i18n";
+import { captureActionForEvent, captureToolTitle, DEFAULT_CAPTURE_KEYS, type CaptureKeys } from "../lib/capture-keys.js";
+import { useCaptureKeys } from "../lib/useCaptureKeys";
 import RecordingMicrophoneSelect from "./RecordingMicrophoneSelect";
 import { Keyboard, Mic, MousePointer2, MousePointerClick, Volume2 } from "lucide-react";
 import { isTextComposition } from "../annotation/text-composition.js";
@@ -225,6 +227,7 @@ export function OverlayWindow() {
   const preparedOcrRef = useRef<PreparedOcrRequestDto | null>(null);
   const ocrGenerationRef = useRef(0);
   modeRef.current = mode;
+  const captureKeys = useCaptureKeys();
 
   // Load context on mount.
   useEffect(() => {
@@ -721,12 +724,6 @@ export function OverlayWindow() {
         // Outside consent, focused controls retain their native activation.
         // Consent always keeps Return as an explicit local recognition action.
         if (e.target instanceof Element && e.target.closest("button, a, select, input")) return;
-        const destination = e.shiftKey && !mod && !e.altKey ? "copy-only" : "save";
-        if (ph === "annotating") {
-          e.preventDefault();
-          void complete(destination);
-          return;
-        }
         if (ph === "record-options" && selectionRef.current) {
           // Spec (recording §2.2): Start Recording is bound to Return.
           setAnnotationError(null);
@@ -735,33 +732,33 @@ export function OverlayWindow() {
         }
         if (ph === "selecting" && selectionRef.current && isValidSelection(selectionRef.current, 3)) {
           // Spec §5.2: Return with a valid selection confirms per mode.
-          if (modeRef.current === "screenshot") {
-            e.preventDefault();
-            void complete(destination);
-          } else if (modeRef.current === "record") {
+          // Screenshot confirmation follows the configurable keys below.
+          if (modeRef.current === "record") {
             setPhase("record-options");
-          } else if (modeRef.current === "ocr") {
-            void runOcr(selectionRef.current);
+            return;
           }
-          return;
+          if (modeRef.current === "ocr") {
+            void runOcr(selectionRef.current);
+            return;
+          }
         }
       }
-      if (!mod && !e.altKey && modeRef.current === "screenshot") {
-        const key = e.key.toLowerCase();
-        const map: Record<string, Tool> = {
-          v: "select",
-          p: "pen",
-          r: "rectangle",
-          l: "line",
-          a: "arrow",
-          t: "text",
-          b: "label",
-          n: "callout",
-          m: "mosaic",
-          w: "watermark",
-        };
-        if (key in map && phaseRef.current !== "mode-select") {
-          const next = map[key];
+      if (modeRef.current === "screenshot") {
+        const enter = e.key === "Enter" || e.key === "Return";
+        // Ctrl, Alt or Command with the default Enter has always saved too.
+        const action = enter && (mod || e.altKey)
+          ? captureKeys.finish === "Enter" ? "finish" : null
+          : captureActionForEvent(captureKeys, e, "capture");
+        if (action === "finish" || action === "copyOnly") {
+          const ph = phaseRef.current;
+          if (ph !== "annotating" && !(ph === "selecting" && selectionRef.current &&
+              isValidSelection(selectionRef.current, 3))) return;
+          e.preventDefault();
+          if (!e.repeat) void complete(action === "finish" ? "save" : "copy-only");
+          return;
+        }
+        if (action && action !== "crop" && phaseRef.current !== "mode-select") {
+          const next: Tool = action;
           // Spec §6.6: switching tools commits any in-flight text edit.
           canvasRef.current?.commitTextEditing();
           canvasRef.current?.finishAppearanceAdjustment();
@@ -779,7 +776,7 @@ export function OverlayWindow() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [complete, completionLock, recognizePreparedLocal, runOcr, colorPicker.onCopyKeyDown]);
+  }, [captureKeys, complete, completionLock, recognizePreparedLocal, runOcr, colorPicker.onCopyKeyDown]);
 
   const phaseRef = useRef<Phase>("mode-select");
   phaseRef.current = phase;
@@ -1444,6 +1441,7 @@ export function OverlayWindow() {
           region stays adjustable until a tool is picked, which locks it. */}
       {mode === "screenshot" && selection && (annotating || phase === "selecting") && (
         <Toolbar
+          captureKeys={captureKeys}
           selection={selection}
           bounds={bounds}
           modeSelectorBounds={modeSelectorBounds}
@@ -1776,6 +1774,8 @@ function RecordInput(props: { label: string; wide?: boolean; detail?: string; ch
 }
 
 interface ToolbarProps {
+  /** Defaults to the preset keys. */
+  captureKeys?: CaptureKeys;
   selection: Rect;
   bounds: Rect;
   modeSelectorBounds?: Rect | null;
@@ -1813,17 +1813,17 @@ interface ToolbarProps {
   onTextFontEnd?(): void;
 }
 
-const TOOLS: { tool: Tool; icon: IconName; title: string; shortcut: string }[] = [
-  { tool: "select", icon: "cursorarrow", title: "Select (V)", shortcut: "V" },
-  { tool: "pen", icon: "pencil.tip", title: "Pen (P)", shortcut: "P" },
-  { tool: "rectangle", icon: "rectangle.dashed", title: "Rectangle (R)", shortcut: "R" },
-  { tool: "line", icon: "line.diagonal", title: "Line (L)", shortcut: "L" },
-  { tool: "arrow", icon: "arrow.up.right", title: "Arrow (A)", shortcut: "A" },
-  { tool: "text", icon: "textformat", title: "Text (T)", shortcut: "T" },
-  { tool: "callout", icon: "number.circle", title: "Numbered callout (N)", shortcut: "N" },
-  { tool: "label", icon: "tag", title: "Label bubble (B)", shortcut: "B" },
-  { tool: "mosaic", icon: "square.grid.3x3.fill", title: "Mosaic (M)", shortcut: "M" },
-  { tool: "watermark", icon: "watermark", title: "Watermark (W)", shortcut: "W" },
+const TOOLS: { tool: Tool; icon: IconName; title: string }[] = [
+  { tool: "select", icon: "cursorarrow", title: "Select (V)" },
+  { tool: "pen", icon: "pencil.tip", title: "Pen (P)" },
+  { tool: "rectangle", icon: "rectangle.dashed", title: "Rectangle (R)" },
+  { tool: "line", icon: "line.diagonal", title: "Line (L)" },
+  { tool: "arrow", icon: "arrow.up.right", title: "Arrow (A)" },
+  { tool: "text", icon: "textformat", title: "Text (T)" },
+  { tool: "callout", icon: "number.circle", title: "Numbered callout (N)" },
+  { tool: "label", icon: "tag", title: "Label bubble (B)" },
+  { tool: "mosaic", icon: "square.grid.3x3.fill", title: "Mosaic (M)" },
+  { tool: "watermark", icon: "watermark", title: "Watermark (W)" },
 ];
 
 const toolbarRowStyle: React.CSSProperties = {
@@ -1902,6 +1902,7 @@ function useToolbarDrag(position: Point, enabled: boolean, onMove: (point: Point
 export function Toolbar(props: ToolbarProps) {
   const {selection, bounds, tool, setTool, canUndo, canRedo, canSetSize, sizeControlsOpen, onToggleSize,
     disabled, onUndo, onRedo, onDone, onCopyOnly, onPin, onOcr, onQr, onCancel} = props;
+  const captureKeys = props.captureKeys ?? DEFAULT_CAPTURE_KEYS;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsHidden = useRef(false);
   useEffect(() => {
@@ -1987,8 +1988,8 @@ export function Toolbar(props: ToolbarProps) {
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 9 4-4 4 4"/></svg>
     </button>
   </>;
-  const button = ({tool: value, icon, title, shortcut}: typeof TOOLS[number]) =>
-    <ToolButton key={value} icon={icon} title={t(title)} shortcut={shortcut} active={tool === value} disabled={disabled} onClick={() => setTool(value)}/>;
+  const button = ({tool: value, icon, title}: typeof TOOLS[number]) =>
+    <ToolButton key={value} icon={icon} title={captureToolTitle(t(title), value, captureKeys)} shortcut={captureKeys[value] ?? undefined} active={tool === value} disabled={disabled} onClick={() => setTool(value)}/>;
 
   return (
     <>
@@ -2021,9 +2022,13 @@ export function Toolbar(props: ToolbarProps) {
             // Text editors and option fields live outside this button row.
             if ((event.key !== "Enter" && event.key !== "Return") || !event.shiftKey ||
                 event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+            const action = captureActionForEvent(captureKeys, event, "capture");
+            if (action !== "copyOnly" && action !== "finish") return;
             event.preventDefault();
             event.stopPropagation();
-            if (!disabled && !event.repeat && !isTextComposition(event)) onCopyOnly();
+            if (disabled || event.repeat || isTextComposition(event)) return;
+            if (action === "copyOnly") onCopyOnly();
+            else onDone();
           }}>
           <div className="kiri-annotation-tool-group">
             <button type="button" className="kiri-capture-toolbar-move" disabled={disabled}
@@ -2046,8 +2051,8 @@ export function Toolbar(props: ToolbarProps) {
               active={canSetSize ? sizeControlsOpen : detailsOpen} expanded={canSetSize ? sizeControlsOpen : detailsOpen}
               onClick={() => canSetSize ? onToggleSize() : toggleDetails()}/>
             <ToolButton icon="pin" title={t("Pin Screenshot on Top")} disabled={disabled} onClick={onPin}/>
-            <ToolButton icon="doc.on.doc" title={t("Copy without saving")} shortcut="Shift+Enter" disabled={disabled} onClick={onCopyOnly}/>
-            <ToolButton icon="checkmark" title={t("Copy and save to library")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
+            <ToolButton icon="doc.on.doc" title={t("Copy without saving")} shortcut={captureKeys.copyOnly ?? undefined} disabled={disabled} onClick={onCopyOnly}/>
+            <ToolButton icon="checkmark" title={t("Copy and save to library")} shortcut={captureKeys.finish ?? undefined} primary disabled={disabled} onClick={onDone}/>
           </div>
         </div>
         {showOptions && <div ref={optionsRef} className="kiri-hud kiri-capture-tool-options"

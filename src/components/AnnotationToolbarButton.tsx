@@ -33,9 +33,11 @@ export function AnnotationToolbarButton(props: Props) {
   const [focused, setFocused] = useState(false);
   const tooltipId = useId();
   const key = props.shortcut ? toolbarShortcut(props.shortcut) : null;
-  const visibleKey = key && (props.primary || /^[A-Z]$/.test(key.label))
-    ? props.primary && props.shortcut === "Enter" ? "↵" : key.label : null;
-  const tooltipTitle = key && !props.title.includes(key.label) ? `${props.title} · ${key.label}` : props.title;
+  const visibleKey = !key ? null : props.primary && props.shortcut === "Enter" ? "↵"
+    : [...key.label].length === 1 ? key.label : null;
+  // Compare whole words: a custom letter can also occur inside the title.
+  const namesKey = key && props.title.split(/[\s()（）·]+/).includes(key.label);
+  const tooltipTitle = key && !namesKey ? `${props.title} · ${key.label}` : props.title;
   const showTooltip = hovered || focused;
   return <>
     <button ref={button} type="button" className="kiri-toolbar-button kiri-annotation-toolbar-button"

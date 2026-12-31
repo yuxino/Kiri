@@ -893,7 +893,15 @@
 .kiri-shortcut-reference__group dd { margin: 0; flex-shrink: 0; }
 .kiri-shortcut-reference__group kbd { height: 20px; min-width: 18px; padding: 0 3px; font-size: 11px; }
 .kiri-shortcuts-page .kiri-portal-shortcuts { padding: 14px 16px; }
+.kiri-capture-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.kiri-capture-key { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; min-width: 0; min-height: 40px; padding: 3px 0; box-sizing: border-box; }
+.kiri-capture-key__title { flex: 1 1 80px; min-width: 0; color: var(--kiri-label); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.kiri-capture-key__controls { display: flex; align-items: flex-start; gap: 6px; flex: 0 0 auto; }
+.kiri-capture-key .kiri-shortcut-field { width: 128px; }
+.kiri-capture-key .kiri-shortcut-recorder { padding: 0 5px; }
+.kiri-capture-key__error { flex: 1 0 100%; margin: 0; font-size: 11.5px; line-height: 1.5; }
 @container settings-section (max-width: 560px) {
+  .kiri-capture-keys { grid-template-columns: minmax(0, 1fr); }
   .kiri-shortcut-reference__group dl { grid-template-columns: minmax(0, 1fr); }
 }
 .kiri-shortcut-key-or { color: var(--kiri-disabled-label); padding: 0 2px; font-size: 11px; }

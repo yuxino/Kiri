@@ -79,6 +79,15 @@ with Control, Alt/Option, or Command/Windows. Pure modifier presses do not set a
 binding. Clear removes a binding, and changed or cleared rows offer Restore
 Default directly.
 
+**Capture and image editing** lists the keys used on the screenshot canvas and in
+the image editor: every annotation tool, crop, finish, and copy without saving.
+Click a key field and press one letter, digit, symbol, Enter, or F1–F24, with or
+without Shift. Letters follow your keyboard layout. These keys only work inside
+Kiri, so they save directly. Crop is only used in the image editor and copy
+without saving is only used while capturing, so both can use the same key.
+Combinations with Control, Alt/Option, or Command/Windows, Esc, Delete, and
+Undo/Redo stay fixed. Recording and text recognition still start with Enter.
+
 The four **Launch actions** stay available while Kiri is running:
 
 | Action | macOS | Windows / Linux X11 |

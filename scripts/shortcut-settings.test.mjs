@@ -42,6 +42,7 @@ function harness(overrides = {}, initial = snapshot(), environment = {}) {
     },
     "../i18n": { t: (key) => key, fmt: (key, ...args) => { let index = 0; return key.replace(/%@/g, () => args[index++]); } },
     "lucide-react": { Info: "info-icon", RotateCcw: "reset-icon", X: "clear-icon" },
+    "./CaptureKeysSettings": { CaptureKeysSettings: "capture-keys-settings" },
     "./PortalShortcutsCard": { PortalShortcutsCard: "portal-shortcuts" },
     "./AdministratorShortcutsAction": { AdministratorShortcutsAction: "administrator-shortcuts-action" },
   } });
@@ -300,8 +301,8 @@ test("in-app reference groups expose their headings and keys without requiring d
   const ui = harness();
   const reference = ui.runtime.mount("ShortcutReference");
   const tree = reference.render();
-  const groups = nodes(tree).filter((node) => node?.props?.className === "kiri-shortcut-reference__group");
-  assert.equal(groups.length, 4);
+  const groups = nodes(tree).filter((node) => node?.type === "section" && node.props?.className === "kiri-shortcut-reference__group");
+  assert.equal(groups.length, 3);
   for (const group of groups) {
     const heading = nodes(group).find((node) => node?.type === "h3");
     assert.equal(group.props["aria-labelledby"], heading.props.id);
@@ -312,18 +313,15 @@ test("in-app reference groups expose their headings and keys without requiring d
   reference.unmount(); ui.page.unmount();
 });
 
-test("the capture reference distinguishes copy-only from a newline while editing text", () => {
-  for (const [userAgent, keys] of [
-    ["Macintosh", "⇧ Return"], ["Windows NT 10.0", "Shift Enter"], ["X11; Linux x86_64", "Shift Enter"],
-  ]) {
-    const ui = harness({}, snapshot(), {navigator: {userAgent}});
-    const reference = ui.runtime.mount("ShortcutReference");
-    const groups = nodes(reference.render()).filter(node => node?.props?.className === "kiri-shortcut-reference__group");
-    const row = nodes(groups[0]).find(node => node?.type === "div" && text(node).includes("Copy without saving"));
-    assert.equal(nodes(row).find(node => node?.type === "dd").props["aria-label"], keys);
-    assert.ok(text(groups[1]).includes("New line"));
-    reference.unmount(); ui.page.unmount();
+test("fixed capture keys stay listed beside the editable ones", () => {
+  const ui = harness();
+  const tree = ui.runtime.mount("ShortcutReference").render();
+  const section = nodes(tree).find((node) => node?.type === "capture-keys-settings");
+  for (const label of ["Undo", "Redo", "Copy color before annotating", "Cancel capture / close image editor"]) {
+    assert.ok(text(section).includes(label), label);
   }
+  assert.equal(text(section).includes("Copy without saving"), false, "configurable keys have their own rows");
+  ui.page.unmount();
 });
 
 test("native recording changes update scoped status and dispose their subscription", async () => {
