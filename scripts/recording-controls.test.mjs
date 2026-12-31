@@ -35,6 +35,7 @@ function controls(options = {}) {
     },
   };
   let sequence = 0, observe, scaleChanged, recordingChanged, languageChanged, shortcutsChanged;
+  let recordingReads = 0, recordingDisposals = 0;
   let shortcutReads = 0, shortcutDisposals = 0;
   let inkChanged;
   const inkUpdates = [];
@@ -70,7 +71,7 @@ function controls(options = {}) {
       } },
       "../lib/ipc": {
         api: {
-          getRecordingState: async () => recording,
+          getRecordingState: async () => { recordingReads++; return options.recordingSnapshot ?? recording; },
           getShortcutSettings: async () => {
             shortcutReads++;
             return options.getShortcutSettings ? options.getShortcutSettings() : [];
@@ -85,7 +86,12 @@ function controls(options = {}) {
           stopRecording: async () => { stopped++; },
         },
         onRecordingState: async callback => {
-          recordingChanged = callback; return () => { if (recordingChanged === callback) recordingChanged = null; };
+          recordingChanged = callback;
+          if (options.recordingSubscription) await options.recordingSubscription;
+          return () => {
+            recordingDisposals++;
+            if (recordingChanged === callback) recordingChanged = null;
+          };
         },
         onShortcutSettingsChanged: async callback => {
           shortcutsChanged = callback;
@@ -133,6 +139,7 @@ function controls(options = {}) {
     ink: patch => inkChanged({ ready: true, hasMarks: false, tool: "mouse", color: "cherry", continuous: false, ...patch }),
     inkUpdates,
     shortcutListener: () => shortcutsChanged,
+    recordingStats: () => ({ reads: recordingReads, disposals: recordingDisposals }),
     shortcutStats: () => ({ reads: shortcutReads, disposals: shortcutDisposals }),
     calls: () => ({ paused, resumed, stopped }),
     async ready() { await flush(); layouts.at(-1).resolve(); await flush(); },
@@ -311,6 +318,89 @@ test("recording tooltips show actual enabled bindings and follow pause, edits, a
   assert.equal(h.layouts.length, 1, "tooltip changes do not change the native control dimensions");
   h.component.unmount(); await h.flush();
   assert.equal(h.shortcutStats().disposals, 1);
+});
+
+test("closing controls before recording listener registration skips the snapshot and disposes once", async () => {
+  const subscription = deferred();
+  const h = controls({ recordingSubscription: subscription.promise });
+  h.component.unmount();
+  h.state(recording);
+  subscription.resolve();
+  await h.flush();
+  assert.deepEqual(h.recordingStats(), { reads: 0, disposals: 1 });
+});
+
+test("StrictMode only hydrates the live recording listener", async () => {
+  const h = controls({ strictEffects: true });
+  await h.ready();
+  assert.deepEqual(h.recordingStats(), { reads: 1, disposals: 1 });
+  assert.equal(controlButton(h, "Pause Recording").props.disabled, false);
+  h.component.unmount();
+  await h.flush();
+  assert.deepEqual(h.recordingStats(), { reads: 1, disposals: 2 });
+});
+
+test("a pause event takes priority over an outstanding recording snapshot", async () => {
+  const snapshot = deferred();
+  const h = controls({ recordingSnapshot: snapshot.promise });
+  await h.ready();
+  h.state({ ...recording, isPaused: true });
+  snapshot.resolve(recording);
+  await h.flush();
+  assert.equal(controlButton(h, "Resume Recording").props.disabled, false);
+  h.component.unmount();
+  await h.flush();
+});
+
+test("countdown cancellation ignores duplicate Escape, permits retry and stops late readiness", async () => {
+  const ready = deferred(), first = deferred(), retry = deferred();
+  const calls = [];
+  let complete, starts = 0;
+  const harness = createLibraryHarness({}, 'import React from "react";\n' + read("CountdownWindow.tsx"), {
+    search: "?session=countdown-1",
+    modules: {
+      "../lib/ipc": { api: {
+        recordingCountdownReady: () => ready.promise,
+        cancelRecordingFlow(id) {
+          calls.push(id);
+          return calls.length === 1 ? first.promise : retry.promise;
+        },
+        beginRecording: async () => { starts++; },
+      } },
+      "./countdown-clock.js": { createCountdownClock({ onComplete }) {
+        complete = onComplete;
+        return { stop() {}, start() { onComplete(); } };
+      } },
+      "../i18n": { t: key => key, fmt: key => key },
+    },
+  });
+  harness.window.matchMedia = () => ({ matches: false });
+  const component = harness.mount("CountdownWindow", {});
+  const button = () => nodes(component.render()).find(node => node?.type === "button");
+  let prevented = 0;
+  const escape = () => harness.window.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() { prevented++; } });
+  button().props.onClick();
+  escape();
+  assert.equal(button().props.disabled, true);
+  first.reject(new Error("bridge rejected cancel"));
+  await settleRequests();
+  assert.equal(button().props.disabled, false);
+  assert.ok(nodes(component.render()).some(node => node?.props?.role === "alert"));
+  escape();
+  ready.resolve();
+  await settleRequests();
+  complete();
+  assert.equal(starts, 0);
+  assert.deepEqual(calls, ["countdown-1", "countdown-1"]);
+  retry.resolve();
+  await settleRequests();
+  assert.equal(prevented, 2);
+  component.unmount();
+  escape();
+  assert.equal(prevented, 2);
+  complete();
+  assert.equal(starts, 0);
+  assert.equal(calls.length, 2);
 });
 
 test("a shortcut event wins over a late initial snapshot", async () => {
