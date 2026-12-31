@@ -65,9 +65,9 @@ test("CI signs updater artifacts without exposing a private key", () => {
     assert.match(source, /secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD/);
     assert.doesNotMatch(source, /BEGIN (?:OPENSSH |RSA )?PRIVATE KEY/);
   }
+  assert.match(release, /includeUpdaterJson:\s*true/);
   assert.match(release, /updaterJsonPreferNsis:\s*true/);
-  assert.match(release, /uploadUpdaterJson:\s*true/);
-  assert.match(release, /uploadUpdaterSignatures:\s*true/);
+  assert.doesNotMatch(release, /uploadUpdater(?:Json|Signatures):/);
   assert.match(packager, /security find-generic-password/);
   assert.match(packager, /kiri\.app\.tar\.gz/);
   assert.match(packager, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD/);

@@ -748,6 +748,7 @@ fn linux_recording_action(app: &tauri::AppHandle, stop: bool) {
 /// The library window and global shortcut remain the primary entry points.
 const MAIN_TRAY_ID: &str = "main-tray";
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TrayRecordingPhase {
     Idle,
