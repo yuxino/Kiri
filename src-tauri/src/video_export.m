@@ -220,9 +220,10 @@ static AVURLAsset *KiriRenderSpeedAudio(AVAsset *asset, AVAssetTrack *track,
 }
 
 // Called only on a background worker; the source is immutable and output is staging.
-bool kiri_export_video(const char *source, const char *output, const KiriVideoSegment *segments,
+static bool KiriExportVideo(const char *source, const char *output, const KiriVideoSegment *segments,
                        size_t count, const KiriVideoEffect *effects, size_t effectCount, const KiriVideoAnnotation *annotations, size_t annotationCount, const size_t *order, size_t orderCount, unsigned maxEdge,
-                       KiriExportProgress progress, const void *progressContext, char *error, size_t capacity) {
+                       KiriExportProgress progress, const void *progressContext, char *error, size_t capacity,
+                       NSString *audioRoot) {
     @autoreleasepool {
         NSURL *audioDirectory = nil;
         @try {
@@ -290,7 +291,7 @@ bool kiri_export_video(const char *source, const char *output, const KiriVideoSe
                         CMTimeRange insertRange = intersection;
                         if (speed != 1.0) {
                             if (!audioDirectory) {
-                                audioDirectory = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+                                audioDirectory = [NSURL fileURLWithPath:[(audioRoot ?: NSTemporaryDirectory()) stringByAppendingPathComponent:
                                     [@"kiri-video-audio-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
                                 if (![[NSFileManager defaultManager] createDirectoryAtURL:audioDirectory
                                     withIntermediateDirectories:NO attributes:nil error:&insertError]) {
@@ -563,6 +564,13 @@ bool kiri_export_video(const char *source, const char *output, const KiriVideoSe
     }
 }
 
+bool kiri_export_video(const char *source, const char *output, const KiriVideoSegment *segments,
+                       size_t count, const KiriVideoEffect *effects, size_t effectCount, const KiriVideoAnnotation *annotations, size_t annotationCount, const size_t *order, size_t orderCount, unsigned maxEdge,
+                       KiriExportProgress progress, const void *progressContext, char *error, size_t capacity) {
+    return KiriExportVideo(source, output, segments, count, effects, effectCount, annotations,
+        annotationCount, order, orderCount, maxEdge, progress, progressContext, error, capacity, nil);
+}
+
 // Read-only native inspection used by isolated media fixture tests.
 bool kiri_test_video_audio_stats(const char *path, double probeStart, double probeEnd,
                                   double *start, double *duration, double *frequency) {
@@ -668,8 +676,13 @@ bool kiri_test_video_two_audio_tracks(const char *source, const char *destinatio
 bool kiri_test_export_cancel_audio(const char *source, const char *destination,
     KiriExportProgress progress, const void *context, char *error, size_t capacity) {
     const KiriVideoSegment segment = {0, 3, 0.25};
-    return kiri_export_video(source, destination, &segment, 1, NULL, 0, NULL, 0, NULL, 0,
-        0, progress, context, error, capacity);
+    @autoreleasepool {
+        // Keep PCM staging inside this fixture. Foundation and Rust may use different temp roots.
+        NSString *path = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:destination
+            length:strlen(destination)];
+        return KiriExportVideo(source, destination, &segment, 1, NULL, 0, NULL, 0, NULL, 0,
+            0, progress, context, error, capacity, path.stringByDeletingLastPathComponent);
+    }
 }
 
 // Isolated native fixture: retain six independently identifiable PCM channels in
