@@ -163,7 +163,7 @@ fn exhaustive_gif_frame_clock_invariants() {
         let mut prev_duration = 0.0;
         for frame in 1..=600 {
             let delay = clock.next_delay_ms();
-            assert!(delay >= 10 && delay % 10 == 0, "fps={fps} frame={frame} delay={delay}");
+            assert!(delay >= 10 && delay.is_multiple_of(10), "fps={fps} frame={frame} delay={delay}");
             let duration = clock.duration_seconds();
             assert!(duration > prev_duration);
             prev_duration = duration;

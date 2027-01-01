@@ -5053,7 +5053,7 @@ fn recording_region_frame(configuration: &RecordingConfiguration) -> Rect {
 
 #[tauri::command]
 pub fn position_recording_controls(
-    app: AppHandle, window: WebviewWindow, session_id: uuid::Uuid,
+    window: WebviewWindow, session_id: uuid::Uuid,
     width: f64, height: f64, content_scale: f64, preserve_position: bool,
     expand_up: Option<bool>,
 ) -> Result<RecordingControlsLayout, String> {
@@ -5065,6 +5065,7 @@ pub fn position_recording_controls(
         || !(0.5..=8.0).contains(&content_scale) {
         return Err("Invalid recording control dimensions.".into());
     }
+    let app = window.app_handle();
     let configuration = {
         let state = app.state::<AppState>();
         let recording = state.recording.lock().unwrap();
@@ -5165,7 +5166,7 @@ pub fn position_recording_controls(
         recording.claim_controls_presentation(session_id)
     };
     if present {
-        platform::show_window_without_activation(&app, "control-panel",
+        platform::show_window_without_activation(app, "control-panel",
             platform::TransientWindowRole::RecordingControls);
     }
     let margin = 8.0_f64.min(work_area.width / 4.0).min(work_area.height / 4.0);
