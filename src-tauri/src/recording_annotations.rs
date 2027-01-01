@@ -84,11 +84,7 @@ impl InkState {
             Change::Set {
                 action: Some(Action::Undo),
                 ..
-            } => {
-                if self.has_marks {
-                    self.undo_id += 1;
-                }
-            }
+            } => self.undo_id += u64::from(self.has_marks),
             Change::Set {
                 tool,
                 continuous,

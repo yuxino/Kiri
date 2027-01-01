@@ -767,7 +767,6 @@ mod tests {
             alt: true,
             shift: true,
             meta: true,
-            ..NONE
         };
         assert!(!KeyStroke::from_macos(0x00, Some("a"), all)
             .unwrap()

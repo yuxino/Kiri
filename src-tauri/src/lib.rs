@@ -1486,8 +1486,7 @@ mod tests {
         super::paint_recording_badge(&mut rgba, 16, 16);
         assert_eq!(rgba.len(), 16 * 16 * 4);
         assert!(rgba.chunks(4).any(|pixel| pixel == [200, 62, 54, 255]));
-        let untouched = (0usize * 16 + 0) * 4;
-        assert_eq!(&rgba[untouched..untouched + 4], &[0, 0, 0, 0]);
+        assert_eq!(&rgba[..4], &[0, 0, 0, 0]);
     }
 
     #[test]
