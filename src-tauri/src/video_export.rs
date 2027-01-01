@@ -1282,12 +1282,12 @@ mod tests {
     fn assert_native_speed_audio_cancellation(source: &Path, directory: &Path, while_rendering: bool) {
         use std::ffi::{c_char, c_void, CStr, CString};
         use std::collections::HashSet;
-        fn staged_directories() -> HashSet<PathBuf> {
-            std::fs::read_dir(std::env::temp_dir()).unwrap().filter_map(|entry| entry.ok())
+        fn staged_directories(root: &Path) -> HashSet<PathBuf> {
+            std::fs::read_dir(root).unwrap().filter_map(|entry| entry.ok())
                 .filter(|entry| entry.file_name().to_string_lossy().starts_with("kiri-video-audio-"))
                 .map(|entry| entry.path()).collect()
         }
-        struct Probe { before: HashSet<PathBuf>, cancelled: Option<PathBuf>, while_rendering: bool, progress: Vec<f64> }
+        struct Probe { root: PathBuf, before: HashSet<PathBuf>, cancelled: Option<PathBuf>, while_rendering: bool, progress: Vec<f64> }
         extern "C" fn cancel_at_pcm(context: *const c_void, progress: f64) -> bool {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // The native exporter invokes preparation callbacks serially on
@@ -1295,7 +1295,7 @@ mod tests {
                 let probe = unsafe { &mut *context.cast_mut().cast::<Probe>() };
                 if progress >= 0.0 { probe.progress.push(progress); }
                 let suffix = if probe.while_rendering { "-output.caf" } else { "-input.caf" };
-                for path in staged_directories().difference(&probe.before) {
+                for path in staged_directories(&probe.root).difference(&probe.before) {
                     let has_pcm = std::fs::read_dir(path).unwrap().filter_map(|entry| entry.ok()).any(|entry| {
                         entry.file_name().to_string_lossy().ends_with(suffix)
                             && entry.metadata().is_ok_and(|metadata| metadata.len() > 1024)
@@ -1317,7 +1317,13 @@ mod tests {
         let source = CString::new(source.to_str().unwrap()).unwrap();
         let output = directory.join(if while_rendering { "cancel-render.mp4" } else { "cancel-decode.mp4" });
         let output_c = CString::new(output.to_str().unwrap()).unwrap();
-        let mut probe = Probe { before: staged_directories(), cancelled: None, while_rendering, progress: Vec::new() };
+        let mut probe = Probe {
+            root: directory.to_path_buf(),
+            before: staged_directories(directory),
+            cancelled: None,
+            while_rendering,
+            progress: Vec::new(),
+        };
         let mut error = [0 as c_char; 1024];
         let started = Instant::now();
         let success = unsafe { kiri_test_export_cancel_audio(source.as_ptr(), output_c.as_ptr(), cancel_at_pcm,
@@ -1327,7 +1333,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5), "audio cancellation must stop promptly");
         assert!(!probe.cancelled.expect("must cancel after PCM processing began").exists(), "temporary audio directory must be removed");
         assert!(!output.exists(), "cancelled preparation must not leave an MP4");
-        assert_eq!(probe.before, staged_directories(), "all temporary PCM must be cleaned up");
+        assert_eq!(probe.before, staged_directories(directory), "all temporary PCM must be cleaned up");
         assert!(probe.progress.windows(2).all(|pair| pair[1] >= pair[0]), "audio progress must be monotonic");
         let progress = *probe.progress.last().expect("audio preparation must report real progress");
         assert!(progress > if while_rendering { 0.1 } else { 0.0 }, "audio processing must advance before movie encoding: {progress}");
