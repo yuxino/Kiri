@@ -1332,11 +1332,25 @@ fn run(
     }
 }
 
-fn rgba(frame: ScrollFrame) -> Result<RgbaImage, String> {
+fn rgba(mut frame: ScrollFrame) -> Result<RgbaImage, String> {
     let row = frame.width as usize * 4;
-    if frame.stride < row || frame.pixels.len() < frame.stride.saturating_mul(frame.height as usize)
-    {
-        return Err("The scrolling capture frame is incomplete.".into());
+    let required = frame.stride.saturating_mul(frame.height as usize);
+    let incomplete = || String::from("The scrolling capture frame is incomplete.");
+    if frame.stride < row || frame.pixels.len() < required {
+        return Err(incomplete());
+    }
+    // Queue frames are tightly packed. Paused views may share the same BGRA
+    // buffer, so only convert in place when we have exclusive access.
+    if frame.stride == row && frame.pixels.len() == required {
+        if let Some(pixels) = Arc::get_mut(&mut frame.pixels) {
+            let (words, _) = pixels.as_chunks_mut::<4>();
+            for pixel in words {
+                // BGRA as 0xBBGGRRAA becomes 0xFFBBGGRR, stored as RGBA.
+                *pixel = ((u32::from_be_bytes(*pixel) >> 8) | 0xff00_0000).to_le_bytes();
+            }
+            return RgbaImage::from_raw(frame.width, frame.height, std::mem::take(pixels))
+                .ok_or_else(incomplete);
+        }
     }
     let mut image = RgbaImage::new(frame.width, frame.height);
     for (source, target) in frame
@@ -2715,6 +2729,29 @@ mod tests {
             assert_eq!(stitcher.last_motion, last_motion);
             assert_eq!(stitcher.revision, 1);
         }
+    }
+
+    #[test]
+    fn raw_frame_conversion_reuses_only_exclusive_pixels() {
+        let frame = |pixels| ScrollFrame {
+            bridge: None,
+            pixels,
+            width: 2,
+            height: 1,
+            stride: 8,
+            sequence: 1,
+            captured_at: Instant::now(),
+            dropped_frames: 0,
+        };
+        let pixels = Arc::new(vec![3, 2, 1, 0, 6, 5, 4, 42]);
+        let shared = rgba(frame(Arc::clone(&pixels))).unwrap();
+        assert_eq!(pixels.as_slice(), &[3, 2, 1, 0, 6, 5, 4, 42]);
+        assert_eq!(shared.as_raw().as_slice(), &[1, 2, 3, 255, 4, 5, 6, 255]);
+
+        let original = pixels.as_ptr();
+        let exclusive = rgba(frame(pixels)).unwrap();
+        assert_eq!(exclusive.as_raw().as_ptr(), original);
+        assert_eq!(exclusive, shared);
     }
 
     #[test]
