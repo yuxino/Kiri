@@ -623,6 +623,28 @@ async def run_case(browser, url, output, spec):
     return result
 
 
+async def case_results(browser, url, output, cases, args):
+    # Keep focused reruns, fail-fast and other platforms sequential.
+    pairs = (os.environ.get("RUNNER_OS") == "Windows" and args.browser == "chromium"
+             and not (args.quick or args.case or args.fail_fast))
+    if not pairs:
+        for spec in cases:
+            yield await run_case(browser, url, output, spec)
+        return
+
+    # Warm Vite once. Each case owns its context and evidence filenames.
+    yield await run_case(browser, url, output, cases[0])
+    for start in range(1, len(cases), 2):
+        results = await asyncio.gather(
+            *(run_case(browser, url, output, spec) for spec in cases[start:start + 2]),
+            return_exceptions=True,
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+            yield result
+
+
 async def verify(args, url, output):
     cases = [(target, language, width, 640, 1) for target in AGENTS
              for language in (LANGUAGES if not args.quick else ["en", "de", "zh-Hans"])
@@ -645,8 +667,7 @@ async def verify(args, url, output):
         browser = await getattr(runtime, args.browser).launch(**launch)
         try:
             report["browserVersion"] = browser.version
-            for spec in cases:
-                result = await run_case(browser, url, output, spec)
+            async for result in case_results(browser, url, output, cases, args):
                 report["cases"].append(result)
                 print(("PASS " if result["passed"] else "FAIL ") + result["case"], flush=True)
                 (output / "results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
