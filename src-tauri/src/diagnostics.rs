@@ -107,7 +107,9 @@ pub(crate) fn append_windows_error(path: &std::path::Path, line: &[u8]) -> std::
     // check/rotate/append operation, then release the handle between errors.
     static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = WRITES.lock().unwrap_or_else(|e| e.into_inner());
-    rolling::Log::new(path.to_owned(), WINDOWS_LOG_MAX_BYTES).write_all(line)
+    // A tail-expression temporary can outlive the guard in Rust 2021.
+    let mut log = rolling::Log::new(path.to_owned(), WINDOWS_LOG_MAX_BYTES);
+    log.write_all(line)
 }
 
 #[cfg(any(windows, test))]
